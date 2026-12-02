@@ -69,7 +69,7 @@ export function titlePage(app) {
   const has = app.hasSave();
   return h('div.page.title-page.fade-in',
     h('div.title-box',
-      h('div.title-name', '无名流', h('span.seal-stamp', '问锋')),
+      h('div.title-name', '论剑', h('span.seal-stamp', '问锋')),
       h('div.title-sub', '一回合 · 一个决定'),
       h('div.title-menu',
         has ? h('button.btn.seal', { onclick: () => app.continueRun() }, '续行') : null,

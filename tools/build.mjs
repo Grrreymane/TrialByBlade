@@ -48,9 +48,9 @@ ${extra}
 </html>
 `;
 
-if (entries.index) writeFileSync(join(out, 'index.html'), page('无名流', 'index.js'));
-if (entries.lab) writeFileSync(join(out, 'lab.html'), page('无名流 · 美术实验', 'lab.js'));
-if (entries.dev) writeFileSync(join(out, 'dev.html'), page('无名流 · 开发', 'dev.js'));
+if (entries.index) writeFileSync(join(out, 'index.html'), page('论剑', 'index.js'));
+if (entries.lab) writeFileSync(join(out, 'lab.html'), page('论剑 · 美术实验', 'lab.js'));
+if (entries.dev) writeFileSync(join(out, 'dev.html'), page('论剑 · 开发', 'dev.js'));
 
 const fonts = join(root, 'assets/fonts');
 if (existsSync(fonts)) {
