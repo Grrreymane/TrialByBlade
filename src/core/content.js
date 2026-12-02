@@ -45,7 +45,9 @@ export const Content = {
   enemyTier(id, stage = '') {
     const e = _data.enemies[id] || {};
     const pick = (key) => (stage && e[`${key}_${stage}`] !== undefined ? e[`${key}_${stage}`] : e[key]);
-    return { level: pick('level') ?? 1, atk: pick('atk') ?? 1, def: pick('def') ?? 1 };
+    const level = pick('level') ?? 1;
+    // sharp：第 2、3 档的成数（几成回合会抢位 / 读招，其余回合只是直追；没配就是 1）
+    return { level, atk: pick('atk') ?? 1, def: pick('def') ?? 1, sharp: level >= 2 ? pick('sharp') ?? 1 : 1 };
   },
   encounters: () => _data.encounters,
   encounter: (id) => _data.encounters[id] || {},
@@ -161,6 +163,9 @@ function validate() {
     for (const key of ['level', 'level_trial', 'level_final']) {
       if (e[key] !== undefined && ![1, 2, 3].includes(e[key])) E.push(`敌人 ${id} 的 ${key} 只能是 1、2、3`);
     }
+    for (const key of ['sharp', 'sharp_trial', 'sharp_final', 'sharp_late']) {
+      if (e[key] !== undefined && !(e[key] > 0 && e[key] <= 1)) E.push(`敌人 ${id} 的 ${key} 要在 0 到 1 之间`);
+    }
     for (const key of ['atk', 'atk_trial', 'atk_final', 'def', 'def_trial', 'def_final']) {
       if (e[key] !== undefined && !(e[key] > 0)) E.push(`敌人 ${id} 的 ${key} 要大于 0`);
     }
@@ -190,8 +195,8 @@ function validate() {
   for (const stage of rt.stages ?? []) for (const nid of stage) if (!encs[nid]) E.push(`路线引用了未知遭遇 ${nid}`);
   if (rt.map) {
     const m = rt.map;
-    if (need(m, ['layers', 'flex_width', 'lean', 'fallback_lean', 'calm_kinds', 'elite_chance', 'elite_from_layer', 'shop_from_layer', 'late_from_layer', 'battles_per_path', 'max_fight_run', 'max_calm_run', 'extra_edge_chance', 'attempts', 'pools', 'kinds'], 'route.map')) {
-      for (const key of ['start', 'early', 'late', 'elite_early', 'elite_late', 'trial', 'final']) {
+    if (need(m, ['layers', 'flex_width', 'lean', 'fallback_lean', 'calm_kinds', 'elite_chance', 'elite_from_layer', 'shop_from_layer', 'mid_from_layer', 'late_from_layer', 'battles_per_path', 'max_fight_run', 'max_calm_run', 'extra_edge_chance', 'attempts', 'pools', 'kinds'], 'route.map')) {
+      for (const key of ['start', 'early', 'mid', 'late', 'elite_early', 'elite_late', 'trial', 'final']) {
         if (!(m.pools[key] ?? []).length) E.push(`route.map.pools.${key} 是空的`);
         for (const nid of m.pools[key] ?? []) if (!encs[nid]) E.push(`route.map.pools.${key} 引用了未知遭遇 ${nid}`);
       }

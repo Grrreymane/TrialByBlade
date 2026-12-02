@@ -2,7 +2,7 @@
 // 点一个节点看那里有什么，能去的再点“出发”。右边（窄屏在下面）还是行囊。
 import { h, clear, add } from './dom.js';
 import { icon, glyph, emblem, healArt } from './art.js';
-import { LEVELS, tierNotes } from './texts.js';
+import { levelOf, tierNotes } from './texts.js';
 import { Content } from '../core/content.js';
 import { RunLogic } from '../run/run_logic.js';
 import { RouteMap } from '../run/route_map.js';
@@ -99,7 +99,7 @@ function previewCard(app, run, id, state) {
   const foes = pv.enemies.map((e) => {
     const img = portrait(app.stage, e.id, e.weapon, { w: 120, h: 150, turn: 20, zoom: 1.0, lift: 0.5, pitch: 10 });
     const known = Content.enemy(e.id).techniques ?? [];
-    const lv = LEVELS[e.tier?.level ?? 1];
+    const lv = levelOf(e.tier);
     const notes = tierNotes(e.tier?.atk, e.tier?.def);
     const el = h('div.foe',
       h('img', { src: img, alt: e.name, draggable: false }),

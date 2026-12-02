@@ -9,6 +9,22 @@ export const LEVELS = {
   2: { name: '抢位', desc: '会猜你怎么对付“直追”，先一步封住那一手。', color: 'var(--gold)' },
   3: { name: '读招', desc: '把你这一回合能走的都掂量一遍，没有定式。', color: 'var(--cinnabar)' },
 };
+/**
+ * 一个对手的打法怎么写给玩家看：{name, desc, color}。
+ * tier: {level, sharp}。第 2、3 档还分成数（sharp，0～1）：只有那么多回合会抢位 / 读招，其余回合只是直追——
+ * 小印上写“偶尔 / 时常 / 多半”，说明里写“十回合里大约几回合”。
+ */
+export function levelOf(tier) {
+  const level = tier?.level ?? 1;
+  const base = LEVELS[level] ?? LEVELS[1];
+  const sharp = tier?.sharp ?? 1;
+  if (level < 2 || sharp >= 0.995) return base;
+  const often = sharp >= 0.62 ? '多半' : sharp >= 0.42 ? '时常' : '偶尔';
+  const n = Math.max(1, Math.min(9, Math.round(sharp * 10)));
+  const what = level === 2 ? '会猜你怎么对付“直追”、先一步封住那一手' : '会把你这一回合能走的都掂量一遍';
+  return { name: often + base.name, desc: `十回合里大约 ${n} 回合${what}；其余回合只是直追。`, color: base.color };
+}
+
 /** 攻、守的档位写成“出手 +15%”“少挨 10%”这样的短句；没有档位（都是 1）返回空数组。 */
 export function tierNotes(atk = 1, def = 1) {
   const out = [];

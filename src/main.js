@@ -15,6 +15,7 @@ import { Sfx } from './audio/sfx.js';
 import { h, clear } from './ui/dom.js';
 import { CombatHud } from './ui/hud.js';
 import { titlePage, weaponsPage, hubPage, stepPage, endPage, settingsBody } from './ui/pages.js';
+import { codexBody } from './ui/codex.js';
 
 const SAVE_KEY = 'wumingliu-web.save.v1';
 const SETTINGS_KEY = 'wumingliu-web.settings.v1';
@@ -365,11 +366,19 @@ class App {
     this.openSettings();
   }
 
+  /** 技能图鉴：一共有哪些学得到的秘技、轻功、心法。局内打开会标出已经学会的。 */
+  openCodex() {
+    this.sound('click');
+    const inRun = !!this.run && this.run.phase !== END;
+    this.showSheet('技能图鉴', codexBody(this, inRun ? this.run : null), true);
+  }
+
   openMenu() {
     this.sound('click');
     const inRun = !!this.run && this.run.phase !== END;
     this.showSheet('菜单', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
       h('button.btn', { onclick: () => this.closeSheet() }, '继续'),
+      h('button.btn', { onclick: () => this.openCodex() }, '技能图鉴'),
       h('button.btn', { onclick: () => this.openSettings() }, '设置'),
       inRun ? h('button.btn', { onclick: () => { this.save(); this.run = null; this.showTitle(); } }, '回到标题（进度会保留）') : null,
       inRun ? h('button.btn.plain', { onclick: () => this._confirmAbandon() }, '放弃这一局') : null,

@@ -27,6 +27,9 @@ export function beastLookFor(template, weapon) {
   if (template === 'PLAYER') return BEASTS['B_' + sp];
   const base = BEASTS[`B_${sp}_E`];
   if (template.startsWith('M_')) return { ...base, scale: 1.1, art: { ...base.art, sat: (base.art.sat ?? 1) * 0.92 }, sash: 0xb07c1e, lapel: 0xe9d9a8, top: { TIGER: 0xe4e2da, WOLF: 0x7a2f2a, FOX: 0x4a4668 }[sp] };
+  // 老练的小兵（偶尔会抢位）：和同兵器的门徒同一个造型，换一身深色，一眼分得出来
+  if (template === 'E_SWORD_V') return { ...base, art: { sat: 0.75, tint: 0xd98f74 }, top: 0x6a4458, pants: 0x2f2a33, fur: 0xc77a4a, stripe: 0x33241f };
+  if (template === 'E_SPEAR_V') return { ...base, art: { sat: 0.5, tint: 0xa9b6cc }, top: 0x4a5a70, pants: 0x2a2f38, fur: 0x6a6f7c, stripe: 0x30343c };
   if (template === 'E_GUARD') return { ...base, art: { sat: 0.45, tint: 0xd6d6e2 }, top: 0x3a3d4c, pants: 0x27272e, fur: 0xbdb7aa, stripe: 0x3a3a40 };
   return base;
 }

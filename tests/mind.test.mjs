@@ -6,7 +6,7 @@ import { Rules, MOVE_ATTACK, DEFEND } from '../src/core/rules.js';
 import { Rng } from '../src/core/rng.js';
 import { CombatSetup } from '../src/core/combat_setup.js';
 import { EnemyAI } from '../src/ai/enemy_ai.js';
-import { Mind } from '../src/ai/mind.js';
+import { Mind, roll } from '../src/ai/mind.js';
 import { duel } from './duel.mjs';
 
 /** 一个随机但可复现的局面：玩家对一两个对手，位置、气力、弓的状态都跟着种子变。 */
@@ -91,18 +91,81 @@ test('三档打法：第 1 档还是原来的直追，不动随机状态', (t) =
 });
 
 test('档位：数据怎么落到人身上', (t) => {
+  const E = (id) => Content.enemy(id);
   const trial = CombatSetup.enemyActor('M_SWORD', 1, 'hp_trial');
   const fin = CombatSetup.enemyActor('M_SWORD', 1, 'hp_final');
   t.eq(trial.behavior.level, 2, '问艺的掌门：抢位');
+  t.eq(trial.behavior.sharp, E('M_SWORD').sharp_trial, '问艺的掌门：抢位的成数');
+  t.ok(trial.behavior.sharp > 0.5 && trial.behavior.sharp < 1, '问艺的掌门不是回回抢位');
   t.ok(!('atk' in trial) && !('def' in trial), '问艺的掌门没有攻防档位');
   t.eq(fin.behavior.level, 3, '决战的掌门：读招');
-  t.eq(fin.atk, 1.15, '决战的掌门出手 ×1.15');
-  t.eq(fin.def, 0.9, '决战的掌门挨打 ×0.9');
+  t.eq(fin.atk, E('M_SWORD').atk_final, '决战的掌门出手的倍率');
+  t.eq(fin.def, E('M_SWORD').def_final, '决战的掌门挨打的系数');
+  t.ok(!('sharp' in fin.behavior), '柳疏风决战时回回读招（没配成数）');
+  t.eq(CombatSetup.enemyActor('M_SPEAR', 1, 'hp_final').behavior.sharp, E('M_SPEAR').sharp_final, '周定岳决战时的成数');
   const guard = CombatSetup.enemyActor('E_GUARD', 1);
   t.eq(guard.behavior.level, 2, '护院剑客：抢位');
   t.eq(guard.def, 0.85, '护院剑客挨打 ×0.85');
-  t.same(Content.enemyTier('M_SPEAR', 'final'), { level: 3, atk: 1.15, def: 0.9 }, 'enemyTier（决战）');
-  t.same(Content.enemyTier('E_SWORD'), { level: 1, atk: 1, def: 1 }, 'enemyTier（门徒）');
+  t.eq(guard.behavior.sharp, E('E_GUARD').sharp, '护院剑客：前半程的成数');
+  t.eq(CombatSetup.enemyActor('E_GUARD', 1, 'hp', 'late').behavior.sharp, E('E_GUARD').sharp_late, '护院剑客：后半程的成数');
+  const plain = CombatSetup.enemyActor('E_SWORD', 1, 'hp', 'late');
+  t.ok(!('level' in plain.behavior) && !('sharp' in plain.behavior), '门徒什么档位都没有（后半程也一样）');
+  t.same(Content.enemyTier('M_SWORD', 'final'), { level: 3, atk: E('M_SWORD').atk_final, def: E('M_SWORD').def_final, sharp: 1 }, 'enemyTier（决战）');
+  t.same(Content.enemyTier('E_SWORD'), { level: 1, atk: 1, def: 1, sharp: 1 }, 'enemyTier（门徒）');
+  t.same(Content.enemyTier('E_SWORD_V', 'late'), { level: 2, atk: 1, def: 1, sharp: E('E_SWORD_V').sharp_late }, 'enemyTier（后半程的游方剑客）');
+  // 遭遇里写的 stage 会带到场上的人身上
+  const lateEnc = Object.keys(Content.encounters()).find((id) => Content.encounter(id).stage === 'late' && Content.encounter(id).enemies.includes('E_SWORD_V'));
+  const snap = CombatSetup.build(lateEnc, 'W_SWORD', 100, 100, { techniques: [], qinggong: '', passives: [] });
+  t.eq(snap.actors.find((a) => a.template === 'E_SWORD_V').behavior.sharp, E('E_SWORD_V').sharp_late, `${lateEnc} 里的游方剑客用后半程的成数`);
+});
+
+test('成数：几成回合抢位，其余回合就是直追', (t) => {
+  const mk = (sharp) => {
+    const me = CombatSetup.playerActor('W_SWORD', 100, 100, { techniques: ['T_SW_POINT'], qinggong: 'Q_WINDSTEP', passives: [] });
+    const foe = CombatSetup.enemyActor('E_GUARD', 1);
+    if (sharp === undefined) delete foe.behavior.sharp;
+    else foe.behavior.sharp = sharp;
+    me.pos = [0, -2.4];
+    foe.pos = [0.6, 1.1];
+    return CombatSetup.custom(10, [me, foe]);
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // 没配成数、或者成数是 1：和以前一样回回抢位，不多掷那一下（随机流和直接按抢位想推得一样远）
+  for (const sharp of [undefined, 1]) {
+    const snap = mk(sharp);
+    const rng = { ai: Rng.seedState(9, 2) };
+    const mine = { ai: rng.ai };
+    const want = Mind.plan(snap, snap.actors[1], snap.actors[0], 2, EnemyAI.plan(snap, snap.actors[1]), mine, []);
+    const cmd = EnemyAI.planAll(snap, rng).e1;
+    t.ok(same(cmd, want), `成数 ${sharp}：就是抢位那一手`);
+    t.eq(rng.ai, mine.ai, `成数 ${sharp}：不多掷`);
+  }
+  // 配了成数：每回合先掷一次；掷中了才按抢位想（抢位自己在差不多好的几手里还会再掷），没掷中就和直追一模一样
+  let sharpRounds = 0;
+  const N = 400;
+  const snap = mk(0.3);
+  const direct = EnemyAI.plan(snap, snap.actors[1]);
+  const smart = Mind.plan(snap, snap.actors[1], snap.actors[0], 2, direct, null, []);
+  t.ok(!same(direct, smart), '这个局面里直追和抢位是两手不同的棋（不然下面数不出来）');
+  for (let seed = 1; seed <= N; seed++) {
+    const rng = { ai: Rng.seedState(seed, 2) };
+    const mine = { ai: rng.ai };
+    const hit = roll(mine) < 0.3;
+    const want = hit ? Mind.plan(snap, snap.actors[1], snap.actors[0], 2, direct, mine, []) : direct;
+    const cmd = EnemyAI.planAll(snap, rng).e1;
+    t.ok(same(cmd, want), `种子 ${seed}：${hit ? '掷中了，该是抢位那一手' : '没掷中，该和直追一模一样'}`);
+    t.eq(rng.ai, mine.ai, `种子 ${seed}：随机流往前推的步数`);
+    if (hit) {
+      sharpRounds++;
+      t.ok(!same(cmd, direct), `种子 ${seed}：抢位的回合和直追不是同一手`);
+    }
+    t.eq(Rules.checkCommand(snap, snap.actors[1], cmd), '', `种子 ${seed}：指令合法`);
+  }
+  t.ok(Math.abs(sharpRounds / N - 0.3) < 0.07, `成数 0.3，${N} 回合里抢位了 ${sharpRounds} 回合`);
+  // 不给随机流：回回抢位（规则对照和不带随机的测试都走这条）
+  t.ok(same(EnemyAI.planAll(snap, null).e1, smart), '不给随机流时不掷，按抢位走');
+  // 同样的随机状态，同样的结果
+  t.ok(same(EnemyAI.planAll(snap, { ai: 12345 }).e1, EnemyAI.planAll(snap, { ai: 12345 }).e1), '同样的随机状态同样的指令');
 });
 
 test('档位：攻、守的倍率进了结算', (t) => {

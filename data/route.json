@@ -46,6 +46,7 @@
     },
     "elite_chance": 0.4,
     "shop_from_layer": 2,
+    "mid_from_layer": 2,
     "battles_per_path": [
       5,
       6
@@ -66,6 +67,11 @@
         "N02_A",
         "B02",
         "B03"
+      ],
+      "mid": [
+        "M01",
+        "M02",
+        "M03"
       ],
       "late": [
         "N04_A",

@@ -5,7 +5,7 @@
 // 每个人站在哪、体力气力和状态、对手这一回合最多走得到哪 / 够得着哪（insight.js，从规则算出来的）、它上一回合干了什么。
 import { h, clear, add } from './dom.js';
 import { icon, weaponArt, techniqueArt, defendArt, qiDots, shapeArt, reachArt } from './art.js';
-import { num, weaponStats, tipOf, LEVELS, tierNotes } from './texts.js';
+import { num, weaponStats, tipOf, LEVELS, levelOf, tierNotes } from './texts.js';
 import { Content } from '../core/content.js';
 import { Geom } from '../core/geom.js';
 import { Rules, MOVE_ATTACK, DEFEND, TECHNIQUE, CONTINUE, VICTORY } from '../core/rules.js';
@@ -653,6 +653,7 @@ export class CombatHud {
         h('div.pic', { html: reachArt(96, 68) }),
         h('div.txt', { html: `<b>看对手</b>\n${fingerFirst() ? '长按它。' : '光标停在它身上。'}\n实线圈：它这一回合最多走到哪。虚线圈：它走到头再出手，最远够得着哪。\n右上角的眼睛：所有对手的圈一直画着。\n名字旁边的小印是它的打法：${[1, 2, 3].map((k) => LEVELS[k].name).join('、')}。` })),
       ...[1, 2, 3].map((k) => h('div.help-item', h('div.txt', { html: `<b style="color:${LEVELS[k].color}">${LEVELS[k].name}</b>\n${LEVELS[k].desc}` }))),
+      h('div.help-item', h('div.txt', { html: '<b>偶尔 / 时常 / 多半</b>\n小印上带这几个字的对手，只有那么多回合会抢位（或读招），其余回合只是直追。' })),
       h('div.faint', '一回合只做一件事：要么走位再出招，要么原地放秘技，要么用轻功换位置，要么防御。\n所有人同时行动，按最后站的位置结算。对手这一回合打算干什么，是看不到的。'),
     ];
     this.app.showSheet('招式说明', h('div', rows), true);
@@ -773,7 +774,7 @@ export class CombatHud {
     const usable = new Set(Insight.options(this._snapshot, a).map((o) => o.tid));
     const reach = Insight.reachOf(this._snapshot, a);
     // 打法的档（直追 / 抢位 / 读招）是这个人的脾气，不是它这一回合的打算；攻、守的档位也是台面上的东西
-    const lv = LEVELS[a.behavior?.level ?? 1];
+    const lv = levelOf({ level: a.behavior?.level ?? 1, sharp: a.behavior?.sharp ?? 1 });
     const power = a.atk ?? 1;
     const chips = [h('span.seal-chip', { style: { color: lv.color } }, lv.name)];
     for (const note of tierNotes(power, a.def ?? 1)) chips.push(h('span.seal-chip', { style: { color: 'var(--ink-soft)' } }, note));

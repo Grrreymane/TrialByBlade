@@ -1,6 +1,6 @@
 {
   "rules_version": "0.3.0",
-  "content_version": "0.5.0",
+  "content_version": "0.6.0",
   "save_version": 1,
   "geometry": {
     "actor_radius": 0.25,

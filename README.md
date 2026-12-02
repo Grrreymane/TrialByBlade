@@ -24,6 +24,7 @@ Godot 版留在 [`godot/`](godot/) 里，作为规则的对照实现。手机没
 - [`docs/OVERVIEW.md`](docs/OVERVIEW.md) 项目总览：怎么一路做过来的、现在有什么、哪些验证过、下一步。
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) 浏览器版每一轮改了什么、为什么、怎么验证的（最细的记录）。
 - [`docs/RESEARCH-original-duel.md`](docs/RESEARCH-original-duel.md) 原作个人战的调研：94 张秘技札、对手 AI 的说法。
+  （现在游戏里的 19 种技能是 GDD 里那一套，不是照原作的卡做的；接下来的辅助秘技会照原作来。）
 - [`godot/README.md`](godot/README.md)、[`godot/docs/`](godot/docs/) Godot 版自己的说明、决定记录和验收对照。
 
 ## 怎么跑
@@ -34,11 +35,12 @@ node tools/build.mjs          # 正式版 → dist/index.html（连同 index.js�
 node tools/build.mjs --dev    # 另外生成 lab.html（看人物、动作、场景）和 dev.html（给自动点击脚本用）
 node tests/run.mjs            # 全部测试（和 Godot v0.2.0 的对照用冻结在 tests/fixtures/data_v020/ 的旧数据）
 node tests/routes.mjs 1 2     # 自动玩家在路线图上走：三种兵器 × 四种走法 × 2 个种子（看得见对手指令的那个，只看流程走不走得通）
-node tests/routes.mjs 1 2 read  # 同上，战斗换成不偷看的自动玩家（量难度用这个）
+node tests/routes.mjs 1 2 smart # 同上，战斗换成不偷看的自动玩家（量难度用这个；smart 把小兵当直追来算，read 是和读招的对手同一套推演）
 node tests/duel.mjs 18        # 单挑台：不偷看的自动玩家（三种打法）对三位掌门的三档打法，各 18 场，看胜率
 node tools/drive.mjs tour     # 无头浏览器真的用鼠标点一遍，各页截图
 node tools/drive.mjs full --weapon=W_BOW --touch --size=390x844   # 打完整一局（可换兵器、手机尺寸、--cast=beast、--policy=left|right|fights|calm 走哪边）
 node tools/map_shots.mjs      # 只看路线图那一页：几种屏幕各截几张，顺带查节点有没有互相压着
+node tools/codex_shots.mjs    # 只看技能图鉴和“几成抢位”的小印
 node tools/drive.mjs peek --battle=3 [--touch --size=390x844]     # 检查“看对手”：打算没有画出来、界面拿不到；悬停 / 长按看得到情报；长按不会误落子
 node tools/smoke.mjs          # 正式包（dist/index.html）冒烟：打开 → 开战 → 看一眼对手 → 出一招，看有没有报错
 python3 tools/build_fonts.py  # 界面文字有新增的字时重新裁剪字体；--check 只查缺不缺字（缺了浏览器会拿别的字体顶，一行字里混两种）
@@ -57,7 +59,9 @@ dist 里的文件放到任何静态网页空间就能玩；存档在浏览器的
   地上画两个圈：实线是它这一回合最多走到哪，虚线是它走到头再出手最远够得着哪。看过的对手，圈留到这一回合结束；右上角的眼睛让所有对手的圈一直画着。
   自己出手时对手脚下的金色虚线圈只表示“按它现在站的位置够得着”，它一动就不一定了。
 - **对手的打法分三档**（名字旁边的小印）：直追（朝你现在站的地方来、朝那儿打）、抢位（猜你怎么对付直追，先封住那一手）、读招（把你这一回合能走的都掂量一遍，没有定式）。
-  门徒是直追；护院剑客和问艺时的掌门是抢位；决战的掌门是读招，出手更重、更耐打。
+  抢位和读招还分成数：小印上带“偶尔 / 时常 / 多半”的，只有那么多回合会这样走，其余回合只是直追。
+  门徒是直追；游方剑客、镖行枪手时常抢位；护院剑客和问艺时的掌门多半抢位；决战的掌门读招。
+- **技能图鉴**（标题页、菜单、行囊旁边）：一共有哪些学得到的秘技、轻功、心法，局内会标出已经学会的。
 - **路上**是一张路线图：从最下面一层出发，沿着线往上选。点一个节点看那里有什么，发亮的是现在能去的，再点“出发”。
   每条路 5～6 场战斗，中间必过一位问艺的掌门，决战前有一次歇脚。同一个种子的图一样。
 - 快捷键：A 出招，1–3 秘技，4 轻功，F 防御，Tab 换优先目标，空格快进演出。

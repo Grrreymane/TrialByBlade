@@ -12,11 +12,11 @@
     "steps": [
       {
         "type": "pick",
-        "pool": "passive",
-        "count": 3
+        "pool": "technique",
+        "count": 2
       }
     ],
-    "reward_text": "银两 +8 · 心法三选一"
+    "reward_text": "银两 +8 · 秘技二选一"
   },
   "S02": {
     "name": "溪桥试枪",
@@ -31,11 +31,11 @@
     "steps": [
       {
         "type": "pick",
-        "pool": "passive",
-        "count": 3
+        "pool": "technique",
+        "count": 2
       }
     ],
-    "reward_text": "银两 +8 · 心法三选一"
+    "reward_text": "银两 +8 · 秘技二选一"
   },
   "S03": {
     "name": "庭前试箭",
@@ -50,11 +50,11 @@
     "steps": [
       {
         "type": "pick",
-        "pool": "passive",
-        "count": 3
+        "pool": "technique",
+        "count": 2
       }
     ],
-    "reward_text": "银两 +8 · 心法三选一"
+    "reward_text": "银两 +8 · 秘技二选一"
   },
   "N02_A": {
     "name": "古渡近道",
@@ -70,11 +70,11 @@
     "steps": [
       {
         "type": "pick",
-        "pool": "technique",
-        "count": 2
+        "pool": "passive",
+        "count": 3
       }
     ],
-    "reward_text": "银两 +14 · 秘技二选一"
+    "reward_text": "银两 +14 · 心法三选一"
   },
   "B02": {
     "name": "竹径双剑",
@@ -110,11 +110,71 @@
     "steps": [
       {
         "type": "pick",
+        "pool": "passive",
+        "count": 3
+      }
+    ],
+    "reward_text": "银两 +14 · 心法三选一"
+  },
+  "M01": {
+    "name": "山亭论剑",
+    "label": "山道遭遇",
+    "theme": "court",
+    "radius": 10,
+    "enemies": [
+      "E_SWORD_V",
+      "E_SPEAR"
+    ],
+    "silver": 14,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
         "pool": "technique",
         "count": 2
       }
     ],
     "reward_text": "银两 +14 · 秘技二选一"
+  },
+  "M02": {
+    "name": "镖队借道",
+    "label": "护镖",
+    "theme": "bridge",
+    "radius": 10.5,
+    "enemies": [
+      "E_SPEAR_V",
+      "E_BOW"
+    ],
+    "silver": 14,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "passive",
+        "count": 3
+      }
+    ],
+    "reward_text": "银两 +14 · 心法三选一"
+  },
+  "M03": {
+    "name": "竹下拦路",
+    "label": "山道遭遇",
+    "theme": "bamboo",
+    "radius": 9.5,
+    "enemies": [
+      "E_SWORD_V",
+      "E_SWORD"
+    ],
+    "silver": 12,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "technique",
+        "count": 2
+      }
+    ],
+    "reward_text": "银两 +12 · 秘技二选一"
   },
   "N04_A": {
     "name": "镖道试身",
@@ -122,8 +182,8 @@
     "theme": "bridge",
     "radius": 11,
     "enemies": [
+      "E_SPEAR_V",
       "E_SWORD",
-      "E_SPEAR",
       "E_BOW"
     ],
     "silver": 16,
@@ -136,7 +196,8 @@
         "count": 3
       }
     ],
-    "reward_text": "银两 +16 · 养伤或心法二选一"
+    "reward_text": "银两 +16 · 养伤或心法二选一",
+    "stage": "late"
   },
   "B05": {
     "name": "渡口围攻",
@@ -144,7 +205,7 @@
     "theme": "bridge",
     "radius": 11,
     "enemies": [
-      "E_SWORD",
+      "E_SWORD_V",
       "E_SWORD",
       "E_SPEAR"
     ],
@@ -157,7 +218,8 @@
         "count": 2
       }
     ],
-    "reward_text": "银两 +16 · 秘技二选一"
+    "reward_text": "银两 +16 · 秘技二选一",
+    "stage": "late"
   },
   "B06": {
     "name": "松林箭阵",
@@ -166,7 +228,7 @@
     "radius": 10.5,
     "enemies": [
       "E_BOW",
-      "E_SWORD",
+      "E_SWORD_V",
       "E_BOW"
     ],
     "silver": 16,
@@ -179,7 +241,8 @@
         "count": 3
       }
     ],
-    "reward_text": "银两 +16 · 养伤或心法二选一"
+    "reward_text": "银两 +16 · 养伤或心法二选一",
+    "stage": "late"
   },
   "N02_B": {
     "name": "石阶山道",
@@ -240,7 +303,8 @@
         "count": 2
       }
     ],
-    "reward_text": "银两 +26 · 体力 +10 · 秘技二选一"
+    "reward_text": "银两 +26 · 体力 +10 · 秘技二选一",
+    "stage": "late"
   },
   "X02": {
     "name": "双卫拦路",
@@ -260,7 +324,8 @@
         "count": 3
       }
     ],
-    "reward_text": "银两 +26 · 体力 +10 · 心法三选一"
+    "reward_text": "银两 +26 · 体力 +10 · 心法三选一",
+    "stage": "late"
   },
   "N03": {
     "name": "问艺台",
@@ -270,7 +335,7 @@
     "master": "SAME",
     "master_hp": "hp_trial",
     "silver": 18,
-    "heal": 0,
+    "heal": 30,
     "steps": [
       {
         "type": "pick",
@@ -278,7 +343,7 @@
         "count": 2
       }
     ],
-    "reward_text": "银两 +18 · 秘技二选一"
+    "reward_text": "银两 +18 · 体力 +30 · 秘技二选一"
   },
   "N06": {
     "name": "群山试剑台",

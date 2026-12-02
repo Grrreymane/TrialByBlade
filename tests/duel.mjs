@@ -11,11 +11,20 @@ import { FairBot } from './fair_bot.js';
 if (!Content.load(DATA)) throw new Error(Content.errors.join('\n'));
 
 /** 打一场。返回 {win, hp（玩家剩的）, foeHp, rounds, ms（对手想一回合平均多少毫秒）}。 */
-export function duel({ weapon, foeId, level, style, seed, hpKey = 'hp_trial', radius = 10, maxRounds = 60, atk, def }) {
-  const loadout = { techniques: [Content.weapon(weapon).start_technique], qinggong: Content.config().player.default_qinggong, passives: [] };
-  const me = CombatSetup.playerActor(weapon, 100, 100, loadout);
+/**
+ * 可选：hp 玩家带多少体力上场（默认 100）；techs 除起手秘技外再带哪几张；passives 带哪几门心法；
+ *   level 不写就用数据里这位对手在这个场合（hpKey）的档；写了就是纯的那一档——
+ *   sharp（抢位的成数）只有明着给才算，不然第 2 档就是回回抢位。
+ */
+export function duel({ weapon, foeId, level, style, seed, hpKey = 'hp_trial', radius = 10, maxRounds = 60, atk, def, sharp, hp = 100, techs = [], passives = [] }) {
+  const loadout = { techniques: [Content.weapon(weapon).start_technique, ...techs], qinggong: Content.config().player.default_qinggong, passives };
+  const me = CombatSetup.playerActor(weapon, hp, 100, loadout);
   const foe = CombatSetup.enemyActor(foeId, 1, hpKey);
-  foe.behavior.level = level;
+  if (level !== undefined) {
+    foe.behavior.level = level;
+    delete foe.behavior.sharp;
+  }
+  if (sharp !== undefined) foe.behavior.sharp = sharp;
   if (level === 1) foe.behavior = { ...Content.enemy(foeId).behavior, ...(LEGACY[foeId] ?? {}), level: 1 };
   if (atk !== undefined) foe.atk = atk;
   if (def !== undefined) foe.def = def;

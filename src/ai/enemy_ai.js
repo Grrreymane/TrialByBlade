@@ -2,10 +2,12 @@
 // 打法分三档（敌人数据里的 level，没配就是 1）：
 //   1 直追   朝你现在站的地方来、朝你现在站的地方打——plan()，照搬 Godot 版的 enemy_ai.gd，和 0.2.0 一模一样；
 //   2 抢位、3 读招   在“直追”那一手的基础上再想一层 / 想到底，见 mind.js。
+// 第 2、3 档还分成数（数据里的 sharp，0～1，没配就是回回如此）：每回合掷一次，没掷中的那一回合只是直追。
+// 小兵和掌门之间靠它垫台阶——老练的小兵三成、护院剑客一半、问艺的掌门七成上下；决战的掌门读招，也留几回合直来直去。
 import { Geom } from '../core/geom.js';
 import { Content } from '../core/content.js';
 import { Rules, MOVE_ATTACK, DEFEND, TECHNIQUE } from '../core/rules.js';
-import { Mind } from './mind.js';
+import { Mind, roll } from './mind.js';
 
 const isEmpty = (o) => !o || Object.keys(o).length === 0;
 
@@ -21,7 +23,10 @@ export const EnemyAI = {
     const going = [];
     for (const a of foes) {
       let cmd = EnemyAI.plan(snapshot, a);
-      const level = a.behavior?.level ?? 1;
+      let level = a.behavior?.level ?? 1;
+      const sharp = a.behavior?.sharp;
+      // 只有配了成数、又给了随机流时才掷（不给随机流就回回抢位；这一掷要往前推随机流，所以没配成数的敌人不掷）
+      if (level >= 2 && sharp !== undefined && sharp < 1 && rng && roll(rng) >= sharp) level = 1;
       if (level >= 2 && !isEmpty(target) && target.alive) {
         // 别和同伴挤在一起：同伴现在站的地方、排在前面的同伴已经定下要去的地方
         const avoid = foes.filter((m) => m.id !== a.id).map((m) => m.pos).concat(going);

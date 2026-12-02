@@ -1,7 +1,7 @@
 // 用测试用的自动玩家（看得到对手指令的那个）在路线图上各走几局：三种兵器 × 四种走法 × 若干种子，看数值改动前后的走势。
 // 用法：node tests/routes.mjs [起始种子=1] [几个种子=2] [打法]
 //   打法不写：用看得到对手指令的自动玩家（只看流程和大致走势，它几乎不挨打）
-//   打法写 direct / counter / read：战斗换成不偷看的自动玩家（tests/fair_bot.js），量难度用这个
+//   打法写 direct / counter / read / smart：战斗换成不偷看的自动玩家（tests/fair_bot.js），量难度用这个（smart 最像摸清了门道的人）
 import { DATA } from '../src/data.js';
 import { Content } from '../src/core/content.js';
 import { Rng } from '../src/core/rng.js';

@@ -1,7 +1,7 @@
 // 战斗以外的页面：标题、选兵器、路上（选下一站、整理行囊）、战后的传艺 / 商店 / 研习、结局。
 import { h, clear } from './dom.js';
 import { icon, artFor, weaponArt, healArt, techniqueArt, WEAPON_GLYPH } from './art.js';
-import { describe, tipOf, weaponStats, num, LEVELS, tierNotes } from './texts.js';
+import { describe, tipOf, weaponStats, num, levelOf, tierNotes } from './texts.js';
 import { Content } from '../core/content.js';
 import { RunLogic } from '../run/run_logic.js';
 import { portrait } from '../view/portraits.js';
@@ -73,6 +73,7 @@ export function titlePage(app) {
       h('div.title-menu',
         has ? h('button.btn.seal', { onclick: () => app.continueRun() }, '续行') : null,
         h('button.btn' + (has ? '' : '.seal'), { onclick: () => app.showWeapons() }, has ? '另起一局' : '启程'),
+        h('button.btn', { onclick: () => app.openCodex() }, '技能图鉴'),
         h('button.btn.plain', { onclick: () => app.openSettings() }, '设置'),
       ),
     ),
@@ -154,7 +155,7 @@ function nodeCard(app, run, nodeId) {
   const foes = pv.enemies.map((e) => {
     const img = portrait(app.stage, e.id, e.weapon, { w: 120, h: 150, turn: 20, zoom: 1.0, lift: 0.5, pitch: 10 });
     const known = Content.enemy(e.id).techniques ?? [];
-    const lv = LEVELS[e.tier?.level ?? 1];
+    const lv = levelOf(e.tier);
     const notes = tierNotes(e.tier?.atk, e.tier?.def);
     const el = h('div.foe',
       h('img', { src: img, alt: e.name, draggable: false }),
@@ -233,7 +234,8 @@ export function loadoutPanel(app, run, refresh) {
       owned.append(el);
     }
     box.append(
-      h('div.row.between', h('h3', '行囊'), h('span.faint', state.kind ? '再点下面要换上的那一项（再点一次栏位则卸下）' : '点一个栏位来更换；战斗外随时可以调整')),
+      h('div.row.between', h('h3', '行囊'), h('span.faint', state.kind ? '再点下面要换上的那一项（再点一次栏位则卸下）' : '点一个栏位来更换；战斗外随时可以调整'),
+        h('button.btn.plain.small.codex-btn', { html: icon('scroll', 17), onclick: () => app.openCodex() }, '图鉴')),
       top,
       list.length ? h('div.faint', '学会的') : null,
       list.length ? owned : null,

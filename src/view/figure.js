@@ -21,6 +21,8 @@ export const LOOKS = {
   PLAYER: { robe: 0x2f4d75, robe2: 0x22344f, trim: 0xf2e8d2, sash: 0xb5382c, hair: 'bun', ribbon: 0xb5382c, scale: 1.0 },
   E_SWORD: { robe: 0x4f7377, robe2: 0x2f4649, trim: 0xe9dec6, sash: 0x2c3b3d, hair: 'bun', band: 0xe9dec6, scale: 0.97 },
   E_SPEAR: { robe: 0x66794f, robe2: 0x3d4930, trim: 0xe4dcc4, sash: 0x39402f, hair: 'bun', band: 0x39402f, scale: 1.0 },
+  E_SWORD_V: { robe: 0x6a4458, robe2: 0x3f2835, trim: 0xe9dec6, sash: 0x2c2a2e, hair: 'tail', band: 0xe9dec6, scale: 1.0 },
+  E_SPEAR_V: { robe: 0x4a5a70, robe2: 0x2c3644, trim: 0xe4dcc4, sash: 0x8c6c2f, hair: 'bun', band: 0x8c6c2f, scale: 1.02, pads: 0x2c3644 },
   E_GUARD: { robe: 0x414657, robe2: 0x2a2d38, trim: 0xcdb78d, sash: 0x8c6c2f, hair: 'hat', scale: 1.04, pads: 0x34363f },
   E_BOW: { robe: 0x8f6a3a, robe2: 0x543d22, trim: 0xe6dbc0, sash: 0x3f372a, hair: 'tail', band: 0x7a2f26, scale: 0.96, quiver: true },
   M_SWORD: { robe: 0xecebe4, robe2: 0xa9b3b5, trim: 0x7ea1b6, sash: 0x7ea1b6, hair: 'long', ribbon: 0x7ea1b6, scale: 1.1, cloak: 0xdde2e1 },

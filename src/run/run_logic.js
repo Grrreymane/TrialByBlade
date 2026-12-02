@@ -215,7 +215,7 @@ export const RunLogic = {
     }
     const enemies = order.map((eid) => {
       const e = Content.enemy(eid);
-      const stage = e.kind === 'master' && (enc.master_hp ?? '').startsWith('hp_') ? enc.master_hp.slice(3) : '';
+      const stage = e.kind === 'master' && (enc.master_hp ?? '').startsWith('hp_') ? enc.master_hp.slice(3) : enc.stage ?? '';
       return { id: eid, name: e.name, count: counts[eid], weapon: e.weapon, kind: e.kind, school: e.school ?? '', blurb: e.blurb ?? '',
         tier: Content.enemyTier(eid, stage) };
     });

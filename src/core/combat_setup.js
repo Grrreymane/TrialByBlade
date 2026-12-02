@@ -36,7 +36,7 @@ export const CombatSetup = {
     });
   },
 
-  enemyActor(templateId, index, hpKey = 'hp') {
+  enemyActor(templateId, index, hpKey = 'hp', stage = '') {
     const e = Content.enemy(templateId);
     const w = Content.weapon(e.weapon);
     const isMaster = e.kind === 'master';
@@ -49,13 +49,15 @@ export const CombatSetup = {
       behavior: structuredClone(e.behavior),
     });
     // 档位（数据里配了才有；没配的敌人和以前一模一样）：
-    //   atk / def  出手的倍率、挨打的系数；level  打法的档（1 直追、2 抢位、3 读招）。
-    // 掌门两次出场可以不一样：hp_trial / hp_final 之外，还认 atk_trial、def_final、level_trial……这样的写法。
-    const stage = isMaster && hpKey.startsWith('hp_') ? hpKey.slice(3) : '';
+    //   atk / def  出手的倍率、挨打的系数；level  打法的档（1 直追、2 抢位、3 读招）；sharp  抢位的成数（0～1）。
+    // 同一个人在不同的场合可以不一样：掌门问艺 / 决战（hp_trial / hp_final 之外，还认 atk_trial、def_final、level_trial……），
+    // 小兵在后半程（遭遇里写 stage: 'late'，认 sharp_late 这样的写法）。
+    if (stage === '' && isMaster && hpKey.startsWith('hp_')) stage = hpKey.slice(3);
     const pick = (key) => (stage && e[`${key}_${stage}`] !== undefined ? e[`${key}_${stage}`] : e[key]);
     if (pick('atk') !== undefined) actor.atk = pick('atk');
     if (pick('def') !== undefined) actor.def = pick('def');
     if (pick('level') !== undefined) actor.behavior.level = pick('level');
+    if (pick('sharp') !== undefined) actor.behavior.sharp = pick('sharp');
     return actor;
   },
 
@@ -70,7 +72,7 @@ export const CombatSetup = {
     actors.push(p);
     const ids = Content.encounterEnemyIds(nodeId, weaponId);
     ids.forEach((id, i) => {
-      const e = CombatSetup.enemyActor(id, i + 1, enc.master_hp ?? 'hp');
+      const e = CombatSetup.enemyActor(id, i + 1, enc.master_hp ?? 'hp', enc.stage ?? '');
       e.pos = sp.enemies[i];
       e.facing = Geom.facingTo(e.pos, [0.0, 0.0], 270);
       actors.push(e);

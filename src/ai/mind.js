@@ -253,7 +253,7 @@ function toCommand(snapshot, actor, foe, o) {
 }
 
 /** 从 rng（{ai: 状态}）里取一个 [0, 1) 的数。没给 rng 就总是 0（取第一个）。 */
-function roll(rng) {
+export function roll(rng) {
   if (!rng) return 0;
   const r = Rng.next(rng.ai);
   rng.ai = r[1];

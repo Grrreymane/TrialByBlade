@@ -20,6 +20,15 @@ const flat = (kind) => (kind === 'rest_final' ? 'rest' : kind);
 export const RouteMap = {
   isFight: (kind) => FIGHTS.includes(kind),
 
+  /** 第 layer 层的这种节点，遭遇从哪个池子里抽。普通战斗分前、中、后三段（中段开始有偶尔会抢位的对手）。 */
+  poolKey(kind, layer) {
+    const cfg = Content.route().map;
+    const late = layer >= cfg.late_from_layer;
+    if (kind === 'battle') return late ? 'late' : layer >= cfg.mid_from_layer ? 'mid' : 'early';
+    if (kind === 'elite') return late ? 'elite_late' : 'elite_early';
+    return kind;
+  },
+
   /**
    * 按种子生成一张图。同一个种子、同一份配置，图一模一样。
    * opts.attempts 只给测试用（设成 0 可以直接看兜底的那种排法）。
@@ -186,8 +195,7 @@ export const RouteMap = {
         const kind = kinds[id];
         let enc = '';
         if (RouteMap.isFight(kind)) {
-          const late = i >= cfg.late_from_layer;
-          const key = kind === 'battle' ? (late ? 'late' : 'early') : kind === 'elite' ? (late ? 'elite_late' : 'elite_early') : kind;
+          const key = RouteMap.poolKey(kind, i);
           const pool = cfg.pools[key];
           const fresh = pool.filter((e) => !used.has(e));
           const from = fresh.length ? fresh : pool;

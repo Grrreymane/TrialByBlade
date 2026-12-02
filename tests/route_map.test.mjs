@@ -30,7 +30,7 @@ function checkMap(t, map, tag) {
         t.ok(!!Content.encounter(n.enc).name, `${tag} ${id} 配的遭遇 ${n.enc} 不存在`);
         encs.push(n.enc);
         const late = i >= cfg.late_from_layer;
-        const key = n.kind === 'battle' ? (late ? 'late' : 'early') : n.kind === 'elite' ? (late ? 'elite_late' : 'elite_early') : n.kind;
+        const key = n.kind === 'battle' ? (late ? 'late' : i >= cfg.mid_from_layer ? 'mid' : 'early') : n.kind === 'elite' ? (late ? 'elite_late' : 'elite_early') : n.kind;
         t.ok(cfg.pools[key].includes(n.enc), `${tag} ${id}（${n.kind}）配了别的池子里的 ${n.enc}`);
       } else {
         t.eq(n.enc, '', `${tag} ${id} 不打架却配了遭遇`);

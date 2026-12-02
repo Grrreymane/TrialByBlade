@@ -182,6 +182,35 @@ h3 { font-size: 23px; }
 .overlay { position: absolute; inset: 0; background: rgba(38,34,30,.42); display: grid; place-items: center; z-index: 60; padding: 16px; animation: fadeIn .18s ease both; }
 .sheet { background: var(--paper-light) var(--grain); border: 2px solid var(--ink); border-radius: 5px 14px 6px 15px; padding: 20px 24px; width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; box-shadow: 5px 8px 0 rgba(38,34,30,.25); }
 .sheet.wide { width: min(720px, 100%); }
+/* 技能图鉴 */
+.sheet.wide:has(.codex) { width: min(900px, 100%); }
+.codex { display: flex; flex-direction: column; gap: 12px; }
+.codex-tally { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.codex-tally .big { font-family: var(--title); font-size: 40px; line-height: 1; color: var(--cinnabar-dark); }
+.codex-tally .chip { font-size: 14px; color: var(--paper-light); background: var(--ink); padding: 1px 9px; border-radius: 2px 7px 2px 7px; margin-left: 6px; }
+.codex-tally .chip.t { background: var(--cinnabar); } .codex-tally .chip.p { background: var(--gold); } .codex-tally .chip.q { background: var(--jade); }
+.codex-mine { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink-soft); }
+.codex-mine > svg { flex: none; } .codex-mine > span { flex: none; }
+.codex-mine .bar { max-width: 220px; min-width: 40px; }
+.codex-group { display: flex; flex-direction: column; gap: 6px; }
+.codex-head { display: flex; align-items: center; gap: 7px; border-bottom: 1.5px dashed rgba(38,34,30,.3); padding-bottom: 3px; }
+.codex-head i { display: grid; color: var(--cinnabar-dark); }
+.codex-head b { font-family: var(--title); font-weight: normal; font-size: 21px; letter-spacing: .06em; }
+.codex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 9px; }
+.codex-card { position: relative; background: var(--paper-light); border: 1.5px solid var(--ink); border-radius: 3px 10px 4px 11px; padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 3px; text-align: center; }
+.codex-card .pic { height: 78px; background: rgba(38,34,30,.045); border-radius: 3px 7px 3px 7px; overflow: hidden; }
+.codex-card .pic svg, .codex-card .pic img { width: 100%; height: 100%; display: block; }
+.codex-card .nm { font-family: var(--title); font-size: 20px; letter-spacing: .06em; }
+.codex-card .ln { font-size: 13.5px; color: var(--ink-soft); line-height: 1.3; }
+.codex-card .cost { position: absolute; left: 7px; top: 6px; display: flex; gap: 2px; }
+.codex-card .cost i { width: 7px; height: 7px; border-radius: 50%; background: var(--indigo); }
+.codex-card .stamp { position: absolute; right: 6px; top: 5px; font-family: var(--title); font-size: 15px; color: var(--jade); border: 1.5px solid currentColor; border-radius: 2px 6px 2px 6px; padding: 0 5px; transform: rotate(6deg); background: rgba(244,238,221,.92); }
+.codex-card .stamp.start { color: var(--ink-soft); }
+.codex-card.has { border-color: var(--jade); box-shadow: 0 0 0 1.5px var(--jade); }
+.codex-group.other .codex-card { opacity: .5; }
+.codex-how { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; font-size: 14.5px; color: var(--ink-soft); border-top: 1.5px dashed rgba(38,34,30,.3); padding-top: 8px; }
+.codex-how > span:not(.faint) { display: inline-flex; align-items: center; gap: 4px; }
+.codex-btn { display: inline-flex; align-items: center; gap: 4px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; }
 .set-row input[type=range] { width: 160px; accent-color: var(--cinnabar); }
 .switch { width: 54px; height: 28px; border-radius: 14px; border: 2px solid var(--ink); background: var(--paper-deep); position: relative; cursor: pointer; flex: none; }
@@ -292,6 +321,7 @@ h3 { font-size: 23px; }
   .map-panel { width: min(100%, 460px); align-self: center; }
   .map { height: 560px; }
   .map-legend { gap: 2px 9px; font-size: 12.5px; padding: 5px 6px 6px; }
+  .codex-cards { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 7px; } .codex-card .pic { height: 66px; } .codex-card .nm { font-size: 18px; } .codex-card .ln { font-size: 12.5px; }
   .end-trail .seg { width: 5px; } .map-node.mini { width: 27px; height: 27px; } .map-node.mini.big { width: 35px; height: 35px; } .map-node.mini svg { width: 17px; height: 17px; }
   .picked { position: sticky; bottom: 0; z-index: 4; }
   .picked .node-card { padding: 7px 10px 9px; gap: 5px; box-shadow: 0 -5px 14px rgba(38,34,30,.22); }
