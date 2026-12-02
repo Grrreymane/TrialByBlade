@@ -1,6 +1,6 @@
 {
   "name": "wumingliu",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "无名流：一回合只做一件事的武侠单挑肉鸽（浏览器版）",
   "scripts": {
     "test": "node tests/run.mjs",

@@ -13,10 +13,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +8 · 秘技二选一"
+    "reward_text": "银两 +8 · 秘技三选一"
   },
   "S02": {
     "name": "溪桥试枪",
@@ -32,10 +32,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +8 · 秘技二选一"
+    "reward_text": "银两 +8 · 秘技三选一"
   },
   "S03": {
     "name": "庭前试箭",
@@ -51,10 +51,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +8 · 秘技二选一"
+    "reward_text": "银两 +8 · 秘技三选一"
   },
   "N02_A": {
     "name": "古渡近道",
@@ -131,10 +131,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +14 · 秘技二选一"
+    "reward_text": "银两 +14 · 秘技三选一"
   },
   "M02": {
     "name": "镖队借道",
@@ -171,10 +171,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +12 · 秘技二选一"
+    "reward_text": "银两 +12 · 秘技三选一"
   },
   "N04_A": {
     "name": "镖道试身",
@@ -215,10 +215,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +16 · 秘技二选一",
+    "reward_text": "银两 +16 · 秘技三选一",
     "stage": "late"
   },
   "B06": {
@@ -259,10 +259,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +20 · 体力 +8 · 秘技二选一"
+    "reward_text": "银两 +20 · 体力 +8 · 秘技三选一"
   },
   "N04_B": {
     "name": "松间会友",
@@ -300,10 +300,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +26 · 体力 +10 · 秘技二选一",
+    "reward_text": "银两 +26 · 体力 +10 · 秘技三选一",
     "stage": "late"
   },
   "X02": {
@@ -340,10 +340,10 @@
       {
         "type": "pick",
         "pool": "technique",
-        "count": 2
+        "count": 3
       }
     ],
-    "reward_text": "银两 +18 · 体力 +30 · 秘技二选一"
+    "reward_text": "银两 +18 · 体力 +30 · 秘技三选一"
   },
   "N06": {
     "name": "群山试剑台",

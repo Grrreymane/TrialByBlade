@@ -140,7 +140,7 @@ export const RunLogic = {
     const pc = cfg.player;
     const startTech = Content.weapon(weaponId).start_technique;
     const techs = new Array(pc.technique_slots).fill('');
-    techs[0] = startTech;
+    if (startTech) techs[0] = startTech; // 现在开局不带秘技（start_technique 是空的）；旧数据还带
     const run = {
       save_version: cfg.save_version,
       rules_version: cfg.rules_version,
@@ -151,7 +151,7 @@ export const RunLogic = {
       hp: pc.start_hp,
       max_hp: pc.max_hp,
       silver: pc.start_silver,
-      learned: { techniques: [startTech], passives: [], qinggong: [pc.default_qinggong] },
+      learned: { techniques: startTech ? [startTech] : [], passives: [], qinggong: [pc.default_qinggong] },
       loadout: { techniques: techs, qinggong: pc.default_qinggong, passives: new Array(pc.passive_slots).fill('') },
       stage: 0,
       path: [],
@@ -292,7 +292,7 @@ export const RunLogic = {
   // ---------- 奖励 ----------
 
   unlearned(run, pool) {
-    const all = pool === 'technique' ? Content.weaponTechniqueIds(run.weapon) : Content.passiveIds();
+    const all = pool === 'technique' ? Content.learnableTechniqueIds(run.weapon) : Content.passiveIds();
     const have = pool === 'technique' ? run.learned.techniques : run.learned.passives;
     return all.filter((id) => !have.includes(id));
   },

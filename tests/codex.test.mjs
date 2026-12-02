@@ -20,7 +20,7 @@ test('图鉴：列的就是学得到的全部，不多不少', (t) => {
     const shown = new Set(groups.filter((g) => g.weapon === '' || g.weapon === w).flatMap((g) => g.ids));
     t.same([...shown].sort(), [...reach].sort(), `${w}：图鉴上学得到的和规则里学得到的一样`);
     const own = groups.find((g) => g.weapon === w);
-    t.ok(own.ids.includes(Content.weapon(w).start_technique), `${w} 的起手秘技在它那一组里`);
+    t.same(run.learned.techniques, [], `${w} 开局不带秘技`);
     t.ok(own.ids.every((id) => Content.technique(id).weapon === w), `${w} 那一组里都是它的秘技`);
   }
   t.ok(groups.find((g) => g.key === 'qinggong').ids.includes(Content.config().player.default_qinggong), '默认轻功在轻功那一组');

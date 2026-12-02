@@ -1,7 +1,7 @@
 // 战斗以外的页面：标题、选兵器、路上（选下一站、整理行囊）、战后的传艺 / 商店 / 研习、结局。
 import { h, clear } from './dom.js';
 import { icon, artFor, weaponArt, healArt, techniqueArt, WEAPON_GLYPH } from './art.js';
-import { describe, tipOf, weaponStats, num, levelOf, tierNotes } from './texts.js';
+import { describe, tipOf, punch, weaponStats, num, levelOf, tierNotes } from './texts.js';
 import { Content } from '../core/content.js';
 import { RunLogic } from '../run/run_logic.js';
 import { portrait } from '../view/portraits.js';
@@ -18,7 +18,8 @@ export function itemCard(app, id, weaponId, opts = {}) {
     h('div.pic', { html: artFor(id, weaponId, 208, 118) }),
     h('div.name', d.name),
     h('div.line', d.desc),
-    h('div.stats', d.kind === '心法' ? '装备后一直生效' : d.stats.split(' · ').slice(0, 2).join(' · ')),
+    d.kind === '心法' ? h('div.stats', '装备后一直生效')
+      : h('div.stats.row.center', h('span.cost', Array.from({ length: Content.technique(id).cost ?? 0 }, () => h('i'))), h('b', punch(id))),
     opts.stamp ? h('span.stamp', opts.stamp) : null,
   );
   if (opts.off) el.classList.add(opts.stamp ? 'done' : 'off');
@@ -86,7 +87,6 @@ export function titlePage(app) {
 export function weaponsPage(app) {
   const cards = Content.weaponIds().map((wid) => {
     const w = Content.weapon(wid);
-    const t = Content.technique(w.start_technique);
     const look = { W_SWORD: { turn: 34 }, W_SPEAR: { turn: 22, zoom: 0.86 }, W_BOW: { clip: 'shoot', t: -0.03, turn: 62 } }[wid];
     const img = portrait(app.stage, 'PLAYER', wid, { w: 260, h: 250, zoom: 0.95, lift: 0.5, pitch: 12, ...look });
     const el = h('div.card.big', { onclick: () => app.startRun(wid) },
@@ -95,9 +95,9 @@ export function weaponsPage(app) {
       h('div.line', w.summary),
       h('div.shape', { html: weaponArt(wid, 250, 92) }),
       h('div.stats', `${weaponStats(w)} · 移动 ${num(w.move)} 米`),
-      h('div.stats', `起手秘技：${t.name}`),
+      h('div.stats', '开局不带秘技，路上挑'),
     );
-    app.tip.bind(el, () => `${w.name}\n${weaponStats(w)}\n${w.note ? w.note + '\n' : ''}起手秘技「${t.name}」：${t.desc}`);
+    app.tip.bind(el, () => `${w.name}\n${weaponStats(w)}\n${w.note ? w.note + '\n' : ''}开局不带秘技，路上挑。`);
     return el;
   });
   return h('div.page.fade-in',

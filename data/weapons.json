@@ -9,7 +9,7 @@
     "move": 3.0,
     "max_targets": 1,
     "is_bow": false,
-    "start_technique": "T_SW_POINT",
+    "start_technique": "",
     "summary": "贴身不怕，出手面宽。",
     "note": ""
   },
@@ -23,7 +23,7 @@
     "move": 3.0,
     "max_targets": 1,
     "is_bow": false,
-    "start_technique": "T_SP_BUTT",
+    "start_technique": "",
     "summary": "够得远、打得重，贴身是盲区。",
     "note": "有贴身盲区"
   },
@@ -37,7 +37,7 @@
     "move": 3.0,
     "max_targets": 1,
     "is_bow": true,
-    "start_technique": "T_BOW_POWER",
+    "start_technique": "",
     "summary": "最远最重；射一箭要整弦一回合。",
     "note": "有贴身盲区；射后下一回合整弦"
   }

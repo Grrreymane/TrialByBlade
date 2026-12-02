@@ -9,11 +9,10 @@ import { Content } from '../core/content.js';
 export function codexGroups() {
   const groups = [];
   for (const w of Content.weaponIds()) {
-    // 起手那一张排最前面
-    const start = Content.weapon(w).start_technique;
-    const ids = Content.weaponTechniqueIds(w).sort((a, b) => (b === start) - (a === start));
+    const ids = Content.weaponTechniqueIds(w);
     groups.push({ key: w, title: `${Content.nameOf(w)} · 秘技`, glyph: WEAPON_GLYPH[w], weapon: w, ids });
   }
+  groups.push({ key: 'common', title: '通用 · 秘技', glyph: 'eye', weapon: '', ids: Content.commonTechniqueIds() });
   const qing = Object.keys(Content.techniques()).filter((id) => Content.technique(id).slot === 'qinggong').sort();
   groups.push({ key: 'qinggong', title: '轻功', glyph: 'wind', weapon: '', ids: qing });
   groups.push({ key: 'passive', title: '心法', glyph: 'breath', weapon: '', ids: Content.passiveIds() });
@@ -25,14 +24,15 @@ export function codexBody(app, run) {
   const groups = codexGroups();
   const learned = new Set(run ? [...run.learned.techniques, ...run.learned.passives, ...(run.learned.qinggong ?? [])] : []);
   const count = (pred) => groups.filter(pred).reduce((n, g) => n + g.ids.length, 0);
-  const nTech = count((g) => g.weapon !== '');
+  const nTech = count((g) => g.weapon !== '' || g.key === 'common');
+  const nCommon = count((g) => g.key === 'common');
   const nQing = count((g) => g.key === 'qinggong');
   const nPas = count((g) => g.key === 'passive');
   const perWeapon = groups.find((g) => g.weapon !== '')?.ids.length ?? 0;
 
   const tally = h('div.codex-tally',
     h('span.big', `${nTech + nQing + nPas}`), h('span', '种'),
-    h('span.chip.t', `秘技 ${nTech}`), h('span.faint', `每种兵器 ${perWeapon} 张`),
+    h('span.chip.t', `秘技 ${nTech}`), h('span.faint', `每种兵器 ${perWeapon} 张，通用 ${nCommon} 张`),
     h('span.chip.q', `轻功 ${nQing}`),
     h('span.chip.p', `心法 ${nPas}`),
   );
@@ -48,19 +48,20 @@ export function codexBody(app, run) {
 
   const sections = groups.map((g) => {
     const other = !!run && g.weapon !== '' && g.weapon !== run.weapon;
-    const start = g.weapon ? Content.weapon(g.weapon).start_technique : '';
     const cards = g.ids.map((id) => {
       const d = describe(id);
       const has = learned.has(id);
       const cost = Content.isPassive(id) ? 0 : Content.technique(id).cost ?? 0;
+      const origin = Content.isPassive(id) ? '自拟（GDD；原作没有被动）' : Content.technique(id).origin ?? '';
       const el = h('div.codex-card' + (has ? '.has' : '') + (other ? '.other' : ''),
         h('div.pic', { html: artFor(id, g.weapon || run?.weapon || Content.weaponIds()[0], 150, 86) }),
         h('div.nm', d.name),
         h('div.ln', d.desc),
         cost > 0 ? h('span.cost', { title: `气耗 ${cost}` }, Array.from({ length: cost }, () => h('i'))) : null,
-        has ? h('span.stamp', '已学会') : id === start ? h('span.stamp.start', '起手') : null,
+        has ? h('span.stamp', '已学会') : null,
+        origin ? h('div.org' + (origin.startsWith('原作') ? '.orig' : ''), origin) : null,
       );
-      app.tip.bind(el, () => tipOf(id) + (id === start ? '\n（选这把兵器开局就会）' : ''));
+      app.tip.bind(el, () => tipOf(id));
       return el;
     });
     return h('div.codex-group' + (other ? '.other' : ''),
@@ -78,7 +79,7 @@ export function codexBody(app, run) {
       h('span', { html: icon('clash', 17) }, '打赢了挑'),
       h('span', { html: icon('scroll', 17) }, '研习'),
       h('span', { html: icon('coin', 17) }, '商铺里买'),
-      h('span.faint', '秘技只学得到手里这把兵器的；秘技栏 3 个、心法栏 2 个，学多了要挑着带。'),
+      h('span.faint', '开局不带秘技；兵器秘技只学得到手里这把的，通用秘技都能学；秘技栏 3 个、心法栏 2 个，学多了要挑着带。'),
     ),
   );
 }

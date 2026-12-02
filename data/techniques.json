@@ -1,86 +1,428 @@
 {
   "T_SW_POINT": {
-    "name": "点雪刺", "slot": "technique", "weapon": "W_SWORD", "cost": 2, "move_max": 0.0,
-    "attack": {"damage": 20, "min_range": 0.0, "max_range": 2.8, "angle": 30, "max_targets": 1},
-    "effect": "NONE", "tags": [],
-    "desc": "直刺，比平常够得远。"
+    "name": "点雪刺",
+    "slot": "technique",
+    "weapon": "W_SWORD",
+    "cost": 2,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 20,
+      "min_range": 0.0,
+      "max_range": 2.8,
+      "angle": 30,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "直刺，比平常够得远。",
+    "origin": "自拟（GDD）"
   },
   "T_SW_DASH": {
-    "name": "掠燕斩", "slot": "technique", "weapon": "W_SWORD", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 26, "min_range": 0.0, "max_range": 2.0, "angle": 90, "max_targets": 1},
-    "effect": "NONE", "tags": [],
-    "desc": "重斩，范围和平常一样。"
+    "name": "掠燕斩",
+    "slot": "technique",
+    "weapon": "W_SWORD",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 26,
+      "min_range": 0.0,
+      "max_range": 2.0,
+      "angle": 90,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "重斩，范围和平常一样。",
+    "origin": "自拟（形状近原作“强袭”）"
   },
   "T_SW_SWEEP": {
-    "name": "回风剑", "slot": "technique", "weapon": "W_SWORD", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 14, "min_range": 0.0, "max_range": 2.0, "angle": 180, "max_targets": -1},
-    "effect": "NONE", "tags": [],
-    "desc": "身前半圈，全部命中。"
+    "name": "回风剑",
+    "slot": "technique",
+    "weapon": "W_SWORD",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 14,
+      "min_range": 0.0,
+      "max_range": 2.0,
+      "angle": 180,
+      "max_targets": -1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "身前半圈，全部命中。",
+    "origin": "自拟（形状近原作“拂舍刀”）"
   },
   "T_SW_GUARD": {
-    "name": "护身剑", "slot": "technique", "weapon": "W_SWORD", "cost": 2, "move_max": 0.0,
-    "attack": {"damage": 8, "min_range": 0.0, "max_range": 1.7, "angle": 100, "max_targets": 1},
-    "effect": "GUARD", "damage_taken_mult": 0.75, "tags": [],
+    "name": "护身剑",
+    "slot": "technique",
+    "weapon": "W_SWORD",
+    "cost": 2,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 8,
+      "min_range": 0.0,
+      "max_range": 1.7,
+      "angle": 100,
+      "max_targets": 1
+    },
+    "effect": "GUARD",
+    "damage_taken_mult": 0.75,
+    "tags": [],
     "desc": "出剑的同时少挨四分之一。",
-    "detail": "本回合受到的伤害 ×0.75。算秘技，不算防御。"
+    "detail": "本回合受到的伤害 ×0.75。算秘技，不算防御。",
+    "origin": "自拟（GDD）"
   },
   "T_SP_BUTT": {
-    "name": "枪尾击", "slot": "technique", "weapon": "W_SPEAR", "cost": 2, "move_max": 0.0,
-    "attack": {"damage": 12, "min_range": 0.0, "max_range": 1.2, "angle": 100, "max_targets": 1},
-    "effect": "NONE", "tags": [],
-    "desc": "打贴身的敌人，补上盲区。"
+    "name": "枪尾击",
+    "slot": "technique",
+    "weapon": "W_SPEAR",
+    "cost": 2,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 12,
+      "min_range": 0.0,
+      "max_range": 1.2,
+      "angle": 100,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "打贴身的敌人，补上盲区。",
+    "origin": "自拟（GDD）"
   },
   "T_SP_THRUST": {
-    "name": "破阵刺", "slot": "technique", "weapon": "W_SPEAR", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 22, "min_range": 1.2, "max_range": 4.0, "angle": 28, "max_targets": 1},
-    "effect": "NONE", "tags": [],
-    "desc": "更远更重的一刺，很窄。"
+    "name": "破阵刺",
+    "slot": "technique",
+    "weapon": "W_SPEAR",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 22,
+      "min_range": 1.2,
+      "max_range": 4.0,
+      "angle": 28,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "更远更重的一刺，很窄。",
+    "origin": "自拟（形状近原作“拔突”）"
   },
   "T_SP_SWEEP": {
-    "name": "横江扫", "slot": "technique", "weapon": "W_SPEAR", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 14, "min_range": 1.2, "max_range": 3.2, "angle": 160, "max_targets": -1},
-    "effect": "NONE", "tags": [],
-    "desc": "大幅横扫，全部命中。"
+    "name": "横江扫",
+    "slot": "technique",
+    "weapon": "W_SPEAR",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 14,
+      "min_range": 1.2,
+      "max_range": 3.2,
+      "angle": 160,
+      "max_targets": -1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "大幅横扫，全部命中。",
+    "origin": "自拟（形状近原作“卷枪”）"
   },
   "T_SP_GLIDE": {
-    "name": "游龙刺", "slot": "technique", "weapon": "W_SPEAR", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 16, "min_range": 1.2, "max_range": 4.5, "angle": 14, "max_targets": -1},
-    "effect": "NONE", "tags": [],
-    "desc": "一枪贯穿，线上全部命中。"
+    "name": "游龙刺",
+    "slot": "technique",
+    "weapon": "W_SPEAR",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 16,
+      "min_range": 1.2,
+      "max_range": 4.5,
+      "angle": 14,
+      "max_targets": -1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "一枪贯穿，线上全部命中。",
+    "origin": "自拟（形状近原作“铁破”）"
   },
   "T_BOW_POWER": {
-    "name": "破风箭", "slot": "technique", "weapon": "W_BOW", "cost": 2, "move_max": 0.0,
-    "attack": {"damage": 28, "min_range": 2.0, "max_range": 6.5, "angle": 20, "max_targets": 1},
-    "effect": "NONE", "tags": ["BOW_SHOT"],
+    "name": "破风箭",
+    "slot": "technique",
+    "weapon": "W_BOW",
+    "cost": 2,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 28,
+      "min_range": 2.0,
+      "max_range": 6.5,
+      "angle": 20,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [
+      "BOW_SHOT"
+    ],
     "desc": "重箭。",
-    "detail": "射空也算放箭：照样扣气、整弦。"
+    "detail": "射空也算放箭：照样扣气、整弦。",
+    "origin": "自拟（形状近原作“刚弓”）"
   },
   "T_BOW_FAN": {
-    "name": "散羽箭", "slot": "technique", "weapon": "W_BOW", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 16, "min_range": 2.0, "max_range": 5.5, "angle": 60, "max_targets": 2},
-    "effect": "NONE", "tags": ["BOW_SHOT"],
+    "name": "散羽箭",
+    "slot": "technique",
+    "weapon": "W_BOW",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 16,
+      "min_range": 2.0,
+      "max_range": 5.5,
+      "angle": 60,
+      "max_targets": 2
+    },
+    "effect": "NONE",
+    "tags": [
+      "BOW_SHOT"
+    ],
     "desc": "一次放箭，最多射中两人。",
-    "detail": "射空也算放箭：照样扣气、整弦。"
+    "detail": "射空也算放箭：照样扣气、整弦。",
+    "origin": "自拟（GDD）"
   },
   "T_BOW_STEP": {
-    "name": "掠影箭", "slot": "technique", "weapon": "W_BOW", "cost": 3, "move_max": 0.0,
-    "attack": {"damage": 18, "min_range": 0.0, "max_range": 2.6, "angle": 50, "max_targets": 1},
-    "effect": "NONE", "tags": ["BOW_SHOT"],
+    "name": "掠影箭",
+    "slot": "technique",
+    "weapon": "W_BOW",
+    "cost": 3,
+    "move_max": 0.0,
+    "attack": {
+      "damage": 18,
+      "min_range": 0.0,
+      "max_range": 2.6,
+      "angle": 50,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [
+      "BOW_SHOT"
+    ],
     "desc": "贴身也能放的一箭，补上盲区。",
-    "detail": "射空也算放箭：照样扣气、整弦。"
+    "detail": "射空也算放箭：照样扣气、整弦。",
+    "origin": "自拟（GDD）"
   },
   "T_BOW_FOCUS": {
-    "name": "凝弦式", "slot": "technique", "weapon": "W_BOW", "cost": 2, "move_max": 0.0,
+    "name": "凝弦式",
+    "slot": "technique",
+    "weapon": "W_BOW",
+    "cost": 2,
+    "move_max": 0.0,
     "attack": null,
-    "effect": "FOCUS", "tags": ["BOW_FOCUS"], "usable_in_recovery": true,
+    "effect": "FOCUS",
+    "tags": [
+      "BOW_FOCUS"
+    ],
+    "usable_in_recovery": true,
     "desc": "不出手，下一箭伤害 +6。",
-    "detail": "整弦回合也能用，不能叠加。"
+    "detail": "整弦回合也能用，不能叠加。",
+    "origin": "自拟（近原作“鸣弦”）"
   },
   "Q_WINDSTEP": {
-    "name": "踏风步", "slot": "qinggong", "weapon": "", "cost": 2, "move_max": 4.8,
+    "name": "踏风步",
+    "slot": "qinggong",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 4.8,
     "attack": null,
-    "effect": "NONE", "tags": [],
+    "effect": "NONE",
+    "tags": [],
     "desc": "只移动，不出手。",
-    "detail": "不减伤。弓整弦时不能用。"
+    "detail": "不减伤。弓整弦时不能用。",
+    "origin": "自拟（GDD）"
+  },
+  "C_PIN": {
+    "name": "气声",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": {
+      "damage": 0,
+      "min_range": 0,
+      "max_range": 3.5,
+      "angle": 120,
+      "max_targets": -1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "一声断喝，身前的对手下一回合动不了。",
+    "detail": "身前 3.5 米、120° 里的对手全部定身 1 回合：不能移动，照样能出手、防御。",
+    "origin": "原作：气声（定身）",
+    "inflict": {
+      "root": 1
+    },
+    "kind": "定身"
+  },
+  "C_SHADOW": {
+    "name": "影缝",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 4,
+    "move_max": 0,
+    "attack": {
+      "damage": 0,
+      "min_range": 0,
+      "max_range": 5,
+      "angle": 40,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "钉住一个对手的影子，两回合动不了。",
+    "detail": "5 米内、40° 里的一个对手定身 2 回合。",
+    "origin": "原作：影缝（定身，时间长）",
+    "inflict": {
+      "root": 2
+    },
+    "kind": "定身"
+  },
+  "C_TAUNT": {
+    "name": "骂阵",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": {
+      "damage": 0,
+      "min_range": 0,
+      "max_range": 6,
+      "angle": 90,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "骂得对手乱了章法，两回合用不了秘技。",
+    "detail": "6 米内、90° 里的一个对手封技 2 回合：不能用秘技。",
+    "origin": "原作：骂（封秘技）",
+    "inflict": {
+      "silence": 2
+    },
+    "kind": "封技"
+  },
+  "C_DRAIN": {
+    "name": "猫骗",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 3,
+    "move_max": 0,
+    "attack": {
+      "damage": 0,
+      "min_range": 0,
+      "max_range": 4,
+      "angle": 90,
+      "max_targets": 1
+    },
+    "effect": "NONE",
+    "tags": [],
+    "desc": "虚晃一下，泄掉对手 3 点气。",
+    "detail": "4 米内、90° 里的一个对手，这一回合回完气再扣 3 点。",
+    "origin": "原作：猫骗（削气）",
+    "inflict": {
+      "drain": 3
+    },
+    "kind": "削气"
+  },
+  "C_EVADE": {
+    "name": "空蝉",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 3,
+    "move_max": 0,
+    "attack": null,
+    "effect": "EVADE",
+    "tags": [],
+    "desc": "这一回合挨的打、中的招都不算数。",
+    "detail": "原地发动。这一回合对你的攻击和定身、封技、削气全部落空。",
+    "origin": "原作：空蝉（化解）",
+    "kind": "化解"
+  },
+  "C_COUNTER": {
+    "name": "当身",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": null,
+    "effect": "COUNTER",
+    "tags": [],
+    "desc": "少挨一半；够得着的对手打你，就打回去。",
+    "detail": "这一回合受到的伤害 ×0.5。打你的对手如果在你普通出招够得着的距离里，按你普通出招的伤害还一下。",
+    "origin": "原作：当身（反击）",
+    "damage_taken_mult": 0.5,
+    "counter_mult": 1,
+    "kind": "反击"
+  },
+  "C_POWER": {
+    "name": "刚力",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": null,
+    "effect": "BUFF",
+    "tags": [],
+    "desc": "接下来三回合，出手伤害 ×1.3。",
+    "detail": "从下一回合起 3 回合，你造成的伤害 ×1.3。",
+    "origin": "原作：刚力（强化攻击）",
+    "buff": {
+      "atk": 3
+    },
+    "kind": "强化"
+  },
+  "C_WALL": {
+    "name": "铁壁",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": null,
+    "effect": "BUFF",
+    "tags": [],
+    "desc": "接下来三回合，挨打 ×0.7。",
+    "detail": "从下一回合起 3 回合，你受到的伤害 ×0.7。可以和防御叠。",
+    "origin": "原作：铁壁（强化防御）",
+    "buff": {
+      "def": 3
+    },
+    "kind": "强化"
+  },
+  "C_SWIFT": {
+    "name": "韦驮天",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 2,
+    "move_max": 0,
+    "attack": null,
+    "effect": "BUFF",
+    "tags": [],
+    "desc": "接下来三回合，多走 1.2 米。",
+    "detail": "从下一回合起 3 回合，走位出招的移动距离 +1.2 米。",
+    "origin": "原作：韦驮天（强化移动）",
+    "buff": {
+      "move": 3
+    },
+    "kind": "强化"
+  },
+  "C_SALVE": {
+    "name": "伤药",
+    "slot": "technique",
+    "weapon": "",
+    "cost": 3,
+    "move_max": 0,
+    "attack": null,
+    "effect": "HEAL",
+    "tags": [],
+    "desc": "原地敷药，回 16 点体力。",
+    "detail": "这一回合结束时回 16 点体力（先结算挨的打；倒下了就不回）。",
+    "origin": "原作：伤药（恢复）",
+    "heal": 16,
+    "kind": "恢复"
   }
 }

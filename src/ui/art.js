@@ -101,8 +101,15 @@ export function reachArt(w = 96, h = 68) {
 export function techniqueArt(id, weaponId, w, h) {
   const t = Content.technique(id);
   const atk = t.attack && typeof t.attack === 'object' ? t.attack : null;
-  if (!atk && !(t.move_max > 0)) return emblem(t.effect === 'FOCUS' ? 'focus' : 'breath', '', w, h, GOLD);
-  return shapeArt({ profile: atk, move: t.move_max > 0 ? t.move_max : 0, reach: atk ? longestReach(t.weapon || weaponId) : t.move_max, w, h, tone: t.slot === 'qinggong' ? JADE : CINNABAR, rooted: !(t.move_max > 0) });
+  if (!atk && !(t.move_max > 0)) {
+    // 不出手的：按它干什么配一个图标
+    const g = t.effect === 'FOCUS' ? 'focus' : t.effect === 'EVADE' ? 'wind' : t.effect === 'COUNTER' ? 'break' : t.effect === 'HEAL' ? 'heal'
+      : t.buff?.atk ? 'store' : t.buff?.def ? 'guard' : t.buff?.move ? 'roam' : 'breath';
+    return emblem(g, '', w, h, t.effect === 'HEAL' ? JADE : GOLD);
+  }
+  // 不伤人、只给对手上状态的（定身、封技、削气）用靛青，和伤人的朱红分开
+  const tone = t.slot === 'qinggong' ? JADE : atk && !(atk.damage > 0) ? INDIGO : CINNABAR;
+  return shapeArt({ profile: atk, move: t.move_max > 0 ? t.move_max : 0, reach: atk ? Math.max(atk.max_range, t.weapon ? longestReach(t.weapon) : 0) : t.move_max, w, h, tone, rooted: !(t.move_max > 0) });
 }
 
 /** 兵器基本出手的图（带移动范围）。 */

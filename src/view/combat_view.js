@@ -305,7 +305,7 @@ export class CombatView {
     const S = 1 / speed;
     const tMove = pc.move_time * S;
     const tImp = tMove + pc.attack_time * 0.58 * S;
-    const tEnd = tImp + (pc.impact_time + pc.settle_time) * S + 0.1 * S;
+    let tEnd = tImp + (pc.impact_time + pc.settle_time) * S + 0.1 * S;
     this.clock = 0;
     this.timeline.length = 0;
     this.tweens.length = 0;
@@ -327,6 +327,12 @@ export class CombatView {
     }
     const hpAfter = {};
     for (const e of events) if (e.t === 'HP') hpAfter[e.actor] = e.to;
+    // 玩家的秘技先手：他先出手、先打中，别人这之后才动
+    const firstId = events.find((e) => e.t === 'FIRST')?.actor ?? '';
+    const lead = firstId ? (pc.attack_time * 0.58 + pc.impact_time * 0.7) * S : 0;
+    const offOf = (id) => (firstId && id !== firstId ? lead : 0);
+    const moveEndOf = (id) => (id === firstId ? 0.02 : lead + tMove);
+    const impOf = (id) => (id === firstId ? pc.attack_time * 0.58 * S : lead + tImp);
 
     // 1. 就位
     let stagger = 0;
@@ -339,6 +345,8 @@ export class CombatView {
       const startFacing = f.facing;
       f.pos = [e.to[0], e.to[1]];
       f.facing = e.facing;
+      if (e.struck) continue; // 被先手打倒的：站在原地挨这一下
+      const off = offOf(id);
       if (e.kind === DEFEND) {
         f.anim.guard(0.14 * S);
         this.fx.guardFlash(from, yawOf(startFacing));
@@ -359,7 +367,7 @@ export class CombatView {
           sound('wind', 0);
         } else sound('step', 0.02 + stagger);
         this.fx.dust(from, far ? 1 : 0.4, this.dustColor);
-        this.tween(0, tMove, (u) => {
+        this.tween(off, tMove, (u) => {
           const k = easeIO(u);
           f.figure.root.position.lerpVectors(from, to, k);
           if (qing) f.figure.root.position.y = Math.sin(u * Math.PI) * 0.5;
@@ -372,7 +380,7 @@ export class CombatView {
             f.figure.root.rotation.y = yawOf(face);
           } else f.figure.root.rotation.y = yawOf(lerpAngle(startFacing, e.facing, easeIO(u)));
         });
-        this.at(tMove, () => {
+        this.at(off + tMove, () => {
           this.fx.dust(to, far ? 0.8 : 0.3, this.dustColor);
           if (!hasAttack) f.anim.idle(0.16 * S);
         });
@@ -401,19 +409,20 @@ export class CombatView {
       const moved = act && Geom.dist(act.from, act.to) > 0.05;
       const pre = -clipStart(clip) * S;
       // 跑位的人到位后才起手；原地的人可以早早起势
-      const earliest = moved ? tMove - 0.04 * S : 0.02;
-      const start = Math.max(earliest, tImp - pre);
-      const startAt = -(tImp - start) * speed;
+      const tI = impOf(id);
+      const earliest = moved ? moveEndOf(id) - 0.04 * S : 0.02;
+      const start = Math.max(earliest, tI - pre);
+      const startAt = -(tI - start) * speed;
       this.at(start, () => f.anim.play(name in CLIPS[style] ? name : BASIC_CLIP[style], { speed, startAt, fade: 0.07 * S }));
       if (clip.trail) {
-        this.at(tImp + clip.trail[0] * S, () => (f.trailOn = true));
-        this.at(tImp + clip.trail[1] * S, () => (f.trailOn = false));
+        this.at(tI + clip.trail[0] * S, () => (f.trailOn = true));
+        this.at(tI + clip.trail[1] * S, () => (f.trailOn = false));
       }
       const origin = toWorld(e.origin);
       const yaw = yawOf(e.facing);
       const dir = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const color = f.team === 0 ? 0x9cc4ee : 0xe98a78;
-      this.at(tImp, () => {
+      this.at(tI, () => {
         this.fx.sectorFlash(origin, yaw, e.profile, color, 0.34 * S + 0.1);
         if (style === 'bow') {
           if (!e.shot_fired) return;
@@ -435,6 +444,7 @@ export class CombatView {
       });
     }
 
+    tEnd += lead;
     // 3. 命中
     const worst = damages.reduce((m, d) => Math.max(m, d.amount), 0);
     const shown = {};
@@ -444,7 +454,7 @@ export class CombatView {
       if (!tf || !sf) continue;
       const isArrow = sf.figure.style === 'bow';
       const delay = isArrow ? Math.min(0.14, Geom.dist(sf.pos, tf.pos) / 42) * S : 0;
-      this.at(tImp + delay, () => {
+      this.at(impOf(d.source) + delay, () => {
         const at = tf.figure.chestWorld(new THREE.Vector3());
         const from = toWorld(sf.pos);
         const to = toWorld(tf.pos);
@@ -477,13 +487,14 @@ export class CombatView {
     for (const id of downs) {
       const f = this.figs.get(id);
       if (!f) continue;
-      this.at(tImp + 0.16 * S, () => {
+      const tDown = Math.max(0, ...damages.filter((d) => d.target === id).map((d) => impOf(d.source)));
+      this.at(tDown + 0.16 * S, () => {
         f.trailOn = false;
         f.anim.play('yield', { speed: Math.max(1, speed * 0.9), fade: 0.1 });
         f.alive = false;
         if (this.onSound) this.onSound('down');
       });
-      this.tween(tImp + 0.75 * S, 0.5 * S, (u) => f.figure.setOpacity(1 - u));
+      this.tween(tDown + 0.75 * S, 0.5 * S, (u) => f.figure.setOpacity(1 - u));
     }
 
     // 5. 收势

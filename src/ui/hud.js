@@ -5,7 +5,7 @@
 // 每个人站在哪、体力气力和状态、对手这一回合最多走得到哪 / 够得着哪（insight.js，从规则算出来的）、它上一回合干了什么。
 import { h, clear, add } from './dom.js';
 import { icon, weaponArt, techniqueArt, defendArt, qiDots, shapeArt, reachArt } from './art.js';
-import { num, weaponStats, tipOf, LEVELS, levelOf, tierNotes } from './texts.js';
+import { num, weaponStats, tipOf, punch, statusChips, LEVELS, levelOf, tierNotes } from './texts.js';
 import { Content } from '../core/content.js';
 import { Geom } from '../core/geom.js';
 import { Rules, MOVE_ATTACK, DEFEND, TECHNIQUE, CONTINUE, VICTORY } from '../core/rules.js';
@@ -51,6 +51,11 @@ export function logLines(events, names) {
       if (e.def_mult !== 1) note.push(`减伤 ×${e.def_mult.toFixed(2)}`);
       out.push(`${nm(e.source)} 命中 ${nm(e.target)}：${e.amount}${note.length ? `（基础 ${e.base}，${note.join('，')}）` : ''}。`);
     } else if (e.t === 'DOWN') out.push(`${nm(e.actor)} 认输退场。`);
+    else if (e.t === 'FIRST') out.push(`${nm(e.actor)} 的秘技先手${e.struck.length ? `，${e.struck.map(nm).join('、')} 来不及动` : ''}。`);
+    else if (e.t === 'EVADE') out.push(`${nm(e.actor)} 化解了 ${nm(e.source)} 这一下。`);
+    else if (e.t === 'STATUS') out.push(`${nm(e.actor)} ${{ atk: '攻↑', def: '守↑', move: '身法↑', root: '被定身', silence: '被封技' }[e.key]} ${e.rounds} 回合。`);
+    else if (e.t === 'HEAL') out.push(`${nm(e.actor)} 回体力 ${e.to - e.from}。`);
+    else if (e.t === 'DISPEL') out.push(`${nm(e.actor)} 的强化被清掉了。`);
     else if (e.t === 'BOW') {
       if (e.focus_cast) out.push(`${nm(e.actor)} 凝弦：下一箭基础伤害 +${Content.config().combat.bow_focus_bonus}。`);
       if (e.focus_used) out.push(`${nm(e.actor)} 的凝弦已用掉。`);
@@ -236,13 +241,16 @@ export class CombatHud {
     clear(this.cmdsEl);
     this.buttons = [];
     const me = this.me;
-    const add = (key, name, cost, kind, tid, art, tip) => {
+    // 牌上直接写这一下打多少（攻的强化、凝弦都算进去）；不打人的写它是哪一类
+    const hurts = (base, shot) => `伤 ${Rules.damageAmount(base, shot && me.bow_focus ? Content.config().combat.bow_focus_bonus : 0, Rules.attackMult(me, ''), 1)}`;
+    const add = (key, name, cost, kind, tid, art, tip, mark = '') => {
       const why = this._probe(kind, tid);
       const el = h('div.cmd', { onclick: () => this.select(kind, tid) },
         h('span.key', key),
         cost > 0 ? h('span.cost', Array.from({ length: cost }, () => h('i'))) : null,
         h('div.pic', { html: art }),
         h('div.nm', name),
+        mark ? h('span.mark', mark) : null,
       );
       if (why !== '') el.classList.add('off');
       this.app.tip.bind(el, () => (why !== '' ? `现在不能用：${Rules.reasonText(why)}\n` : '') + tip);
@@ -250,11 +258,13 @@ export class CombatHud {
       this.buttons.push({ el, kind, tid, why });
     };
     add('A', '出招', 0, MOVE_ATTACK, '', weaponArt(me.weapon, 88, 52),
-      `出招\n点落点，再点朝向 · 不耗气\n移动 ${num(me.move)} 米 · ${weaponStats(me.basic)}${Rules.isBow(me) ? '\n实际放箭后，下一回合要整弦' : ''}`);
+      `出招\n点落点，再点朝向 · 不耗气\n移动 ${num(Rules.moveOf(me))} 米 · ${weaponStats(me.basic)}${Rules.isBow(me) ? '\n实际放箭后，下一回合要整弦' : ''}`, hurts(me.basic.damage, Rules.isBow(me)));
     me.techniques.forEach((id, i) => {
       const t = Content.technique(id);
       const how = t.attack && typeof t.attack === 'object' ? '原地发动：选牌，再点朝向' : '一按就执行';
-      add(String(i + 1), t.name, t.cost, TECHNIQUE, id, techniqueArt(id, me.weapon, 88, 52), `${tipOf(id)}\n${how}`);
+      const hit = t.attack && typeof t.attack === 'object' && t.attack.damage > 0;
+      add(String(i + 1), t.name, t.cost, TECHNIQUE, id, techniqueArt(id, me.weapon, 88, 52), `${tipOf(id)}\n${how}${hit || t.inflict ? '\n先手：按对手现在站的位置算，它来不及走开' : ''}`,
+        hit ? hurts(t.attack.damage, (t.tags ?? []).includes('BOW_SHOT')) : punch(id));
     });
     if (me.qinggong) {
       const t = Content.technique(me.qinggong);
@@ -678,6 +688,7 @@ export class CombatHud {
     };
     if (Rules.isRecovering(me)) chip('整弦', 'var(--cinnabar)', '整弦\n上一回合放过箭，这一回合不能再放。');
     if (me.bow_focus) chip('凝弦', 'var(--gold)', `凝弦\n下一箭基础伤害 +${Content.config().combat.bow_focus_bonus}。`);
+    for (const c of statusChips(me)) chip(c.text, c.color, c.tip);
     for (const id of me.passives) chip(Content.nameOf(id), 'var(--ink-soft)', tipOf(id));
     for (const [id, t] of this.tags) {
       const a = Rules.findActor(this._snapshot, id);
@@ -706,6 +717,7 @@ export class CombatHud {
         const notes = [];
         if (Rules.isRecovering(a)) notes.push('整弦');
         if (a.bow_focus) notes.push('凝弦');
+        for (const c of statusChips(a)) notes.push(c.text);
         if (notes.length) {
           const it = h('div.foe-note', notes.join(' · '));
           this.tagLayer.append(it);
@@ -780,6 +792,7 @@ export class CombatHud {
     for (const note of tierNotes(power, a.def ?? 1)) chips.push(h('span.seal-chip', { style: { color: 'var(--ink-soft)' } }, note));
     if (Rules.isRecovering(a)) chips.push(h('span.seal-chip', { style: { color: 'var(--cinnabar)' } }, '整弦'));
     if (a.bow_focus) chips.push(h('span.seal-chip', { style: { color: 'var(--gold)' } }, '凝弦'));
+    for (const c of statusChips(a)) chips.push(h('span.seal-chip', { style: { color: c.color } }, c.text));
     // 这个人所有出手方式用同一个比例尺画，形状才能互相比
     const attackOf = (tid) => {
       const atk = Content.technique(tid).attack;

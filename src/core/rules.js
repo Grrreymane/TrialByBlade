@@ -25,6 +25,8 @@ const REASON_TEXT = {
   E_QI: '气力不足',
   E_DEFEND_MOVE: '防御不能移动',
   E_ROOTED: '秘技要原地发动，不能移动',
+  E_SILENCED: '被封技了，这一回合用不了秘技',
+  E_PINNED: '被定身了，这一回合用不了轻功',
   E_RANGE: '超出移动范围',
   E_QUANT: '落点没有对齐到 0.01 米',
   E_BOUNDS: '超出场地边界',
@@ -85,9 +87,18 @@ export const Rules = {
     return {};
   },
 
+  /** 这个人身上某种状态还剩几回合（没有就是 0）。状态：atk 攻、def 守、move 身法、root 定身、silence 封技。 */
+  statusOf: (actor, key) => actor.status?.[key] ?? 0,
+
+  /** 这一回合走位出招能走多远：定身时是 0，身法强化时多一截。 */
+  moveOf(actor) {
+    if (Rules.statusOf(actor, 'root') > 0) return 0.0;
+    return actor.move + (Rules.statusOf(actor, 'move') > 0 ? Content.config().status.move_bonus : 0);
+  },
+
   moveLimit(actor, kind, techniqueId = '') {
-    if (kind === MOVE_ATTACK) return actor.move;
-    if (kind === TECHNIQUE) return Content.technique(techniqueId).move_max || 0.0;
+    if (kind === MOVE_ATTACK) return Rules.moveOf(actor);
+    if (kind === TECHNIQUE) return Rules.statusOf(actor, 'root') > 0 ? 0.0 : Content.technique(techniqueId).move_max || 0.0;
     return 0.0;
   },
 
@@ -117,7 +128,8 @@ export const Rules = {
     const tech = kind === TECHNIQUE && tid ? Content.technique(tid) : {};
     let m = 1.0;
     if (kind === DEFEND) m *= cfg.defend_damage_mult;
-    else if ((tech.effect ?? '') === 'GUARD') m *= tech.damage_taken_mult;
+    else if (tech.damage_taken_mult !== undefined) m *= tech.damage_taken_mult; // 护身剑、当身这类“出手的同时少挨”
+    if (Rules.statusOf(start, 'def') > 0) m *= Content.config().status.def_mult;
     const guard = Rules.hasPassive(start, 'GUARD');
     if (!isEmpty(guard) && start.hp <= guard.hp_threshold) m *= guard.mult;
     if (start.def !== undefined) m *= start.def;
@@ -142,6 +154,7 @@ export const Rules = {
     let m = 1.0;
     const brk = Rules.hasPassive(start, 'BREAK');
     if (!isEmpty(brk) && targetKind === DEFEND) m *= brk.mult;
+    if (Rules.statusOf(start, 'atk') > 0) m *= Content.config().status.atk_mult;
     if (start.atk !== undefined) m *= start.atk;
     return m;
   },
@@ -164,7 +177,7 @@ export const Rules = {
       return Geom.samePos(dest, start) ? '' : 'E_DEFEND_MOVE';
     } else if (kind === MOVE_ATTACK) {
       if (recovering) return 'E_RECOVERY';
-      limit = actor.move;
+      limit = Rules.moveOf(actor);
     } else if (kind === TECHNIQUE) {
       const tid = cmd.technique_id ?? '';
       const t = Content.technique(tid);
@@ -176,8 +189,13 @@ export const Rules = {
         if (!Rules.isBow(actor)) return 'E_WEAPON';
         if (actor.bow_focus) return 'E_FOCUS_READY';
       }
+      if (t.slot !== 'qinggong' && Rules.statusOf(actor, 'silence') > 0) return 'E_SILENCED';
       if (actor.qi < t.cost) return 'E_QI';
       limit = t.move_max;
+      if (Rules.statusOf(actor, 'root') > 0) {
+        if (limit > Geom.eps) return 'E_PINNED'; // 轻功就是为了走，定身时用不了
+        limit = 0.0;
+      }
       if (limit <= Geom.eps && !Geom.samePos(dest, start)) return 'E_ROOTED';
     } else {
       return 'E_KIND';
@@ -262,6 +280,38 @@ export const Rules = {
       cmds[a.id] = c;
     }
 
+    // 1b. 玩家的秘技先手（config.combat.player_technique_first；旧数据没有这一项，就还是大家同时）：
+    //     玩家原地放的、要打人的秘技，按对手回合开始时站的位置先结算——对手还没来得及走。
+    //     这一下就被打倒的对手，这一回合什么都做不了。
+    let first = null;
+    if (cfg.player_technique_first && playerCommand.kind === TECHNIQUE) {
+      const profile = Rules.attackProfile(player, TECHNIQUE, playerCommand.technique_id ?? '');
+      if (!isEmpty(profile)) {
+        const at = [];
+        for (const a of snapshot.actors) if (starts[a.id]) at.push({ id: a.id, team: a.team, pos: a.pos, order: a.order });
+        const targets = Rules.selectTargets(at, player.id, player.team, player.pos, playerCommand.facing_degrees, profile,
+          playerCommand.preferred_target_id ?? '', obstacles);
+        first = { targets, struck: [] };
+        if (profile.damage > 0) {
+          const tech = Content.technique(playerCommand.technique_id);
+          const shot = (tech.tags ?? []).includes('BOW_SHOT');
+          const flat = Rules.flatBonus(player, TECHNIQUE, 0, shot);
+          for (const id of targets) {
+            const c = cmds[id];
+            const ctid = c.kind === TECHNIQUE ? c.technique_id ?? '' : '';
+            if (c.kind === TECHNIQUE && (Content.technique(ctid).effect ?? '') === 'EVADE') continue;
+            const amount = Rules.damageAmount(profile.damage, flat, Rules.attackMult(player, c.kind), Rules.defenseMult(starts[id], c.kind, ctid));
+            if (amount >= starts[id].hp) {
+              first.struck.push(id);
+              cmds[id] = Rules.defendCommand(snapshot, starts[id]); // 原地不动、不出手；挨打的系数下面单独照它原来的指令算
+              first[id] = { kind: c.kind, tid: ctid };
+            }
+          }
+        }
+        events.push({ t: 'FIRST', actor: player.id, targets, struck: first.struck });
+      }
+    }
+
     // 2. 支付气力、建立防御、同时就位
     const info = {};
     for (const a of state.actors) {
@@ -271,18 +321,21 @@ export const Rules = {
       const kind = c.kind;
       const tid = kind === TECHNIQUE ? c.technique_id ?? '' : '';
       const tech = tid !== '' ? Content.technique(tid) : {};
-      const cost = Rules.costOf(kind, tid);
-      const defMult = Rules.defenseMult(s, kind, tid);
+      const struck = first?.[a.id]; // 被玩家先手打倒的：不付气、不动，挨这一下时的系数照它原本要做的事算
+      const cost = struck ? 0 : Rules.costOf(kind, tid);
+      const defMult = struck ? Rules.defenseMult(s, struck.kind, struck.tid) : Rules.defenseMult(s, kind, tid);
       const dest = kind === DEFEND ? s.pos : c.destination;
       const facing = kind === DEFEND ? s.facing : c.facing_degrees;
       a.qi = s.qi - cost;
       a.pos = [dest[0], dest[1]];
       a.facing = facing;
       info[a.id] = {
-        kind, tid, tech, cost, def_mult: defMult,
+        kind, tid, tech, cost, def_mult: defMult, evade: (tech.effect ?? '') === 'EVADE', inflicted: {},
         disp: Geom.dist(s.pos, dest), shot: false, focus_cast: (tech.effect ?? '') === 'FOCUS', hit: false,
       };
-      events.push({ t: 'ACTION', actor: a.id, kind, technique: tid, cost, from: s.pos, to: a.pos, facing });
+      const act = { t: 'ACTION', actor: a.id, kind, technique: tid, cost, from: s.pos, to: a.pos, facing };
+      if (struck) act.struck = true;
+      events.push(act);
     }
 
     // 3. 以统一的最终站位生成全部伤害包（此时不扣体力、不移除角色）
@@ -297,8 +350,8 @@ export const Rules = {
       const inf = info[a.id];
       const profile = Rules.attackProfile(s, inf.kind, inf.tid);
       if (isEmpty(profile)) continue;
-      const targets = Rules.selectTargets(candidates, a.id, a.team, a.pos, a.facing, profile,
-        cmds[a.id].preferred_target_id ?? '', obstacles);
+      const targets = first && a.id === player.id ? first.targets
+        : Rules.selectTargets(candidates, a.id, a.team, a.pos, a.facing, profile, cmds[a.id].preferred_target_id ?? '', obstacles);
       const bow = Rules.isBow(s);
       const shotTechnique = (inf.tech.tags ?? []).includes('BOW_SHOT');
       const bowBasic = bow && inf.kind === MOVE_ATTACK;
@@ -315,11 +368,33 @@ export const Rules = {
         profile, targets, held: false, shot_fired: shot });
       for (const targetId of targets) {
         const tinf = info[targetId];
+        if (tinf.evade) {
+          // 化解：这一回合挨的打、中的招都不算数
+          events.push({ t: 'EVADE', actor: targetId, source: a.id });
+          continue;
+        }
+        const touch = inf.tech.inflict; // 不伤人、只给对手上状态的秘技（定身、封技、削气、清强化）
+        if (touch) {
+          tinf.inflicted[a.id] = touch;
+          tinf.hit = tinf.hit || !!touch.counts_as_hit;
+        }
+        if (!(profile.damage > 0)) continue;
         const atkMult = Rules.attackMult(s, tinf.kind);
         packets.push({
           source: a.id, target: targetId, amount: Rules.damageAmount(profile.damage, flat, atkMult, tinf.def_mult),
           base: profile.damage, flat, atk_mult: atkMult, def_mult: tinf.def_mult,
         });
+        // 反击：对手在我兵器够得着的地方打过来，照普通出招的伤害打回去（反击不会再引出反击）
+        if ((tinf.tech.effect ?? '') === 'COUNTER') {
+          const me = starts[targetId];
+          const mine = state.actors.find((x) => x.id === targetId);
+          if (Geom.dist(mine.pos, a.pos) <= me.basic.max_range + Content.actorRadius() + Geom.eps) {
+            const back = Rules.attackMult(me, inf.kind);
+            const base = Math.round(me.basic.damage * (tinf.tech.counter_mult ?? 1));
+            packets.push({ source: targetId, target: a.id, amount: Rules.damageAmount(base, 0, back, inf.def_mult),
+              base, flat: 0, atk_mult: back, def_mult: inf.def_mult, counter: true });
+          }
+        }
       }
     }
 
@@ -328,8 +403,10 @@ export const Rules = {
     for (const p of packets) {
       totals[p.target] = (totals[p.target] ?? 0) + p.amount;
       info[p.target].hit = true;
-      events.push({ t: 'DAMAGE', source: p.source, target: p.target, amount: p.amount,
-        base: p.base, flat: p.flat, atk_mult: p.atk_mult, def_mult: p.def_mult });
+      const ev = { t: 'DAMAGE', source: p.source, target: p.target, amount: p.amount,
+        base: p.base, flat: p.flat, atk_mult: p.atk_mult, def_mult: p.def_mult };
+      if (p.counter) ev.counter = true;
+      events.push(ev);
     }
     for (const a of state.actors) {
       if (!(a.id in totals)) continue;
@@ -339,6 +416,46 @@ export const Rules = {
       if (a.hp <= 0) {
         a.alive = false;
         events.push({ t: 'DOWN', actor: a.id });
+      }
+    }
+
+    // 4b. 状态（只有用到了辅助秘技才会有 status 这个字段）：
+    //     先把回合开始时身上的状态各减一回合，再记上这一回合新上的——新上的从下一回合起算，足数生效。
+    for (const a of state.actors) {
+      if (!starts[a.id]) continue;
+      const inf = info[a.id];
+      if (a.status) {
+        for (const k of Object.keys(a.status)) {
+          a.status[k] -= 1;
+          if (a.status[k] <= 0) delete a.status[k];
+        }
+        if (Object.keys(a.status).length === 0) delete a.status;
+      }
+      if (!a.alive) continue;
+      const put = (key, rounds, source) => {
+        a.status ??= {};
+        a.status[key] = Math.max(a.status[key] ?? 0, rounds);
+        events.push({ t: 'STATUS', actor: a.id, key, rounds, source });
+      };
+      // 自己放的：强化、恢复
+      for (const key in inf.tech.buff ?? {}) put(key, inf.tech.buff[key], a.id);
+      if (inf.tech.heal > 0) {
+        const before = a.hp;
+        a.hp = Math.min(a.max_hp, a.hp + inf.tech.heal);
+        events.push({ t: 'HEAL', actor: a.id, from: before, to: a.hp });
+        events.push({ t: 'HP', actor: a.id, from: before, to: a.hp });
+      }
+      // 别人给上的：定身、封技、削气、清强化
+      for (const source in inf.inflicted) {
+        const touch = inf.inflicted[source];
+        if (touch.dispel && a.status) {
+          for (const k of ['atk', 'def', 'move']) delete a.status[k];
+          if (Object.keys(a.status).length === 0) delete a.status;
+          events.push({ t: 'DISPEL', actor: a.id, source });
+        }
+        if (touch.root) put('root', touch.root, source);
+        if (touch.silence) put('silence', touch.silence, source);
+        if (touch.drain) inf.drained = (inf.drained ?? 0) + touch.drain;
       }
     }
 
@@ -364,8 +481,15 @@ export const Rules = {
       let bonus = 0;
       const breath = Rules.hasPassive(s, 'BREATH');
       if (!isEmpty(breath) && s.qi === 0) bonus += breath.bonus;
-      const after = Math.min(cfg.qi_max, a.qi + baseGain + hitGain + bonus);
-      events.push({ t: 'QI', actor: a.id, from: s.qi, paid: inf.cost, base: baseGain, hit: hitGain, bonus, to: after });
+      let after = Math.min(cfg.qi_max, a.qi + baseGain + hitGain + bonus);
+      const ev = { t: 'QI', actor: a.id, from: s.qi, paid: inf.cost, base: baseGain, hit: hitGain, bonus, to: after };
+      if (inf.drained) {
+        // 削气：回完气再扣
+        after = Math.max(0, after - inf.drained);
+        ev.drained = inf.drained;
+        ev.to = after;
+      }
+      events.push(ev);
       a.qi = after;
     }
 

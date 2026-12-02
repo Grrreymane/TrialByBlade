@@ -38,11 +38,11 @@ export const weaponStats = (w) => `伤害 ${w.damage} · 范围 ${num(w.min_rang
 
 /** 秘技 / 轻功的数值一行：气耗、移动、范围。 */
 export function techniqueStats(t) {
-  const parts = [`气耗 ${t.cost}`];
+  const parts = [`气 ${'●'.repeat(t.cost)}`];
   parts.push(t.move_max > 0 ? `移动 ${num(t.move_max)} 米` : '原地');
   const atk = t.attack;
   if (atk && typeof atk === 'object') {
-    parts.push(`伤害 ${atk.damage}`);
+    parts.push(atk.damage > 0 ? `伤害 ${atk.damage}` : '不伤人');
     parts.push(`范围 ${num(atk.min_range)}–${num(atk.max_range)} 米 · ${atk.angle}°`);
     const mt = atk.max_targets;
     parts.push(mt === 1 ? '单体' : mt < 0 ? '全部目标' : `最多 ${mt} 人`);
@@ -64,6 +64,31 @@ export function describe(id) {
   }
   const t = Content.technique(id);
   return { name: t.name, kind: kindLabel(id), stats: techniqueStats(t), desc: t.desc, detail: t.detail ?? '' };
+}
+
+/** 牌面上那个最要紧的数：打人的写“伤 N”，不打人的写它是哪一类（定身、化解、强化……）。 */
+export function punch(id) {
+  if (Content.isPassive(id)) return '';
+  const t = Content.technique(id);
+  const atk = t.attack;
+  if (atk && typeof atk === 'object' && atk.damage > 0) return `伤 ${atk.damage}`;
+  return t.kind ?? (t.slot === 'qinggong' ? '轻功' : '');
+}
+
+/** 一个人身上持续几回合的状态，写成小印：[{text, color, tip}]。 */
+export function statusChips(actor) {
+  const st = actor.status ?? {};
+  const cfg = Content.config().status ?? {};
+  const out = [];
+  const add = (key, word, color, tip) => {
+    if (st[key] > 0) out.push({ text: `${word} ${st[key]}`, color, tip: `${word}（还剩 ${st[key]} 回合）\n${tip}` });
+  };
+  add('atk', '攻↑', 'var(--cinnabar)', `出手伤害 ×${cfg.atk_mult}。`);
+  add('def', '守↑', 'var(--indigo)', `受到的伤害 ×${cfg.def_mult}。`);
+  add('move', '快', 'var(--jade)', `走位多 ${cfg.move_bonus} 米。`);
+  add('root', '定身', 'var(--ink)', '不能移动，照样能出手、防御。');
+  add('silence', '封技', 'var(--ink)', '不能用秘技。');
+  return out;
 }
 
 export const tipOf = (id) => {

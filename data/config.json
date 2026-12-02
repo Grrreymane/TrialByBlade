@@ -1,6 +1,6 @@
 {
-  "rules_version": "0.3.0",
-  "content_version": "0.6.0",
+  "rules_version": "0.4.0",
+  "content_version": "0.7.0",
   "save_version": 1,
   "geometry": {
     "actor_radius": 0.25,
@@ -17,7 +17,8 @@
     "qi_gain_hit": 1,
     "defend_damage_mult": 0.5,
     "min_damage": 1,
-    "bow_focus_bonus": 6
+    "bow_focus_bonus": 6,
+    "player_technique_first": true
   },
   "player": {
     "max_hp": 100,
@@ -41,11 +42,38 @@
       1.0
     ],
     "mind": {
-      "ring_directions": 16, "ring_fractions": [0.34, 0.67, 1.0],
-      "facing_step": 6, "facings_per_dest": 5,
-      "weights": {"deal": 1.0, "take": 0.8, "kill": 25, "death": 25, "qi": 1.0, "qi_spare": 0.15, "dist": 0.35, "recover": 3.0, "focus": 3.0, "crowd": 1.0},
-      "level2": {"near": 1.0, "pick_within": 0.25},
-      "level3": {"iterations": 300, "floor": 0.04, "prior": {"direct": 0.25, "counter": 0.25}}
+      "ring_directions": 16,
+      "ring_fractions": [
+        0.34,
+        0.67,
+        1.0
+      ],
+      "facing_step": 6,
+      "facings_per_dest": 5,
+      "weights": {
+        "deal": 1.0,
+        "take": 0.8,
+        "kill": 25,
+        "death": 25,
+        "qi": 1.0,
+        "qi_spare": 0.15,
+        "dist": 0.35,
+        "recover": 3.0,
+        "focus": 3.0,
+        "crowd": 1.0
+      },
+      "level2": {
+        "near": 1.0,
+        "pick_within": 0.25
+      },
+      "level3": {
+        "iterations": 300,
+        "floor": 0.04,
+        "prior": {
+          "direct": 0.25,
+          "counter": 0.25
+        }
+      }
     }
   },
   "spawn": {
@@ -106,5 +134,10 @@
     "fast_multiplier": 2.0,
     "camera_pitch_degrees": 50.0,
     "camera_margin": 1.6
+  },
+  "status": {
+    "atk_mult": 1.3,
+    "def_mult": 0.7,
+    "move_bonus": 1.2
   }
 }

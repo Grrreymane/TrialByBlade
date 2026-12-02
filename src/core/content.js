@@ -64,6 +64,16 @@ export const Content = {
     return out.sort();
   },
 
+  /** 不挑兵器的通用秘技（weapon 是空的那些）。 */
+  commonTechniqueIds() {
+    return Object.keys(_data.techniques).filter((id) => _data.techniques[id].slot === 'technique' && _data.techniques[id].weapon === '').sort();
+  },
+
+  /** 用这把兵器的人学得到的全部秘技：兵器秘技加通用秘技。 */
+  learnableTechniqueIds(weaponId) {
+    return Content.weaponTechniqueIds(weaponId).concat(Content.commonTechniqueIds());
+  },
+
   passiveIds: () => Object.keys(_data.passives).sort(),
 
   weaponIds() {
@@ -127,7 +137,7 @@ function validate() {
     const t = techs[id];
     if (!need(t, ['name', 'slot', 'weapon', 'cost', 'move_max', 'attack', 'effect', 'tags', 'desc'], '秘技 ' + id)) continue;
     if (!['technique', 'qinggong'].includes(t.slot)) E.push(`秘技 ${id} 的 slot 无效`);
-    if (!['NONE', 'GUARD', 'FOCUS'].includes(t.effect)) E.push(`秘技 ${id} 的 effect 无效`);
+    if (!['NONE', 'GUARD', 'FOCUS', 'EVADE', 'COUNTER', 'BUFF', 'HEAL'].includes(t.effect)) E.push(`秘技 ${id} 的 effect 无效`);
     if (t.weapon !== '' && !weapons[t.weapon]) E.push(`秘技 ${id} 引用了未知兵器 ${t.weapon}`);
     if (t.attack !== null) need(t.attack, ['damage', 'min_range', 'max_range', 'angle', 'max_targets'], `秘技 ${id} 的 attack`);
     if (t.effect === 'GUARD' && !('damage_taken_mult' in t)) E.push(`秘技 ${id} 缺少 damage_taken_mult`);
@@ -139,7 +149,7 @@ function validate() {
   for (const id in weapons) {
     const w = weapons[id];
     if (!need(w, ['name', 'order', 'damage', 'min_range', 'max_range', 'angle', 'move', 'max_targets', 'is_bow', 'start_technique'], '兵器 ' + id)) continue;
-    if (!techs[w.start_technique] || techs[w.start_technique].weapon !== id) E.push(`兵器 ${id} 的起始秘技无效`);
+    if ((w.start_technique ?? '') !== '' && (!techs[w.start_technique] || techs[w.start_technique].weapon !== id)) E.push(`兵器 ${id} 的起始秘技无效`);
     let count = 0;
     for (const tid in techs) if (techs[tid].slot === 'technique' && techs[tid].weapon === id) count++;
     if (count !== 4) E.push(`兵器 ${id} 应有 4 个秘技，实际 ${count}`);
