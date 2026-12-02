@@ -1,0 +1,15 @@
+{
+  "stages": [
+    ["N01"],
+    ["N02_A", "N02_B"],
+    ["N03"],
+    ["N04_A", "N04_B"],
+    ["N05"],
+    ["N06"]
+  ],
+  "after_stage_steps": {
+    "1": [{"type": "rest", "heal": 10, "name": "歇脚点"}]
+  },
+  "master_same": {"W_SWORD": "M_SWORD", "W_SPEAR": "M_SPEAR", "W_BOW": "M_BOW"},
+  "master_final": {"W_SWORD": "M_SPEAR", "W_SPEAR": "M_BOW", "W_BOW": "M_SWORD"}
+}

@@ -1,0 +1,154 @@
+{
+  "N01": {
+    "name": "竹林试招",
+    "label": "试招",
+    "theme": "bamboo",
+    "radius": 9.0,
+    "enemies": [
+      "E_SWORD"
+    ],
+    "silver": 8,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "passive",
+        "count": 3
+      }
+    ],
+    "reward_text": "银两 +8 · 心法三选一"
+  },
+  "N02_A": {
+    "name": "古渡近道",
+    "label": "山道遭遇",
+    "theme": "bridge",
+    "radius": 10.0,
+    "enemies": [
+      "E_SWORD",
+      "E_SPEAR"
+    ],
+    "silver": 14,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "technique",
+        "count": 2
+      }
+    ],
+    "reward_text": "银两 +14 · 秘技二选一"
+  },
+  "N02_B": {
+    "name": "石阶山道",
+    "label": "山道遭遇",
+    "theme": "court",
+    "radius": 10.5,
+    "enemies": [
+      "E_GUARD",
+      "E_BOW"
+    ],
+    "silver": 10,
+    "heal": 8,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "passive",
+        "count": 3
+      }
+    ],
+    "reward_text": "银两 +10 · 体力 +8 · 心法三选一"
+  },
+  "N03": {
+    "name": "问艺台",
+    "label": "问艺",
+    "theme": "court",
+    "radius": 10.0,
+    "master": "SAME",
+    "master_hp": "hp_trial",
+    "silver": 18,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "pick",
+        "pool": "technique",
+        "count": 2
+      }
+    ],
+    "reward_text": "银两 +18 · 秘技二选一"
+  },
+  "N04_A": {
+    "name": "镖道试身",
+    "label": "护镖",
+    "theme": "bridge",
+    "radius": 11.0,
+    "enemies": [
+      "E_SWORD",
+      "E_SPEAR",
+      "E_BOW"
+    ],
+    "silver": 16,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "shop"
+      }
+    ],
+    "reward_text": "银两 +16 · 小商店"
+  },
+  "N04_B": {
+    "name": "松间会友",
+    "label": "武馆切磋",
+    "theme": "bamboo",
+    "radius": 9.5,
+    "enemies": [
+      "E_GUARD",
+      "E_SWORD"
+    ],
+    "silver": 8,
+    "heal": 22,
+    "steps": [
+      {
+        "type": "study",
+        "pool": "passive",
+        "count": 3,
+        "price": 24
+      }
+    ],
+    "reward_text": "银两 +8 · 体力 +22 · 可花 24 银两研习心法"
+  },
+  "N05": {
+    "name": "渡口合试",
+    "label": "试招",
+    "theme": "bridge",
+    "radius": 11.0,
+    "enemies": [
+      "E_SPEAR",
+      "E_GUARD",
+      "E_BOW"
+    ],
+    "silver": 0,
+    "heal": 0,
+    "steps": [
+      {
+        "type": "either",
+        "heal": 18,
+        "pool": "passive",
+        "count": 3
+      }
+    ],
+    "reward_text": "恢复体力 18，或心法三选一"
+  },
+  "N06": {
+    "name": "群山试剑台",
+    "label": "问锋会",
+    "theme": "summit",
+    "radius": 10.0,
+    "master": "FINAL",
+    "master_hp": "hp_final",
+    "silver": 0,
+    "heal": 0,
+    "steps": [],
+    "final": true,
+    "reward_text": "登台问锋，胜则结算本局"
+  }
+}

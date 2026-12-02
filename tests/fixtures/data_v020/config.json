@@ -1,0 +1,103 @@
+{
+  "rules_version": "0.2.0",
+  "content_version": "0.3.0",
+  "save_version": 1,
+  "geometry": {
+    "actor_radius": 0.25,
+    "position_quantum": 0.01,
+    "facing_quantum": 1,
+    "eps": 1e-06
+  },
+  "combat": {
+    "qi_start": 2,
+    "qi_max": 8,
+    "qi_gain_move_attack": 1,
+    "qi_gain_defend": 2,
+    "qi_gain_technique": 1,
+    "qi_gain_hit": 1,
+    "defend_damage_mult": 0.5,
+    "min_damage": 1,
+    "bow_focus_bonus": 6
+  },
+  "player": {
+    "max_hp": 100,
+    "start_hp": 100,
+    "start_silver": 0,
+    "technique_slots": 3,
+    "qinggong_slots": 1,
+    "passive_slots": 2,
+    "default_qinggong": "Q_WINDSTEP",
+    "heal_cap": 100
+  },
+  "ai": {
+    "score_distance_per_m": 4.0,
+    "score_cover_bonus": 1.0,
+    "score_move_per_m": 0.05,
+    "score_crowd_penalty": 1.0,
+    "crowd_distance": 0.5,
+    "ring_directions": 16,
+    "ring_fractions": [
+      0.5,
+      1.0
+    ]
+  },
+  "spawn": {
+    "player": [
+      0.0,
+      -0.5
+    ],
+    "enemy_1": [
+      [
+        0.0,
+        0.3
+      ]
+    ],
+    "enemy_2": [
+      [
+        -0.28,
+        0.28
+      ],
+      [
+        0.28,
+        0.28
+      ]
+    ],
+    "enemy_3": [
+      [
+        -0.32,
+        0.2
+      ],
+      [
+        0.32,
+        0.2
+      ],
+      [
+        0.0,
+        0.42
+      ]
+    ],
+    "master": [
+      0.0,
+      0.3
+    ],
+    "min_distance": 3.5
+  },
+  "rewards": {
+    "fallback_heal": 12
+  },
+  "shop": {
+    "technique_price": 30,
+    "passive_price": 24,
+    "potion_price": 18,
+    "potion_heal": 25
+  },
+  "presentation": {
+    "move_time": 0.45,
+    "attack_time": 0.38,
+    "impact_time": 0.34,
+    "settle_time": 0.18,
+    "fast_multiplier": 2.0,
+    "camera_pitch_degrees": 50.0,
+    "camera_margin": 1.6
+  }
+}

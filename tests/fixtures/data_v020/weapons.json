@@ -1,0 +1,44 @@
+{
+  "W_SWORD": {
+    "name": "剑",
+    "order": 1,
+    "damage": 14,
+    "min_range": 0.0,
+    "max_range": 2.0,
+    "angle": 90,
+    "move": 3.0,
+    "max_targets": 1,
+    "is_bow": false,
+    "start_technique": "T_SW_POINT",
+    "summary": "贴身不怕，出手面宽。",
+    "note": ""
+  },
+  "W_SPEAR": {
+    "name": "枪",
+    "order": 2,
+    "damage": 16,
+    "min_range": 1.2,
+    "max_range": 3.2,
+    "angle": 45,
+    "move": 3.0,
+    "max_targets": 1,
+    "is_bow": false,
+    "start_technique": "T_SP_BUTT",
+    "summary": "够得远、打得重，贴身是盲区。",
+    "note": "有贴身盲区"
+  },
+  "W_BOW": {
+    "name": "弓",
+    "order": 3,
+    "damage": 20,
+    "min_range": 2.0,
+    "max_range": 6.0,
+    "angle": 25,
+    "move": 3.0,
+    "max_targets": 1,
+    "is_bow": true,
+    "start_technique": "T_BOW_POWER",
+    "summary": "最远最重；射一箭要整弦一回合。",
+    "note": "有贴身盲区；射后下一回合整弦"
+  }
+}
