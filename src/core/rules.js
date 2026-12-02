@@ -128,7 +128,7 @@ export const Rules = {
     const tech = kind === TECHNIQUE && tid ? Content.technique(tid) : {};
     let m = 1.0;
     if (kind === DEFEND) m *= cfg.defend_damage_mult;
-    else if (tech.damage_taken_mult !== undefined) m *= tech.damage_taken_mult; // 护身剑、当身这类“出手的同时少挨”
+    else if (tech.damage_taken_mult !== undefined) m *= tech.damage_taken_mult; // 护身剑、借力打力这类“出手的同时少挨”
     if (Rules.statusOf(start, 'def') > 0) m *= Content.config().status.def_mult;
     const guard = Rules.hasPassive(start, 'GUARD');
     if (!isEmpty(guard) && start.hp <= guard.hp_threshold) m *= guard.mult;

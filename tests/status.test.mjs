@@ -33,7 +33,7 @@ test('状态：定身——下一回合动不了，照样能出手；到时间�
   let s = scene();
   let r = step(s, cast(s, 'C_PIN'), stay(s, foe(s)));
   s = r.next;
-  t.eq(Rules.statusOf(foe(s), 'root'), 1, '气声：定身 1 回合');
+  t.eq(Rules.statusOf(foe(s), 'root'), 1, '狮子吼：定身 1 回合');
   t.eq(Rules.moveOf(foe(s)), 0, '定身时走不了');
   t.eq(Rules.checkCommand(s, foe(s), Rules.command(s.round, 'e1', MOVE_ATTACK, [0.5, 2], 270)), 'E_RANGE', '想走会被拒');
   t.eq(Rules.checkCommand(s, foe(s), hitMe(s)), '', '原地出手可以');
@@ -45,10 +45,10 @@ test('状态：定身——下一回合动不了，照样能出手；到时间�
   s = r.next;
   t.eq(Rules.statusOf(foe(s), 'root'), 0, '一回合后解了');
   t.ok(!('status' in foe(s)), '状态清空后不留字段');
-  // 影缝两回合
+  // 封穴指两回合
   s = scene();
   s = step(s, cast(s, 'C_SHADOW'), stay(s, foe(s))).next;
-  t.eq(Rules.statusOf(foe(s), 'root'), 2, '影缝：定身 2 回合');
+  t.eq(Rules.statusOf(foe(s), 'root'), 2, '封穴指：定身 2 回合');
   s = step(s, stay(s, me(s)), stay(s, foe(s))).next;
   t.eq(Rules.statusOf(foe(s), 'root'), 1, '过一回合还剩 1');
   // 玩家被定身：轻功用不了
@@ -62,7 +62,7 @@ test('状态：封技、削气', (t) => {
   let s = scene({ foe: 'M_SWORD', foeQi: 5 });
   let r = step(s, cast(s, 'C_TAUNT'), stay(s, foe(s)));
   s = r.next;
-  t.eq(Rules.statusOf(foe(s), 'silence'), 2, '骂阵：封技 2 回合');
+  t.eq(Rules.statusOf(foe(s), 'silence'), 2, '锁脉手：封技 2 回合');
   const tid = foe(s).techniques[0];
   t.eq(Rules.checkCommand(s, foe(s), Rules.command(s.round, 'e1', TECHNIQUE, foe(s).pos, 270, tid)), 'E_SILENCED', '被封技时秘技用不了');
   t.eq(Rules.checkCommand(s, foe(s), hitMe(s)), '', '普通出招可以');
@@ -73,7 +73,7 @@ test('状态：封技、削气', (t) => {
   s = scene({ foe: 'M_SWORD', foeQi: 5 });
   r = step(s, cast(s, 'C_DRAIN'), stay(s, foe(s)));
   const gain = Content.config().combat.qi_gain_defend;
-  t.eq(foe(r.state).qi, 5 + gain - 3, '猫骗：回完气再扣 3');
+  t.eq(foe(r.state).qi, 5 + gain - 3, '散气掌：回完气再扣 3');
   s = scene({ foe: 'M_SWORD', foeQi: 0 });
   r = step(s, cast(s, 'C_DRAIN'), stay(s, foe(s)));
   t.eq(foe(r.state).qi, 0, '气不会扣成负的');
@@ -85,7 +85,7 @@ test('状态：攻、守、身法的强化从下一回合起算，足数三回�
   const plain = dmg(step(s, Rules.command(1, 'player', MOVE_ATTACK, [0, 0.6], 90), stay(s, foe(s))), 'e1');
   let r = step(s, cast(s, 'C_POWER'), stay(s, foe(s)));
   s = r.next;
-  t.eq(Rules.statusOf(me(s), 'atk'), 3, '刚力：3 回合');
+  t.eq(Rules.statusOf(me(s), 'atk'), 3, '开山劲：3 回合');
   for (let k = 3; k >= 1; k--) {
     t.eq(Rules.statusOf(me(s), 'atk'), k, `还剩 ${k} 回合`);
     r = step(s, Rules.command(s.round, 'player', MOVE_ATTACK, me(s).pos, 90), stay(s, foe(s)));
@@ -99,7 +99,7 @@ test('状态：攻、守、身法的强化从下一回合起算，足数三回�
   const base = Content.weapon('W_SWORD').damage;
   const half = Content.config().combat.defend_damage_mult;
   t.eq(plain, Math.ceil(base * half - 1e-9), '没强化时（对手在防御）');
-  t.eq(strong, Math.ceil(base * cfg.atk_mult * half - 1e-9), '刚力之后');
+  t.eq(strong, Math.ceil(base * cfg.atk_mult * half - 1e-9), '开山劲之后');
   // 守
   s = scene();
   const raw = dmg(step(s, stay(s, me(s)), hitMe(s)), 'player');
@@ -107,28 +107,28 @@ test('状态：攻、守、身法的强化从下一回合起算，足数三回�
   const walled = dmg(step(s, stay(s, me(s)), hitMe(s)), 'player');
   const fd = Content.enemy('E_SWORD').damage;
   t.eq(raw, Math.ceil(fd * half - 1e-9), '防御时挨一下');
-  t.eq(walled, Math.ceil(fd * half * cfg.def_mult - 1e-9), '铁壁加防御');
+  t.eq(walled, Math.ceil(fd * half * cfg.def_mult - 1e-9), '铁布衫加防御');
   // 身法
   s = scene();
   s = step(s, cast(s, 'C_SWIFT'), stay(s, foe(s))).next;
-  t.near(Rules.moveOf(me(s)), Content.weapon('W_SWORD').move + cfg.move_bonus, '韦驮天：多走一截');
+  t.near(Rules.moveOf(me(s)), Content.weapon('W_SWORD').move + cfg.move_bonus, '草上飞：多走一截');
   const far = Content.weapon('W_SWORD').move + cfg.move_bonus - 0.01;
   t.eq(Rules.checkCommand(s, me(s), Rules.command(s.round, 'player', MOVE_ATTACK, [Math.round(-far * 100) / 100, 0], 90)), '', '走得到平时走不到的地方');
 });
 
 test('化解、反击、恢复', (t) => {
-  // 空蝉：这一回合挨的打不算数
+  // 金蝉脱壳：这一回合挨的打不算数
   let s = scene();
   let r = step(s, cast(s, 'C_EVADE'), hitMe(s));
-  t.eq(dmg(r, 'player'), 0, '空蝉：没掉体力');
+  t.eq(dmg(r, 'player'), 0, '金蝉脱壳：没掉体力');
   t.ok(r.events.some((e) => e.t === 'EVADE' && e.actor === 'player'), '有化解的记录');
   t.eq(me(r.state).hp, 100, '体力没变');
-  // 当身：少挨一半，够得着就打回去
+  // 借力打力：少挨一半，够得着就打回去
   s = scene({ foePos: [0, 1.5] });
   r = step(s, cast(s, 'C_COUNTER'), hitMe(s));
   const fd = Content.enemy('E_SWORD').damage;
-  t.eq(dmg(r, 'player'), Math.ceil(fd * 0.5 - 1e-9), '当身：少挨一半');
-  t.eq(dmg(r, 'e1'), Content.weapon('W_SWORD').damage, '当身：照普通出招的伤害打回去');
+  t.eq(dmg(r, 'player'), Math.ceil(fd * 0.5 - 1e-9), '借力打力：少挨一半');
+  t.eq(dmg(r, 'e1'), Content.weapon('W_SWORD').damage, '借力打力：照普通出招的伤害打回去');
   t.ok(r.events.some((e) => e.t === 'DAMAGE' && e.counter), '记成反击');
   // 够不着的（弓手隔着老远射）不反击
   s = scene({ foe: 'E_BOW', foePos: [0, 4.5] });
@@ -139,11 +139,11 @@ test('化解、反击、恢复', (t) => {
   s = scene();
   r = step(s, cast(s, 'C_COUNTER'), stay(s, foe(s)));
   t.eq(dmg(r, 'e1'), 0, '对手没出手就没有反击');
-  // 伤药：先挨打再回，不超过上限
+  // 金创药：先挨打再回，不超过上限
   s = scene({ hp: 50 });
   r = step(s, cast(s, 'C_SALVE'), hitMe(s));
   const heal = Content.technique('C_SALVE').heal;
-  t.eq(me(r.state).hp, 50 - fd + heal, '伤药：挨完打再回');
+  t.eq(me(r.state).hp, 50 - fd + heal, '金创药：挨完打再回');
   s = scene({ hp: 95 });
   r = step(s, cast(s, 'C_SALVE'), stay(s, foe(s)));
   t.eq(me(r.state).hp, 100, '不超过上限');
@@ -162,7 +162,7 @@ test('先手：玩家的秘技按对手回合开始时的位置算', (t) => {
   t.eq(dmg(r, 'e1'), 0, '普通出招：对手走开就打不着');
   // 定身也是先手
   r = step(s, cast(s, 'C_PIN'), away);
-  t.eq(Rules.statusOf(foe(r.state), 'root'), 1, '气声：对手走开了也定得住');
+  t.eq(Rules.statusOf(foe(r.state), 'root'), 1, '狮子吼：对手走开了也定得住');
   // 这一下就打倒的对手：来不及动、来不及出手
   s = scene({ foePos: [0, 1.5] });
   foe(s).hp = 10;
@@ -189,7 +189,7 @@ test('先手：玩家的秘技按对手回合开始时的位置算', (t) => {
   r = step(s, out, Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
   t.ok(dmg(r, 'player') > 0, '掌门的秘技先手：走开也挨打');
   r = step(s, cast(s, 'C_EVADE'), Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
-  t.eq(dmg(r, 'player'), 0, '空蝉化解得掉');
+  t.eq(dmg(r, 'player'), 0, '金蝉脱壳化解得掉');
   // 两边都放秘技：同时，谁也拦不住谁
   me(s).hp = 5;
   foe(s).hp = 5;

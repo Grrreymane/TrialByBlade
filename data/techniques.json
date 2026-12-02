@@ -238,7 +238,7 @@
     "origin": "自拟（GDD）"
   },
   "C_PIN": {
-    "name": "气声",
+    "name": "狮子吼",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -252,7 +252,7 @@
     },
     "effect": "NONE",
     "tags": [],
-    "desc": "一声断喝，身前的对手下一回合动不了。",
+    "desc": "一声长啸，身前的对手下一回合动不了。",
     "detail": "身前 3.5 米、120° 里的对手全部定身 1 回合：不能移动，照样能出手、防御。",
     "origin": "原作：气声（定身）",
     "inflict": {
@@ -261,7 +261,7 @@
     "kind": "定身"
   },
   "C_SHADOW": {
-    "name": "影缝",
+    "name": "封穴指",
     "slot": "technique",
     "weapon": "",
     "cost": 4,
@@ -275,7 +275,7 @@
     },
     "effect": "NONE",
     "tags": [],
-    "desc": "钉住一个对手的影子，两回合动不了。",
+    "desc": "隔空点住一个对手的穴道，两回合动不了。",
     "detail": "5 米内、40° 里的一个对手定身 2 回合。",
     "origin": "原作：影缝（定身，时间长）",
     "inflict": {
@@ -284,7 +284,7 @@
     "kind": "定身"
   },
   "C_TAUNT": {
-    "name": "骂阵",
+    "name": "锁脉手",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -298,7 +298,7 @@
     },
     "effect": "NONE",
     "tags": [],
-    "desc": "骂得对手乱了章法，两回合用不了秘技。",
+    "desc": "锁住对手的经脉，两回合用不了秘技。",
     "detail": "6 米内、90° 里的一个对手封技 2 回合：不能用秘技。",
     "origin": "原作：骂（封秘技）",
     "inflict": {
@@ -307,7 +307,7 @@
     "kind": "封技"
   },
   "C_DRAIN": {
-    "name": "猫骗",
+    "name": "散气掌",
     "slot": "technique",
     "weapon": "",
     "cost": 3,
@@ -321,7 +321,7 @@
     },
     "effect": "NONE",
     "tags": [],
-    "desc": "虚晃一下，泄掉对手 3 点气。",
+    "desc": "一掌拂过，散掉对手 3 点气。",
     "detail": "4 米内、90° 里的一个对手，这一回合回完气再扣 3 点。",
     "origin": "原作：猫骗（削气）",
     "inflict": {
@@ -330,7 +330,7 @@
     "kind": "削气"
   },
   "C_EVADE": {
-    "name": "空蝉",
+    "name": "金蝉脱壳",
     "slot": "technique",
     "weapon": "",
     "cost": 3,
@@ -344,7 +344,7 @@
     "kind": "化解"
   },
   "C_COUNTER": {
-    "name": "当身",
+    "name": "借力打力",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -360,7 +360,7 @@
     "kind": "反击"
   },
   "C_POWER": {
-    "name": "刚力",
+    "name": "开山劲",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -377,7 +377,7 @@
     "kind": "强化"
   },
   "C_WALL": {
-    "name": "铁壁",
+    "name": "铁布衫",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -394,7 +394,7 @@
     "kind": "强化"
   },
   "C_SWIFT": {
-    "name": "韦驮天",
+    "name": "草上飞",
     "slot": "technique",
     "weapon": "",
     "cost": 2,
@@ -411,7 +411,7 @@
     "kind": "强化"
   },
   "C_SALVE": {
-    "name": "伤药",
+    "name": "金创药",
     "slot": "technique",
     "weapon": "",
     "cost": 3,
@@ -419,7 +419,7 @@
     "attack": null,
     "effect": "HEAL",
     "tags": [],
-    "desc": "原地敷药，回 16 点体力。",
+    "desc": "原地敷上金创药，回 16 点体力。",
     "detail": "这一回合结束时回 16 点体力（先结算挨的打；倒下了就不回）。",
     "origin": "原作：伤药（恢复）",
     "heal": 16,

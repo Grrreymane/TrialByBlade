@@ -249,7 +249,7 @@ export class CombatHud {
         h('span.key', key),
         cost > 0 ? h('span.cost', Array.from({ length: cost }, () => h('i'))) : null,
         h('div.pic', { html: art }),
-        h('div.nm', name),
+        h('div.nm' + ([...name].length >= 4 ? '.long' : ''), name),
         mark ? h('span.mark', mark) : null,
       );
       if (why !== '') el.classList.add('off');
@@ -806,7 +806,7 @@ export class CombatHud {
     const tile = (tid, name, cost, art, atk, shot, note) => h('div.fc-move' + (usable.has(tid) ? '' : '.off'),
       cost > 0 ? h('span.cost', Array.from({ length: cost }, (_, i) => h(i < a.qi ? 'i' : 'i.lack'))) : null,
       h('div.pic', { html: art }),
-      h('div.nm', name),
+      h('div.nm' + ([...name].length >= 4 ? '.long' : ''), name),
       atk
         ? h('div.st', h('b', `伤 ${Rules.damageAmount(atk.damage, shot ? focus : 0, power, 1)}`), h('span', `${num(atk.min_range)}–${num(atk.max_range)} 米`))
         : h('div.st', h('em', note)),
