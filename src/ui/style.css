@@ -371,4 +371,7 @@ h3 { font-size: 23px; }
   .fc-head .qirow { gap: 5px; } .fc-mini { font-size: 11.5px; gap: 2px; } .fc-mini svg { width: 12px; height: 12px; } .fc-mini i { width: 3px; }
   .fc-move .pic { height: 40px; } .fc-move .nm { font-size: 15.5px; } .fc-move .st span { display: none; }
   .fc-blurb, .fc-legend { display: none; } .fc-mini { display: flex; } .fc-info:not(:has(.fc-last)) { display: none; }
+  /* 对手会的招多于三样时（掌门带着通用秘技）：一排放五张小的，别压到下面的牌 */
+  .fc-body:has(.fc-move:nth-child(4)) .fc-move { width: calc((100% - 32px) / 5); padding: 2px 1px; }
+  .fc-body:has(.fc-move:nth-child(4)) .fc-move .pic { height: 28px; } .fc-body:has(.fc-move:nth-child(4)) .fc-move .nm { font-size: 12.5px; } .fc-body:has(.fc-move:nth-child(4)) .fc-move .st { font-size: 11px; }
 }

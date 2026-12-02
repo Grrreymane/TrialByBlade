@@ -97,11 +97,10 @@ test('档位：数据怎么落到人身上', (t) => {
   t.eq(trial.behavior.level, 2, '问艺的掌门：抢位');
   t.eq(trial.behavior.sharp, E('M_SWORD').sharp_trial, '问艺的掌门：抢位的成数');
   t.ok(trial.behavior.sharp > 0.5 && trial.behavior.sharp < 1, '问艺的掌门不是回回抢位');
-  t.ok(!('atk' in trial) && !('def' in trial), '问艺的掌门没有攻防档位');
+  t.eq(trial.atk, E('M_SWORD').atk_trial, '问艺的掌门出手的倍率');
   t.eq(fin.behavior.level, 3, '决战的掌门：读招');
   t.eq(fin.atk, E('M_SWORD').atk_final, '决战的掌门出手的倍率');
-  t.eq(fin.def, E('M_SWORD').def_final, '决战的掌门挨打的系数');
-  t.ok(!('sharp' in fin.behavior), '柳疏风决战时回回读招（没配成数）');
+  t.eq(fin.behavior.sharp, E('M_SWORD').sharp_final, '决战的掌门读招的成数');
   t.eq(CombatSetup.enemyActor('M_SPEAR', 1, 'hp_final').behavior.sharp, E('M_SPEAR').sharp_final, '周定岳决战时的成数');
   const guard = CombatSetup.enemyActor('E_GUARD', 1);
   t.eq(guard.behavior.level, 2, '护院剑客：抢位');
@@ -110,7 +109,7 @@ test('档位：数据怎么落到人身上', (t) => {
   t.eq(CombatSetup.enemyActor('E_GUARD', 1, 'hp', 'late').behavior.sharp, E('E_GUARD').sharp_late, '护院剑客：后半程的成数');
   const plain = CombatSetup.enemyActor('E_SWORD', 1, 'hp', 'late');
   t.ok(!('level' in plain.behavior) && !('sharp' in plain.behavior), '门徒什么档位都没有（后半程也一样）');
-  t.same(Content.enemyTier('M_SWORD', 'final'), { level: 3, atk: E('M_SWORD').atk_final, def: E('M_SWORD').def_final, sharp: 1 }, 'enemyTier（决战）');
+  t.same(Content.enemyTier('M_SWORD', 'final'), { level: 3, atk: E('M_SWORD').atk_final, def: 1, sharp: E('M_SWORD').sharp_final }, 'enemyTier（决战）');
   t.same(Content.enemyTier('E_SWORD'), { level: 1, atk: 1, def: 1, sharp: 1 }, 'enemyTier（门徒）');
   t.same(Content.enemyTier('E_SWORD_V', 'late'), { level: 2, atk: 1, def: 1, sharp: E('E_SWORD_V').sharp_late }, 'enemyTier（后半程的游方剑客）');
   // 遭遇里写的 stage 会带到场上的人身上

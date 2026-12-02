@@ -172,20 +172,32 @@ test('先手：玩家的秘技按对手回合开始时的位置算', (t) => {
   t.same(foe(r.state).pos, [0, 1.5], '也没来得及动');
   // 关掉这条规则（旧数据就是这样）：回到大家同时
   const cfg = Content.config().combat;
-  cfg.player_technique_first = false;
+  cfg.technique_first = false;
   try {
     s = scene({ foePos: [0, 2.2] });
     r = step(s, cast(s, 'T_SW_POINT'), away);
     t.eq(dmg(r, 'e1'), 0, '没有先手时，对手走开就落空');
     t.ok(!r.events.some((e) => e.t === 'FIRST'), '没有先手的记录');
   } finally {
-    cfg.player_technique_first = true;
+    cfg.technique_first = true;
   }
-  // 对手的秘技没有先手：玩家走开能躲掉
+  // 对手的秘技也一样先手：玩家走开躲不掉，化解才躲得掉
   s = scene({ foe: 'M_SWORD', foePos: [0, 1.5], foeQi: 6 });
-  const tid = foe(s).techniques[0];
+  const tid = 'T_SW_DASH';
   const out = Rules.command(1, 'player', MOVE_ATTACK, [-2.4, -1], 90);
   t.eq(Rules.checkCommand(s, me(s), out), '', '玩家走开合法');
   r = step(s, out, Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
-  t.eq(dmg(r, 'player'), 0, '掌门的秘技还是同时结算，走开能躲');
+  t.ok(dmg(r, 'player') > 0, '掌门的秘技先手：走开也挨打');
+  r = step(s, cast(s, 'C_EVADE'), Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
+  t.eq(dmg(r, 'player'), 0, '空蝉化解得掉');
+  // 两边都放秘技：同时，谁也拦不住谁
+  me(s).hp = 5;
+  foe(s).hp = 5;
+  r = step(s, cast(s, 'T_SW_POINT'), Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
+  t.ok(dmg(r, 'player') > 0 && dmg(r, 'e1') > 0, '两边的秘技都放出来了');
+  // 玩家普通出招、被掌门的秘技先手打倒：这一下出不来
+  s = scene({ foe: 'M_SWORD', foePos: [0, 1.5], foeQi: 6, hp: 5 });
+  r = step(s, Rules.command(1, 'player', MOVE_ATTACK, [0, 0.2], 90), Rules.command(1, 'e1', TECHNIQUE, [0, 1.5], 270, tid));
+  t.eq(dmg(r, 'e1'), 0, '被先手打倒，普通出招没出来');
+  t.same(me(r.state).pos, [0, 0], '也没走成');
 });

@@ -280,35 +280,39 @@ export const Rules = {
       cmds[a.id] = c;
     }
 
-    // 1b. 玩家的秘技先手（config.combat.player_technique_first；旧数据没有这一项，就还是大家同时）：
-    //     玩家原地放的、要打人的秘技，按对手回合开始时站的位置先结算——对手还没来得及走。
-    //     这一下就被打倒的对手，这一回合什么都做不了。
+    // 1b. 秘技先手（config.combat.technique_first；旧数据没有这一项，就还是大家同时）：
+    //     原地放的、要打人或给人上状态的秘技，按对方回合开始时站的位置先结算——对方还没来得及走。玩家和对手一样。
+    //     两边都放秘技就同时算。被先手打倒的人，如果这一回合做的不是秘技，就什么都来不及做。
     let first = null;
-    if (cfg.player_technique_first && playerCommand.kind === TECHNIQUE) {
-      const profile = Rules.attackProfile(player, TECHNIQUE, playerCommand.technique_id ?? '');
-      if (!isEmpty(profile)) {
-        const at = [];
-        for (const a of snapshot.actors) if (starts[a.id]) at.push({ id: a.id, team: a.team, pos: a.pos, order: a.order });
-        const targets = Rules.selectTargets(at, player.id, player.team, player.pos, playerCommand.facing_degrees, profile,
-          playerCommand.preferred_target_id ?? '', obstacles);
-        first = { targets, struck: [] };
-        if (profile.damage > 0) {
-          const tech = Content.technique(playerCommand.technique_id);
-          const shot = (tech.tags ?? []).includes('BOW_SHOT');
-          const flat = Rules.flatBonus(player, TECHNIQUE, 0, shot);
-          for (const id of targets) {
-            const c = cmds[id];
-            const ctid = c.kind === TECHNIQUE ? c.technique_id ?? '' : '';
-            if (c.kind === TECHNIQUE && (Content.technique(ctid).effect ?? '') === 'EVADE') continue;
-            const amount = Rules.damageAmount(profile.damage, flat, Rules.attackMult(player, c.kind), Rules.defenseMult(starts[id], c.kind, ctid));
-            if (amount >= starts[id].hp) {
-              first.struck.push(id);
-              cmds[id] = Rules.defendCommand(snapshot, starts[id]); // 原地不动、不出手；挨打的系数下面单独照它原来的指令算
-              first[id] = { kind: c.kind, tid: ctid };
-            }
-          }
+    if (cfg.technique_first) {
+      const at = [];
+      for (const a of snapshot.actors) if (starts[a.id]) at.push({ id: a.id, team: a.team, pos: a.pos, order: a.order });
+      const taken = {};
+      for (const a of snapshot.actors) {
+        const c = cmds[a.id];
+        if (!c || c.kind !== TECHNIQUE) continue;
+        const profile = Rules.attackProfile(a, TECHNIQUE, c.technique_id ?? '');
+        if (isEmpty(profile)) continue;
+        first ??= { targets: {}, struck: {} };
+        const targets = Rules.selectTargets(at, a.id, a.team, a.pos, c.facing_degrees, profile, c.preferred_target_id ?? '', obstacles);
+        first.targets[a.id] = targets;
+        if (!(profile.damage > 0)) continue;
+        const flat = Rules.flatBonus(a, TECHNIQUE, 0, (Content.technique(c.technique_id).tags ?? []).includes('BOW_SHOT'));
+        for (const id of targets) {
+          const tc = cmds[id];
+          const ttid = tc.kind === TECHNIQUE ? tc.technique_id ?? '' : '';
+          if (tc.kind === TECHNIQUE && (Content.technique(ttid).effect ?? '') === 'EVADE') continue;
+          taken[id] = (taken[id] ?? 0) + Rules.damageAmount(profile.damage, flat, Rules.attackMult(a, tc.kind), Rules.defenseMult(starts[id], tc.kind, ttid));
         }
-        events.push({ t: 'FIRST', actor: player.id, targets, struck: first.struck });
+      }
+      if (first) {
+        for (const id in taken) {
+          const c = cmds[id];
+          if (taken[id] < starts[id].hp || c.kind === TECHNIQUE) continue; // 自己也在放秘技的：同时出手，照样放出来
+          first.struck[id] = { kind: c.kind, tid: '' };
+          cmds[id] = Rules.defendCommand(snapshot, starts[id]); // 原地不动、不出手；挨打的系数下面照它原本要做的事算
+        }
+        events.push({ t: 'FIRST', actors: Object.keys(first.targets), struck: Object.keys(first.struck) });
       }
     }
 
@@ -321,7 +325,7 @@ export const Rules = {
       const kind = c.kind;
       const tid = kind === TECHNIQUE ? c.technique_id ?? '' : '';
       const tech = tid !== '' ? Content.technique(tid) : {};
-      const struck = first?.[a.id]; // 被玩家先手打倒的：不付气、不动，挨这一下时的系数照它原本要做的事算
+      const struck = first?.struck[a.id]; // 被玩家先手打倒的：不付气、不动，挨这一下时的系数照它原本要做的事算
       const cost = struck ? 0 : Rules.costOf(kind, tid);
       const defMult = struck ? Rules.defenseMult(s, struck.kind, struck.tid) : Rules.defenseMult(s, kind, tid);
       const dest = kind === DEFEND ? s.pos : c.destination;
@@ -350,7 +354,7 @@ export const Rules = {
       const inf = info[a.id];
       const profile = Rules.attackProfile(s, inf.kind, inf.tid);
       if (isEmpty(profile)) continue;
-      const targets = first && a.id === player.id ? first.targets
+      const targets = first?.targets[a.id] ? first.targets[a.id]
         : Rules.selectTargets(candidates, a.id, a.team, a.pos, a.facing, profile, cmds[a.id].preferred_target_id ?? '', obstacles);
       const bow = Rules.isBow(s);
       const shotTechnique = (inf.tech.tags ?? []).includes('BOW_SHOT');

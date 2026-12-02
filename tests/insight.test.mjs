@@ -47,10 +47,14 @@ test('对手够得着多远：圈的大小', (t) => {
 
   // 掌门：气够不够决定秘技在不在单子里；够得着多远取所有出手方式里最远的
   const m = duel('M_SPEAR');
+  const afford = (qi) => ['', ...Content.enemy('M_SPEAR').techniques.filter((id) => Content.technique(id).cost <= qi)];
+  m.foe.qi = 1;
+  t.same(Insight.options(m.snap, m.foe).map((o) => o.tid), [''], '气力 1 的掌门只能出招');
   m.foe.qi = 2;
-  t.same(Insight.options(m.snap, m.foe).map((o) => o.tid), [''], '气力 2 的掌门只能出招');
+  t.same(Insight.options(m.snap, m.foe).map((o) => o.tid), afford(2), '气力 2 的掌门：两点气的招在单子里，三点的不在');
+  t.ok(!afford(2).includes('T_SP_THRUST') && afford(2).length > 1, '（确实有两点气的招、破阵刺要三点）');
   m.foe.qi = 3;
-  t.same(Insight.options(m.snap, m.foe).map((o) => o.tid), ['', 'T_SP_THRUST', 'T_SP_SWEEP'], '气力 3 的掌门两招都能用');
+  t.same(Insight.options(m.snap, m.foe).map((o) => o.tid), afford(3), '气力 3 的掌门都能用');
   const thrust = Content.technique('T_SP_THRUST').attack.max_range;
   t.near(Insight.reachOf(m.snap, m.foe).reach, Math.max(m.foe.move + m.foe.basic.max_range, thrust) + r, '掌门够得着多远');
 

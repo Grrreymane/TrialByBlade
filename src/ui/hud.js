@@ -43,7 +43,7 @@ export function logLines(events, names) {
     } else if (e.t === 'FALLBACK') out.push(`${nm(e.actor)} 的行动不合法，改为防御。`);
     else if (e.t === 'ATTACK') {
       if (e.held) out.push(`${nm(e.actor)} 没有合法目标，未放箭（不整弦）。`);
-      else if (e.targets.length === 0) out.push(`${nm(e.actor)} 的攻击落空${e.shot_fired ? '（射空也算放箭）' : ''}。`);
+      else if (e.targets.length === 0 && (e.technique || e.shot_fired)) out.push(`${nm(e.actor)} 的${e.technique ? '秘技' : '箭'}落空${e.shot_fired ? '（射空也算放箭）' : ''}。`);
     } else if (e.t === 'DAMAGE') {
       const note = [];
       if (e.flat !== 0) note.push(`加值 +${e.flat}`);
@@ -51,7 +51,7 @@ export function logLines(events, names) {
       if (e.def_mult !== 1) note.push(`减伤 ×${e.def_mult.toFixed(2)}`);
       out.push(`${nm(e.source)} 命中 ${nm(e.target)}：${e.amount}${note.length ? `（基础 ${e.base}，${note.join('，')}）` : ''}。`);
     } else if (e.t === 'DOWN') out.push(`${nm(e.actor)} 认输退场。`);
-    else if (e.t === 'FIRST') out.push(`${nm(e.actor)} 的秘技先手${e.struck.length ? `，${e.struck.map(nm).join('、')} 来不及动` : ''}。`);
+    else if (e.t === 'FIRST') out.push(`${e.actors.map(nm).join('、')} 的秘技先手${e.struck.length ? `，${e.struck.map(nm).join('、')} 来不及动` : ''}。`);
     else if (e.t === 'EVADE') out.push(`${nm(e.actor)} 化解了 ${nm(e.source)} 这一下。`);
     else if (e.t === 'STATUS') out.push(`${nm(e.actor)} ${{ atk: '攻↑', def: '守↑', move: '身法↑', root: '被定身', silence: '被封技' }[e.key]} ${e.rounds} 回合。`);
     else if (e.t === 'HEAL') out.push(`${nm(e.actor)} 回体力 ${e.to - e.from}。`);
@@ -663,6 +663,7 @@ export class CombatHud {
         h('div.pic', { html: reachArt(96, 68) }),
         h('div.txt', { html: `<b>看对手</b>\n${fingerFirst() ? '长按它。' : '光标停在它身上。'}\n实线圈：它这一回合最多走到哪。虚线圈：它走到头再出手，最远够得着哪。\n右上角的眼睛：所有对手的圈一直画着。\n名字旁边的小印是它的打法：${[1, 2, 3].map((k) => LEVELS[k].name).join('、')}。` })),
       ...[1, 2, 3].map((k) => h('div.help-item', h('div.txt', { html: `<b style="color:${LEVELS[k].color}">${LEVELS[k].name}</b>\n${LEVELS[k].desc}` }))),
+      h('div.help-item', h('div.txt', { html: '<b>秘技先手</b>\n要打人、要给人上状态的秘技，按对方这一回合开始时站的位置算——走开躲不掉，你的和对手的都一样。防它要靠距离（别停在它的秘技够得着的地方）、化解、封技、削气。普通出招没有先手。' })),
       h('div.help-item', h('div.txt', { html: '<b>偶尔 / 时常 / 多半</b>\n小印上带这几个字的对手，只有那么多回合会抢位（或读招），其余回合只是直追。' })),
       h('div.faint', '一回合只做一件事：要么走位再出招，要么原地放秘技，要么用轻功换位置，要么防御。\n所有人同时行动，按最后站的位置结算。对手这一回合打算干什么，是看不到的。'),
     ];
@@ -815,7 +816,8 @@ export class CombatHud {
       const t = Content.technique(tid);
       const atk = attackOf(tid);
       const art = atk ? shapeArt({ profile: atk, move: 0, reach: far, w: 84, h: 56, tone: FOE_TONE, rooted: true }) : techniqueArt(tid, a.weapon, 84, 56);
-      tiles.push(tile(tid, t.name, t.cost, art, atk, (t.tags ?? []).includes('BOW_SHOT'), (t.desc ?? '').replace(/。$/, '')));
+      // 不伤人的（定身、封技、强化……）牌上写它是哪一类，不写“伤 0”
+      tiles.push(tile(tid, t.name, t.cost, art, atk && atk.damage > 0 ? atk : null, (t.tags ?? []).includes('BOW_SHOT'), punch(tid) || (t.desc ?? '').replace(/。$/, '')));
     }
     const last = this.lastActs[id];
     let lastText = '';

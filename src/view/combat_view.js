@@ -328,11 +328,11 @@ export class CombatView {
     const hpAfter = {};
     for (const e of events) if (e.t === 'HP') hpAfter[e.actor] = e.to;
     // 玩家的秘技先手：他先出手、先打中，别人这之后才动
-    const firstId = events.find((e) => e.t === 'FIRST')?.actor ?? '';
-    const lead = firstId ? (pc.attack_time * 0.58 + pc.impact_time * 0.7) * S : 0;
-    const offOf = (id) => (firstId && id !== firstId ? lead : 0);
-    const moveEndOf = (id) => (id === firstId ? 0.02 : lead + tMove);
-    const impOf = (id) => (id === firstId ? pc.attack_time * 0.58 * S : lead + tImp);
+    const firsts = new Set(events.find((e) => e.t === 'FIRST')?.actors ?? []);
+    const lead = firsts.size ? (pc.attack_time * 0.58 + pc.impact_time * 0.7) * S : 0;
+    const offOf = (id) => (firsts.size && !firsts.has(id) ? lead : 0);
+    const moveEndOf = (id) => (firsts.has(id) ? 0.02 : lead + tMove);
+    const impOf = (id) => (firsts.has(id) ? pc.attack_time * 0.58 * S : lead + tImp);
 
     // 1. 就位
     let stagger = 0;
@@ -402,6 +402,11 @@ export class CombatView {
     for (const [id, e] of attacks) {
       const f = this.figs.get(id);
       if (!f || e.held) continue;
+      // 普通出招走到了却够不着人：不对着空气挥，站定就行（秘技放空了还是照放）
+      if (!e.technique && e.targets.length === 0) {
+        this.at(offOf(id) + tMove, () => f.alive && f.anim.idle(0.16 * S));
+        continue;
+      }
       const act = actions.get(id);
       const style = f.figure.style;
       const name = e.technique ? TECHNIQUE_CLIP[e.technique] ?? BASIC_CLIP[style] : BASIC_CLIP[style];

@@ -22,6 +22,35 @@ export function desiredOf(actor) {
   return (actor.basic.min_range + actor.basic.max_range) / 2 + 0.3;
 }
 
+/**
+ * 一手秘技在“谁打中谁”之外的那些用处，给估分用：
+ *   perk   放了就有的好处（凝弦、强化、恢复），已经在身上的强化不重复算
+ *   first  先手：要打人 / 上状态的秘技按对面回合开始时的位置算
+ *   evade  化解；counter 反击；touch 打中了给对面上的东西值多少（定身、封技、削气）
+ */
+function extrasOf(actor, foe, kind, tid) {
+  const w = mind().weights;
+  const cc = Content.config().combat;
+  const x = { perk: 0, first: false, evade: false, counter: 0, touch: 0, hurts: kind !== TECHNIQUE };
+  if (kind !== TECHNIQUE || !tid) return x;
+  const t = Content.technique(tid);
+  const atk = t.attack && typeof t.attack === 'object' ? t.attack : null;
+  x.hurts = !!atk && atk.damage > 0;
+  x.first = !!atk && !!cc.technique_first;
+  if (t.effect === 'FOCUS' && !actor.bow_focus) x.perk += w.focus;
+  for (const key in t.buff ?? {}) if (Rules.statusOf(actor, key) <= 0) x.perk += (w[`buff_${key}`] ?? 0) * (key === 'def' && actor.hp < actor.max_hp * 0.5 ? 1.3 : 1);
+  if (t.heal > 0) x.perk += (w.heal ?? 0) * Math.min(t.heal, actor.max_hp - actor.hp) * (100 / actor.max_hp);
+  x.evade = t.effect === 'EVADE';
+  if (t.effect === 'COUNTER') x.counter = actor.basic.damage * (t.counter_mult ?? 1);
+  const inf = t.inflict;
+  if (inf) {
+    if (inf.root && Rules.statusOf(foe, 'root') <= 0) x.touch += (w.root ?? 0) * inf.root;
+    if (inf.silence && Rules.statusOf(foe, 'silence') <= 0 && (foe.techniques ?? []).length) x.touch += (w.silence ?? 0) * inf.silence;
+    if (inf.drain) x.touch += w.qi * Math.min(inf.drain, foe.qi + 1);
+  }
+  return x;
+}
+
 /** 这个人这一回合合法的行动种类：[{kind, tid, limit, profile, cost}]。防御总在里面。 */
 function kindsOf(snapshot, actor) {
   const out = [];
@@ -101,8 +130,9 @@ function optionsOf(snapshot, side, other) {
     const qiBase = k.kind === DEFEND ? cc.qi_gain_defend : k.kind === TECHNIQUE ? cc.qi_gain_technique : cc.qi_gain_move_attack;
     const shotTech = k.kind === TECHNIQUE && (Content.technique(k.tid).tags ?? []).includes('BOW_SHOT');
     const shot = shotTech || (bow && k.kind === MOVE_ATTACK);
-    // 这一手本身的好处，结果里看不出来的：凝弦（下一箭更重）
-    const perk = k.kind === TECHNIQUE && Content.technique(k.tid).effect === 'FOCUS' && !actor.bow_focus ? m.weights.focus : 0;
+    // 这一手本身的好处，结果里看不出来的：凝弦、强化、恢复……
+    const extra = extrasOf(actor, other.actor, k.kind, k.tid);
+    const perk = extra.perk;
     for (let di = 0; di < dests.length; di++) {
       const dest = dests[di];
       const disp = Geom.dist(actor.pos, dest);
@@ -112,7 +142,7 @@ function optionsOf(snapshot, side, other) {
         if (Rules.checkCommand(snapshot, actor, probe) !== '') continue;
       }
       const common = {
-        ...base, di, dest, disp, gain: qiBase - k.cost, perk,
+        ...base, di, dest, disp, gain: qiBase - k.cost, perk, x: extra,
         flat: k.profile ? Rules.flatBonus(actor, k.kind, disp, shot) : 0,
         // 放了箭下一回合要整弦：秘技是放了就算；普通放箭要有目标才放（在算结果时再判）
         shot, fires: shotTech,
@@ -164,19 +194,31 @@ function optionsOf(snapshot, side, other) {
   return out;
 }
 
+const NOX = { perk: 0, first: false, evade: false, counter: 0, touch: 0, hurts: true };
+
 /** 两边各出一手，站在 A 的立场上这一回合值多少（正的对 A 好）。 */
 function valueOf(A, a, B, b, w, cc) {
-  const hitA = a.cover !== null && a.cover[b.di] === 1;
-  const hitB = b.cover !== null && b.cover[a.di] === 1;
+  // 先手的秘技看对面回合开始时站的地方（落点表的第 0 个）；化解的人什么都不中
+  const ax = a.x ?? NOX;
+  const bx = b.x ?? NOX;
+  let hitA = a.cover !== null && a.cover[ax.first ? 0 : b.di] === 1 && !bx.evade;
+  let hitB = b.cover !== null && b.cover[bx.first ? 0 : a.di] === 1 && !ax.evade;
+  const dmgA = hitA && ax.hurts ? Math.min(B.actor.hp, Rules.damageAmount(a.profile.damage, a.flat, b.kind === DEFEND ? A.atkDef : A.atkNorm, b.defMult)) : 0;
+  const dmgB = hitB && bx.hurts ? Math.min(A.actor.hp, Rules.damageAmount(b.profile.damage, b.flat, a.kind === DEFEND ? B.atkDef : B.atkNorm, a.defMult)) : 0;
+  // 被先手打倒的人，如果做的不是秘技，这一下就出不来了
+  if (ax.first && dmgA >= B.actor.hp && b.kind !== TECHNIQUE) hitB = false;
+  if (bx.first && dmgB >= A.actor.hp && a.kind !== TECHNIQUE) hitA = false;
   let v = 0;
   // 伤害按“占对方（自己）整条体力的百分之几”算：体力少的一方一换一是亏的
   if (hitA) {
-    const d = Math.min(B.actor.hp, Rules.damageAmount(a.profile.damage, a.flat, b.kind === DEFEND ? A.atkDef : A.atkNorm, b.defMult));
-    v += w.deal * d * B.per + (d >= B.actor.hp ? w.kill : 0);
+    if (dmgA > 0) v += w.deal * dmgA * B.per + (dmgA >= B.actor.hp ? w.kill : 0);
+    v += ax.touch;
+    if (bx.counter && dmgA > 0 && Geom.dist(a.dest, b.dest) <= B.actor.basic.max_range + 0.4) v -= w.take * bx.counter * A.per;
   }
   if (hitB) {
-    const d = Math.min(A.actor.hp, Rules.damageAmount(b.profile.damage, b.flat, a.kind === DEFEND ? B.atkDef : B.atkNorm, a.defMult));
-    v -= w.take * d * A.per + (d >= A.actor.hp ? w.death : 0);
+    if (dmgB > 0) v -= w.take * dmgB * A.per + (dmgB >= A.actor.hp ? w.death : 0);
+    v -= bx.touch;
+    if (ax.counter && dmgB > 0 && Geom.dist(a.dest, b.dest) <= A.actor.basic.max_range + 0.4) v += w.deal * ax.counter * B.per;
   }
   // 气：这一回合之后手里的气值多少（挨打也回气；够放最贵的一招之后，再多的气就不怎么值钱了），两边相减
   v += qiWorth(A, a.gain + (hitB ? cc.qi_gain_hit : 0), w, cc) - qiWorth(B, b.gain + (hitA ? cc.qi_gain_hit : 0), w, cc);
@@ -240,7 +282,7 @@ function optionFromCommand(snapshot, side, other, cmd) {
   const qiBase = kind === DEFEND ? cc.qi_gain_defend : kind === TECHNIQUE ? cc.qi_gain_technique : cc.qi_gain_move_attack;
   return {
     kind, tid, profile, di, dest, facing, cover, disp, shot, fires: shotTech,
-    perk: kind === TECHNIQUE && Content.technique(tid).effect === 'FOCUS' && !actor.bow_focus ? mind().weights.focus : 0,
+    perk: extrasOf(actor, other.actor, kind, tid).perk, x: extrasOf(actor, other.actor, kind, tid),
     defMult: Rules.defenseMult(actor, kind, tid),
     gain: qiBase - (kind === DEFEND ? 0 : Rules.costOf(kind, tid)),
     flat: profile ? Rules.flatBonus(actor, kind, disp, shot) : 0,
