@@ -53,7 +53,7 @@ const LEGACY = {
   M_BOW: { type: 'CYCLE', cycle: ['MOVE_ATTACK', 'T_BOW_FOCUS', 'T_BOW_POWER', 'DEFEND'] },
 };
 
-if (process.argv[1].endsWith('duel.mjs')) {
+if (/(^|[\\/])duel\.mjs$/.test(process.argv[1])) { // 只在直接运行这个文件时跑整张表（别的脚本名字里带 duel 不算）
   const n = Number(process.argv[2] ?? 40);
   const foes = (process.argv[3] ?? 'M_SWORD,M_SPEAR,M_BOW').split(',');
   const weapons = (process.argv[4] ?? 'W_SWORD,W_SPEAR,W_BOW').split(',');

@@ -127,6 +127,10 @@ const GLYPH = {
   store: '<path d="M10 10 L22 14 V24 C22 30 17 34 10 36" /><path d="M26 36 L40 12 L42 8 L41 14 L30 38 Z" fill="currentColor" fill-opacity="0.2"/><path d="M26 36 L40 12"/>',
   break: '<path d="M24 6 L40 12 V24 C40 33 33 40 24 43 C15 40 8 33 8 24 V12 Z" fill="currentColor" fill-opacity="0.12"/><path d="M24 6 L40 12 V24 C40 33 33 40 24 43 C15 40 8 33 8 24 V12 Z M26 6 L20 20 L28 24 L22 43"/>',
   guard: '<path d="M24 6 L40 12 V24 C40 33 33 40 24 43 C15 40 8 33 8 24 V12 Z" fill="currentColor" fill-opacity="0.14"/><path d="M24 6 L40 12 V24 C40 33 33 40 24 43 C15 40 8 33 8 24 V12 Z"/><path d="M24 32 C16 26 17 18 24 22 C31 18 32 26 24 32 Z" fill="currentColor"/>',
+  // 路线图上的节点
+  clash: '<path d="M9 9 L30 30 M9 9 L9 15 M9 9 L15 9" /><path d="M39 9 L18 30 M39 9 L39 15 M39 9 L33 9"/><path d="M26 34 L34 26 M13 26 L21 34 M32 32 L38 38 M16 32 L10 38" stroke-width="3.4"/>',
+  elite: '<path d="M12 20 C8 13 8 8 10 4 C14 8 16 10 19 13 C22 11 26 11 29 13 C32 10 34 8 38 4 C40 8 40 13 36 20 C38 29 34 38 24 43 C14 38 10 29 12 20 Z" fill="currentColor" fill-opacity="0.16"/><path d="M12 20 C8 13 8 8 10 4 C14 8 16 10 19 13 C22 11 26 11 29 13 C32 10 34 8 38 4 C40 8 40 13 36 20 C38 29 34 38 24 43 C14 38 10 29 12 20 Z M16 23 L22 26 M32 23 L26 26 M19 34 L22 32 L24 34 L26 32 L29 34"/>',
+  fire: '<path d="M24 6 C31 14 35 19 32 27 C30 33 18 33 16 27 C14 22 18 19 19 14 C21 17 24 16 24 6 Z" fill="currentColor" fill-opacity="0.2"/><path d="M24 6 C31 14 35 19 32 27 C30 33 18 33 16 27 C14 22 18 19 19 14 C21 17 24 16 24 6 Z M9 42 L39 35 M9 35 L39 42"/>',
   menu: '<path d="M8 14 H40 M8 24 H40 M8 34 H40"/>',
   back: '<path d="M30 8 L14 24 L30 40"/>',
   fast: '<path d="M8 10 L24 24 L8 38 Z M24 10 L40 24 L24 38 Z" fill="currentColor" fill-opacity="0.2"/><path d="M8 10 L24 24 L8 38 Z M24 10 L40 24 L24 38 Z"/>',
@@ -135,6 +139,9 @@ const GLYPH = {
   help: '<circle cx="24" cy="24" r="17"/><path d="M18 19 C18 11 31 11 30 20 C29 25 24 25 24 30 M24 36 V37"/>',
   sound: '<path d="M8 19 H16 L26 10 V38 L16 29 H8 Z" fill="currentColor" fill-opacity="0.18"/><path d="M8 19 H16 L26 10 V38 L16 29 H8 Z M32 17 C36 21 36 27 32 31 M36 12 C43 19 43 29 36 36"/>',
 };
+
+/** 一个图标里面的线稿（48×48），给要自己拼图的地方用。 */
+export const glyph = (name) => GLYPH[name] ?? '';
 
 export function icon(name, size = 22, color = 'currentColor') {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${size}" height="${size}" class="icon" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="color:${color}">${GLYPH[name] ?? ''}</svg>`;

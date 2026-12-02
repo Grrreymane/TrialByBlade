@@ -1,15 +1,146 @@
 {
-  "stages": [
-    ["N01"],
-    ["N02_A", "N02_B"],
-    ["N03"],
-    ["N04_A", "N04_B"],
-    ["N05"],
-    ["N06"]
-  ],
-  "after_stage_steps": {
-    "1": [{"type": "rest", "heal": 10, "name": "歇脚点"}]
+  "map": {
+    "layers": [
+      {
+        "kind": "start",
+        "width": 3
+      },
+      {},
+      {},
+      {},
+      {
+        "kind": "trial",
+        "width": 1
+      },
+      {},
+      {},
+      {
+        "kind": "rest_final",
+        "width": 1
+      },
+      {
+        "kind": "final",
+        "width": 1
+      }
+    ],
+    "flex_width": [
+      2,
+      3
+    ],
+    "lean": {
+      "fight": 40,
+      "calm": 30,
+      "mixed": 30
+    },
+    "fallback_lean": [
+      "fight",
+      "calm",
+      "fight",
+      "calm",
+      "fight"
+    ],
+    "calm_kinds": {
+      "rest": 30,
+      "shop": 30,
+      "study": 40
+    },
+    "elite_chance": 0.4,
+    "shop_from_layer": 2,
+    "battles_per_path": [
+      5,
+      6
+    ],
+    "max_fight_run": 3,
+    "max_calm_run": 2,
+    "elite_from_layer": 2,
+    "late_from_layer": 5,
+    "extra_edge_chance": 0.6,
+    "attempts": 400,
+    "pools": {
+      "start": [
+        "N01",
+        "S02",
+        "S03"
+      ],
+      "early": [
+        "N02_A",
+        "B02",
+        "B03"
+      ],
+      "late": [
+        "N04_A",
+        "B05",
+        "B06"
+      ],
+      "elite_early": [
+        "N02_B",
+        "N04_B"
+      ],
+      "elite_late": [
+        "N05",
+        "X02"
+      ],
+      "trial": [
+        "N03"
+      ],
+      "final": [
+        "N06"
+      ]
+    },
+    "kinds": {
+      "rest": {
+        "name": "歇脚",
+        "desc": "歇一歇，恢复体力。",
+        "steps": [
+          {
+            "type": "rest",
+            "heal": 25,
+            "name": "歇脚点"
+          }
+        ]
+      },
+      "rest_final": {
+        "name": "山门歇脚",
+        "desc": "决战之前最后歇一次。",
+        "steps": [
+          {
+            "type": "rest",
+            "heal": 35,
+            "name": "山门前"
+          }
+        ]
+      },
+      "shop": {
+        "name": "商铺",
+        "desc": "花银两买秘技、心法、汤药。",
+        "steps": [
+          {
+            "type": "shop"
+          }
+        ]
+      },
+      "study": {
+        "name": "研习",
+        "desc": "读一门心法，三选一。",
+        "steps": [
+          {
+            "type": "pick",
+            "pool": "passive",
+            "count": 3,
+            "title": "研习"
+          }
+        ]
+      }
+    }
   },
-  "master_same": {"W_SWORD": "M_SWORD", "W_SPEAR": "M_SPEAR", "W_BOW": "M_BOW"},
-  "master_final": {"W_SWORD": "M_SPEAR", "W_SPEAR": "M_BOW", "W_BOW": "M_SWORD"}
+  "master_same": {
+    "W_SWORD": "M_SWORD",
+    "W_SPEAR": "M_SPEAR",
+    "W_BOW": "M_BOW"
+  },
+  "master_final": {
+    "W_SWORD": "M_SPEAR",
+    "W_SPEAR": "M_BOW",
+    "W_BOW": "M_SWORD"
+  }
 }

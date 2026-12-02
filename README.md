@@ -11,7 +11,11 @@
 |---|---|
 | ![看对手](docs/img/look-at-foe.jpg) | ![三档打法](docs/img/tiers.jpg) |
 
-主版本是这个浏览器版（Three.js + HTML/CSS）。规则从 Godot 版 v0.2.0 搬过来（现在是 0.3.0：多了对手的攻防档位，对手的打法分了三档），画面用 Three.js 重做。
+一局是一张按种子生成的路线图：九层，沿着线自己选走哪边——战斗、强敌、歇脚、商铺、研习，中间一位问艺的掌门，山顶决战。
+
+![路线图](docs/img/route-map.jpg)
+
+主版本是这个浏览器版（Three.js + HTML/CSS）。规则从 Godot 版 v0.2.0 搬过来（现在是 0.3.0：多了对手的攻防档位，对手的打法分了三档；一局的结构从固定六站换成了路线图），画面用 Three.js 重做。
 Godot 版留在 [`godot/`](godot/) 里，作为规则的对照实现。手机没有在真机上试过。
 
 ## 文档
@@ -29,10 +33,12 @@ npm install
 node tools/build.mjs          # 正式版 → dist/index.html（连同 index.js、两个 woff2 字体）
 node tools/build.mjs --dev    # 另外生成 lab.html（看人物、动作、场景）和 dev.html（给自动点击脚本用）
 node tests/run.mjs            # 全部测试（和 Godot v0.2.0 的对照用冻结在 tests/fixtures/data_v020/ 的旧数据）
-node tests/routes.mjs 1       # 看得见对手指令的自动玩家跑 12 条路线，看数值走势
+node tests/routes.mjs 1 2     # 自动玩家在路线图上走：三种兵器 × 四种走法 × 2 个种子（看得见对手指令的那个，只看流程走不走得通）
+node tests/routes.mjs 1 2 read  # 同上，战斗换成不偷看的自动玩家（量难度用这个）
 node tests/duel.mjs 18        # 单挑台：不偷看的自动玩家（三种打法）对三位掌门的三档打法，各 18 场，看胜率
 node tools/drive.mjs tour     # 无头浏览器真的用鼠标点一遍，各页截图
-node tools/drive.mjs full --weapon=W_BOW --touch --size=390x844   # 打完整一局（可换兵器、手机尺寸、--cast=beast）
+node tools/drive.mjs full --weapon=W_BOW --touch --size=390x844   # 打完整一局（可换兵器、手机尺寸、--cast=beast、--policy=left|right|fights|calm 走哪边）
+node tools/map_shots.mjs      # 只看路线图那一页：几种屏幕各截几张，顺带查节点有没有互相压着
 node tools/drive.mjs peek --battle=3 [--touch --size=390x844]     # 检查“看对手”：打算没有画出来、界面拿不到；悬停 / 长按看得到情报；长按不会误落子
 node tools/smoke.mjs          # 正式包（dist/index.html）冒烟：打开 → 开战 → 看一眼对手 → 出一招，看有没有报错
 python3 tools/build_fonts.py  # 界面文字有新增的字时重新裁剪字体；--check 只查缺不缺字（缺了浏览器会拿别的字体顶，一行字里混两种）
@@ -52,12 +58,14 @@ dist 里的文件放到任何静态网页空间就能玩；存档在浏览器的
   自己出手时对手脚下的金色虚线圈只表示“按它现在站的位置够得着”，它一动就不一定了。
 - **对手的打法分三档**（名字旁边的小印）：直追（朝你现在站的地方来、朝那儿打）、抢位（猜你怎么对付直追，先封住那一手）、读招（把你这一回合能走的都掂量一遍，没有定式）。
   门徒是直追；护院剑客和问艺时的掌门是抢位；决战的掌门是读招，出手更重、更耐打。
+- **路上**是一张路线图：从最下面一层出发，沿着线往上选。点一个节点看那里有什么，发亮的是现在能去的，再点“出发”。
+  每条路 5～6 场战斗，中间必过一位问艺的掌门，决战前有一次歇脚。同一个种子的图一样。
 - 快捷键：A 出招，1–3 秘技，4 轻功，F 防御，Tab 换优先目标，空格快进演出。
 
 ## 目录
 
 - `data/` 所有数值和内容（兵器、秘技、心法、敌人、遭遇、路线、场地半径、出生点、演出时间）。
-- `src/core`、`src/ai`、`src/run` 规则、敌人 AI（`enemy_ai.js` 直追和分档的入口，`mind.js` 第 2、3 档的推演）、一局的流程。纯逻辑，只认二维坐标、朝向、属性、指令、状态。
+- `src/core`、`src/ai`、`src/run` 规则、敌人 AI（`enemy_ai.js` 直追和分档的入口，`mind.js` 第 2、3 档的推演）、一局的流程（`route_map.js` 生成路线图，`run_logic.js` 在图上走）。纯逻辑，只认二维坐标、朝向、属性、指令、状态。
 - `src/view` 画面：人物（`figure.js` 古装；兽人造型 `beast_art.js` 读 `beast_art/` 里从设计稿算出来的网格和贴图，`beast.js` 是配色和旧版兜底）、架势和动作（`poses.js`、`animator.js`）、四个场景、特效、地面标记、镜头。
 - `src/ui` 页面和战斗界面（`insight.js`：从局面算对手走得到哪、够得着哪；战斗界面拿不到对手这一回合定下的指令）；`src/audio` 现场合成的音效。
 - `tests/` 规则对照（`fixtures/` 是 Godot 版导出的对照数据和当时的那份 `data_v020/`）、两个自动玩家（`bot.js` 看得见对手指令，对照和巡检用；`fair_bot.js` 不偷看，量强弱用）。

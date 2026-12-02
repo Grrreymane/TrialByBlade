@@ -1,5 +1,5 @@
 // 用无头浏览器真的把游戏点一遍：鼠标（或手指）点牌、点落点、点朝向，和玩家的操作路径一样。
-// 用法：node tools/drive.mjs <脚本> [--size=1600x900] [--touch] [--weapon=W_SWORD] [--seed=7] [--out=/tmp/drive] [--branch=AA]
+// 用法：node tools/drive.mjs <脚本> [--size=1600x900] [--touch] [--weapon=W_SWORD] [--seed=7] [--out=/tmp/drive] [--policy=left|right|fights|calm]
 //   tour  每种页面各截一张图（标题、选兵器、路上、战斗的几个时刻、战后）
 //   full  打完整一局，汇报结果
 //   peek  进到第 --battle=N 场战斗（默认第 1 场），细看第 --foe=N 个对手（默认第 1 个），把“看对手”的几种情况各截一张图，并检查：
@@ -13,7 +13,6 @@ const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
 const touch = !!args.touch;
 const out = args.out ?? '/tmp/drive';
 const weapon = args.weapon ?? 'W_SWORD';
-const branch = args.branch ?? 'AA';
 mkdirSync(out, { recursive: true });
 
 const server = await serve();
@@ -338,23 +337,42 @@ async function peek() {
 }
 
 let guard = 0;
-const picked = { stage: -1 };
+let nodes = 0;
+const policy = args.policy ?? 'left';
 while (guard++ < 600) {
   const ph = await phase();
   if (ph === 'ROUTE_CHOICE') {
     const stage = await page.evaluate(() => globalThis.__app.run.stage);
     if (script === 'tour' && stage === 0) await shot('03-hub');
     if (script === 'tour' && stage === 1) await shot('09-hub-2');
-    const cards = page.locator('.node-card');
-    const n = await cards.count();
-    const pick = n > 1 && (branch[picked.stage + 1 >= 0 ? Math.min(branch.length - 1, [1, 3].indexOf(stage) < 0 ? 0 : [1, 3].indexOf(stage)) : 0] ?? 'A') === 'B' ? 1 : 0;
-    const go = cards.nth(pick).locator('.go');
-    await go.scrollIntoViewIfNeeded(); // 手机尺寸下这个按钮在一屏以外，不滚过去就点不着（以前这里没滚，点空了还照样记一战）
-    const box = await go.boundingBox();
+    // 走哪边：和 tests/bot.js 的 pickNode 同一套（--policy=left|right|fights|calm）。先点图上的节点，再点预览牌上的“出发”。
+    const target = await page.evaluate((policy) => {
+      const a = globalThis.__app;
+      return globalThis.__bot.pickNode(a.run, globalThis.__runLogic.routeOptions(a.run), policy);
+    }, policy);
+    const node = page.locator(`.map-node[data-node="${target}"]`);
+    if (!(await node.count())) throw new Error(`图上找不到节点 ${target}`);
+    await node.evaluate((el) => el.scrollIntoView({ block: 'center' })); // 手机上图比一屏高，贴底的预览牌还会挡住最下面一截
+    await wait(120);
+    let box = await node.boundingBox();
+    await tap(box.x + box.width / 2, box.y + box.height / 2);
+    await wait(380);
+    if (script === 'tour' && stage === 0) await shot('03b-hub-picked');
+    const shown = await page.evaluate(() => document.querySelector('.map-node.sel')?.dataset.node ?? '');
+    if (shown !== target) throw new Error(`点的是节点 ${target}，选中的却是「${shown}」`);
+    const go = page.locator('.node-card .go');
+    if (!(await go.count())) throw new Error(`点了节点 ${target}，预览牌上没有“出发”`);
+    await go.scrollIntoViewIfNeeded();
+    box = await go.boundingBox();
     await tap(box.x + box.width / 2, box.y + box.height / 2);
     const peeking = script === 'peek' && battles + 1 === Number(args.battle ?? 1);
     await wait(peeking ? 500 : 900);
-    if ((await phase()) === 'ROUTE_CHOICE') throw new Error('点了“开战”，没有进战斗');
+    const now = await phase();
+    if (now === 'ROUTE_CHOICE') throw new Error('点了“出发”，还停在路线图上');
+    const at = await page.evaluate(() => globalThis.__app.run.at);
+    if (at !== target) throw new Error(`要去 ${target}，实际到了 ${at}`);
+    nodes += 1;
+    if (now !== 'PLANNING') continue; // 歇脚、商铺、研习：下一轮循环按“战后各页”的办法点
     battles += 1;
     if (peeking) await shot('p0-enter'); // 头一回进战斗的那句提示还在
     if (script === 'tour' && battles <= 2) {
@@ -404,7 +422,7 @@ const result = await page.evaluate(() => {
   const r = globalThis.__app.run;
   return r ? { phase: r.phase, stage: r.stage, hp: r.hp, path: r.path, result: r.result?.outcome ?? '', rounds: r.stats.rounds } : null;
 });
-console.log(JSON.stringify({ script, weapon, size: `${W}x${H}`, touch, battles, rounds, cards: { took, missed }, result }));
+console.log(JSON.stringify({ script, weapon, policy, size: `${W}x${H}`, touch, nodes, battles, rounds, cards: { took, missed }, result }));
 console.log(strayed.length
   ? `点出去的指令和自动玩家想下的不一样：${strayed.length} / ${compared} 回合\n  ` + strayed.slice(0, 8).join('\n  ')
   : `点出去的指令和自动玩家想下的一样：${compared} / ${compared} 回合。`);

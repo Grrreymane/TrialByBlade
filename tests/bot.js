@@ -105,6 +105,7 @@ export const Bot = {
   decide(run, branches) {
     if (run.phase === ROUTE) {
       const options = RunLogic.routeOptions(run);
+      if (run.map) return { op: 'enter', node: Bot.pickNode(run, options, branches?.policy ?? 'left') };
       let pick = options[0];
       if (options.length > 1) {
         const want = branches[String(run.stage + 1)] ?? 'A';
@@ -140,6 +141,25 @@ export const Bot = {
       }
     }
     return null;
+  },
+
+  /**
+   * 路线图上走哪边。policy：left 总走最左 / right 总走最右 / fights 能打就打（强敌优先）/
+   * calm 能不打就不打（体力低先歇脚）。
+   */
+  pickNode(run, options, policy) {
+    if (policy === 'right') return options[options.length - 1];
+    if (policy === 'fights' || policy === 'calm') {
+      const rank = policy === 'fights'
+        ? { elite: 0, battle: 1, start: 1, trial: 1, final: 1, study: 2, shop: 3, rest: 4, rest_final: 4 }
+        : run.hp <= 70
+          ? { rest: 0, rest_final: 0, study: 1, shop: 2, battle: 3, start: 3, trial: 3, final: 3, elite: 4 }
+          : { study: 0, shop: 1, rest: 2, rest_final: 2, battle: 3, start: 3, trial: 3, final: 3, elite: 4 };
+      let best = options[0];
+      for (const o of options) if (rank[run.map.nodes[o].kind] < rank[run.map.nodes[best].kind]) best = o;
+      return best;
+    }
+    return options[0];
   },
 
   handleNonCombat(run, branches) {

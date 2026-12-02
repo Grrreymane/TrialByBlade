@@ -5,6 +5,7 @@ import { describe, tipOf, weaponStats, num, LEVELS, tierNotes } from './texts.js
 import { Content } from '../core/content.js';
 import { RunLogic } from '../run/run_logic.js';
 import { portrait } from '../view/portraits.js';
+import { mapHubPage, pathTrail } from './map_page.js';
 
 const KIND_CLASS = { 秘技: 't', 心法: 'p', 轻功: 'q' };
 
@@ -39,12 +40,18 @@ function healCard(app, run, title, heal, opts = {}) {
   return el;
 }
 
-function statusBar(app, run, title) {
+export function statusBar(app, run, title) {
   const stages = RunLogic.stageCount();
-  const trail = h('div.trail');
-  for (let i = 0; i < stages; i++) {
-    if (i > 0) trail.append(h('span.seg'));
-    trail.append(h('span.dot' + (i < run.stage ? '.past' : i === run.stage ? '.now' : ''), { title: `第 ${i + 1} 战` }));
+  let trail;
+  if (run.map) {
+    // 路线图：走到第几层了（图本身就在“路上”那一页，这里只留一个数）
+    trail = h('span.stage-chip', `第 ${Math.min(run.stage + 1, stages)} / ${stages} 站`);
+  } else {
+    trail = h('div.trail');
+    for (let i = 0; i < stages; i++) {
+      if (i > 0) trail.append(h('span.seg'));
+      trail.append(h('span.dot' + (i < run.stage ? '.past' : i === run.stage ? '.now' : ''), { title: `第 ${i + 1} 战` }));
+    }
   }
   return h('div.status-bar',
     h('h3', title),
@@ -104,7 +111,7 @@ export function weaponsPage(app) {
 // ---------- 路上 ----------
 
 /** 每种场景的一小幅景，给下一站的牌用。 */
-function sceneArt(theme) {
+export function sceneArt(theme) {
   const W = 300;
   const H = 108;
   const wrap = (bg, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`;
@@ -168,7 +175,7 @@ function nodeCard(app, run, nodeId) {
 }
 
 /** 行囊：上面是装着的秘技、轻功、心法，下面是学会但没装的。点一个栏位，再点要换上的。 */
-function loadoutPanel(app, run, refresh) {
+export function loadoutPanel(app, run, refresh) {
   const state = { kind: '', index: -1 };
   const box = h('div.loadout');
   const draw = () => {
@@ -237,6 +244,7 @@ function loadoutPanel(app, run, refresh) {
 }
 
 export function hubPage(app, run) {
+  if (run.map) return mapHubPage(app, run);
   const page = h('div.page.fade-in');
   const draw = () => {
     clear(page);
@@ -316,7 +324,7 @@ export function stepPage(app, run) {
     footer = h('button.btn.seal', { onclick: () => act({ type: 'leave' }) }, '离开');
   }
   page.append(h('div.inner',
-    statusBar(app, run, titles[step.type] ?? '路上'),
+    statusBar(app, run, step.title ?? titles[step.type] ?? '路上'),
     spoilLine ? h('div.sub', spoilLine) : null,
     h('div.row.center', h('h2', prompt)),
     body,
@@ -333,14 +341,17 @@ export function endPage(app, run) {
   const w = Content.nameOf(res.weapon);
   const img = portrait(app.stage, 'PLAYER', res.weapon, won ? { w: 300, h: 340, turn: 30, zoom: 1.0, lift: 0.5, pitch: 10 } : { w: 300, h: 340, state: 'kneel', turn: 30, zoom: 1.25, lift: 0.34, pitch: 12 });
   const names = (ids) => (ids.length ? ids.map((id) => Content.nameOf(id)).join('、') : '无');
-  const stats = [['兵器', w], ['胜场', `${res.battles_won} / ${RunLogic.stageCount()}`], ['回合', res.rounds], ['剩余体力', res.hp], ['造成伤害', res.dealt], ['承受伤害', res.taken], ['银两', res.silver], ['种子', res.seed]];
+  const stats = [['兵器', w], ['胜场', run.map ? `${res.battles_won}` : `${res.battles_won} / ${RunLogic.stageCount()}`], ['回合', res.rounds], ['剩余体力', res.hp], ['造成伤害', res.dealt], ['承受伤害', res.taken], ['银两', res.silver], ['种子', res.seed]];
   return h('div.page.fade-in',
     h('div.inner',
       h('div.end-box',
         h('img', { src: img, alt: '', draggable: false, style: { height: 'min(42vh, 340px)' } }),
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '520px' } },
           h('div.end-word' + (won ? '.win' : ''), won ? '问锋得胜' : '负伤退场'),
-          h('div', won ? `你带着一把${w}走完六战，在群山试剑台上赢下了最后一场。` : `这一趟止步于第 ${res.stage} 战「${Content.encounter(res.node).name}」。养好伤，换个走法再来。`),
+          h('div', won
+            ? `你带着一把${w}${run.map ? '一路打上山' : '走完六战'}，在群山试剑台上赢下了最后一场。`
+            : `这一趟止步于第 ${res.stage} ${run.map ? '站' : '战'}「${Content.encounter(res.node).name}」。养好伤，换个走法再来。`),
+          pathTrail(app, run),
           h('div.stat-grid', stats.map(([k, v]) => [h('b', k), h('span', String(v))])),
           h('div.faint', `学会的秘技：${names(res.techniques)}`),
           h('div.faint', `学会的心法：${names(res.passives)}`),

@@ -112,6 +112,52 @@ h3 { font-size: 23px; }
 .node-card .foe img { height: 86px; margin-bottom: -4px; }
 .node-card .reward { font-size: 14.5px; color: var(--gold); border-top: 1.5px dashed rgba(38,34,30,.3); padding-top: 6px; }
 .node-card .go { align-self: flex-end; font-family: var(--title); font-size: 21px; color: var(--cinnabar); letter-spacing: .15em; }
+/* 路线图（“路上”那一页） */
+.stage-chip { font-size: 15px; color: var(--ink-soft); border: 1.5px solid var(--ink-faint); border-radius: 2px 8px 2px 8px; padding: 0 9px; line-height: 24px; white-space: nowrap; }
+.t-ink { --tone: var(--ink); } .t-cinnabar { --tone: var(--cinnabar); } .t-jade { --tone: var(--jade); } .t-gold { --tone: var(--gold); } .t-indigo { --tone: var(--indigo); }
+.hub-body { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.hub-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.map-panel { background: var(--paper-light); border: 2px solid var(--ink); border-radius: 4px 12px 5px 13px; overflow: hidden; box-shadow: 3px 4px 0 rgba(38,34,30,.18); }
+.map { position: relative; height: clamp(530px, calc(100vh - 186px), 700px); }
+.map > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.edges path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 1 7; opacity: .55; }
+.edges path.off { opacity: .16; }
+.edges path.open { stroke: var(--cinnabar); stroke-width: 3; stroke-dasharray: 7 7; opacity: 1; animation: mapDash .9s linear infinite; }
+.edges path.walked { stroke: var(--cinnabar-dark); stroke-width: 3.6; stroke-dasharray: none; opacity: .85; }
+@keyframes mapDash { to { stroke-dashoffset: -14; } }
+.map-node { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; color: var(--tone, var(--ink)); border: 2px solid currentColor; background: var(--paper-light); display: grid; place-items: center; cursor: pointer; box-shadow: 1px 2px 0 rgba(38,34,30,.28); transition: transform .12s; -webkit-tap-highlight-color: transparent; }
+.map-node .mn-face { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+.map-node .mn-face span { display: grid; }
+.map-node .mn-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.map-node.k-elite { width: 48px; height: 48px; margin: -24px 0 0 -24px; background: #f3dcd2; border-width: 2.5px; }
+.map-node.big { width: 58px; height: 58px; margin: -29px 0 0 -29px; border-width: 3px; background: #e6dcc3; }
+.map-node.k-final { width: 66px; height: 66px; margin: -33px 0 0 -33px; box-shadow: 0 0 0 3px var(--gold), 1px 3px 0 3px rgba(38,34,30,.25); }
+.map-node:hover { transform: scale(1.08); }
+.map-node.off { opacity: .3; }
+.map-node.open { animation: mapPulse 1.5s ease-out infinite; }
+@keyframes mapPulse { 0% { box-shadow: 0 0 0 0 rgba(181,56,44,.6), 1px 2px 0 rgba(38,34,30,.28); } 100% { box-shadow: 0 0 0 14px rgba(181,56,44,0), 1px 2px 0 rgba(38,34,30,.28); } }
+.map-node.done, .map-node.here { background: var(--ink); color: var(--paper-light); border-color: var(--ink); }
+.map-node.done.big img, .map-node.here.big img { filter: grayscale(.75) brightness(.9); }
+.map-node.sel { transform: scale(1.16); z-index: 2; outline: 3px solid var(--ink); outline-offset: 3px; }
+.map-node .mn-you { position: absolute; left: -27px; top: 50%; margin-top: -17px; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--cinnabar); background: var(--paper-light); object-fit: cover; box-shadow: 1px 2px 0 rgba(38,34,30,.3); }
+.map-legend { display: flex; flex-wrap: wrap; gap: 3px 13px; justify-content: center; padding: 6px 10px 8px; border-top: 1.5px dashed rgba(38,34,30,.3); font-size: 13.5px; color: var(--ink-soft); background: rgba(244,238,221,.9); position: relative; }
+.map-legend .lg { display: inline-flex; align-items: center; gap: 3px; }
+.map-legend .lg i { display: grid; color: var(--tone); }
+.map-legend .lg-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--cinnabar); background: #e6dcc3; box-sizing: border-box; }
+.picked { min-height: 0; }
+.pick-hint { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 30px 16px; border: 2px dashed rgba(38,34,30,.35); border-radius: 4px 12px 5px 13px; color: var(--ink-soft); background: rgba(244,238,221,.6); }
+.card.still { cursor: default; width: 100%; }
+.card.still:hover { transform: none; box-shadow: 3px 4px 0 rgba(38,34,30,.18); border-color: var(--ink); }
+.node-card .kind-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--tone, var(--ink-soft)); border: 1.5px solid currentColor; border-radius: 2px 7px 2px 7px; padding: 0 8px; line-height: 22px; white-space: nowrap; }
+.node-card .desc { color: var(--ink-soft); min-height: 2.9em; }
+.node-card .note { align-self: flex-end; color: var(--ink-faint); font-size: 15px; line-height: 40px; }
+.node-card .btn.go { color: #fbf1df; font-size: 22px; padding: 5px 26px; }
+.end-trail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; }
+.end-trail .seg { width: 11px; height: 2px; background: var(--ink); opacity: .5; }
+.map-node.mini { position: static; margin: 0; width: 32px; height: 32px; cursor: default; box-shadow: none; flex: none; }
+.map-node.mini:hover { transform: none; }
+.map-node.mini.big { width: 42px; height: 42px; border-width: 2px; }
+.map-node.mini.lost { background: var(--paper-light); border-color: var(--cinnabar); color: var(--cinnabar); }
 .loadout { background: rgba(244,238,221,.8); border: 2px solid var(--ink); border-radius: 4px 12px 5px 13px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .slots { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
 .slot { width: 104px; height: 96px; border: 2px solid var(--ink); border-radius: 3px 9px 3px 9px; background: var(--paper-light); display: flex; flex-direction: column; align-items: center; padding: 5px 4px 3px; cursor: pointer; position: relative; }
@@ -240,6 +286,20 @@ h3 { font-size: 23px; }
   .card .pic { height: 92px; } .card .name { font-size: 21px; } .card .line { font-size: 14px; }
   .card.big { width: min(300px, 100%); } .card.big .pic { height: 190px; }
   .node-card { width: 100%; }
+  /* 路线图：图在上，预览牌贴着屏幕底，行囊在最下面 */
+  .hub-body, .hub-side { display: contents; }
+  .status-bar { gap: 8px 12px; } .status-bar .icon-btn { order: 2; margin-left: auto; } .status-bar .hp { order: 3; min-width: 150px; } .status-bar > .row { order: 4; }
+  .map-panel { width: min(100%, 460px); align-self: center; }
+  .map { height: 560px; }
+  .map-legend { gap: 2px 9px; font-size: 12.5px; padding: 5px 6px 6px; }
+  .end-trail .seg { width: 5px; } .map-node.mini { width: 27px; height: 27px; } .map-node.mini.big { width: 35px; height: 35px; } .map-node.mini svg { width: 17px; height: 17px; }
+  .picked { position: sticky; bottom: 0; z-index: 4; }
+  .picked .node-card { padding: 7px 10px 9px; gap: 5px; box-shadow: 0 -5px 14px rgba(38,34,30,.22); }
+  .picked .node-card .scene { display: none; }
+  .picked .node-card .foes { min-height: 0; } .picked .node-card .foe img { height: 58px; }
+  .picked .node-card .desc { min-height: 0; }
+  .picked .node-card .btn.go { font-size: 20px; padding: 3px 22px; }
+  .pick-hint { padding: 9px 12px; background: var(--paper-light); border-style: solid; border-width: 1.5px; box-shadow: 0 -4px 12px rgba(38,34,30,.16); font-size: 14.5px; }
   .hud-bottom { flex-direction: column-reverse; align-items: stretch; gap: 6px; }
   .me-panel { min-width: 0; padding: 5px 10px 6px 6px; }
   .me-panel .face { width: 44px; height: 48px; }
@@ -258,6 +318,14 @@ h3 { font-size: 23px; }
 }
 /* 矮屏（手机横着拿） */
 @media (max-height: 520px) {
+  /* 路线图比一屏高：图跟着页面滚，右边那一栏停在原地 */
+  .hub-side { position: sticky; top: 0; max-height: calc(100vh - 30px); overflow-y: auto; gap: 8px; }
+  .hub-side > * { flex: none; }
+  .hub-side .node-card { padding: 7px 10px 9px; gap: 4px; }
+  .hub-side .node-card .scene { display: none; }
+  .hub-side .node-card .foes { min-height: 0; } .hub-side .node-card .foe img { height: 60px; }
+  .hub-side .node-card .desc { min-height: 0; }
+  .pick-hint { padding: 12px; }
   .cmd { height: 72px; width: 84px; } .cmd .nm { font-size: 16px; }
   .me-panel .face { width: 44px; height: 48px; }
   .battle-title { font-size: 18px; }

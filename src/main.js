@@ -289,7 +289,7 @@ class App {
     this._clearScene();
     const enc = Content.encounter(run.node);
     const session = {
-      title: `第 ${run.stage + 1} 战 · ${enc.name}`,
+      title: `第 ${(run.map ? run.stats.battles_won : run.stage) + 1} 战 · ${enc.name}`,
       subtitle: enc.label ?? '',
       snapshot: () => run.combat.snapshot,
       // 对手这一回合已经定下的指令（run.combat.locked）不交给界面：打算是藏着的

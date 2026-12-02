@@ -29,9 +29,17 @@ const sword = page.locator('.card', { hasText: '剑' }).first();
 if (await sword.count()) await sword.click();
 else { how = 'startRun'; await page.evaluate(() => globalThis.__app.startRun('W_SWORD', 7)); }
 await wait(900);
-if (!(await page.locator('.node-card').count())) { how = 'startRun'; await page.evaluate(() => globalThis.__app.startRun('W_SWORD', 7)); await wait(900); }
+if (!(await page.locator('.map-node').count())) { how = 'startRun'; await page.evaluate(() => globalThis.__app.startRun('W_SWORD', 7)); await wait(900); }
 await page.screenshot({ path: `${out}/3-hub.png` });
-const go = page.locator('.node-card').first().locator('.go');
+// 路线图：点一个发亮的节点，预览牌出来，再点“出发”
+const open = page.locator('.map-node.open');
+const openCount = await open.count();
+if (openCount < 2) problems.push(`开局应该有两三个能去的节点，页面上有 ${openCount} 个`);
+await open.first().scrollIntoViewIfNeeded();
+await open.first().click();
+await wait(400);
+await page.screenshot({ path: `${out}/3b-map-picked.png` });
+const go = page.locator('.node-card .go');
 await go.scrollIntoViewIfNeeded();
 await go.click();
 for (let i = 0; i < 60; i++) { if ((await page.evaluate(() => globalThis.__app.run?.phase ?? '')) === 'PLANNING') break; await wait(200); }

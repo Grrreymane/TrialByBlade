@@ -176,7 +176,8 @@ function validate() {
     }
   }
 
-  if (!need(rt, ['stages', 'after_stage_steps', 'master_same', 'master_final'], 'route')) return;
+  // 路线有两种写法：新的路线图（map），或者 0.2.0 那种固定的六站（stages，只有对照测试用的旧数据还这么写）
+  if (!need(rt, rt.map ? ['map', 'master_same', 'master_final'] : ['stages', 'after_stage_steps', 'master_same', 'master_final'], 'route')) return;
   for (const key of ['master_same', 'master_final']) {
     for (const wid in weapons) {
       if (!rt[key][wid] || !ens[rt[key][wid]]) E.push(`route.${key} 缺少兵器 ${wid} 的映射`);
@@ -186,7 +187,20 @@ function validate() {
 
   const minD = cfg.spawn.min_distance;
   const radius = cfg.geometry.actor_radius;
-  for (const stage of rt.stages) for (const nid of stage) if (!encs[nid]) E.push(`路线引用了未知遭遇 ${nid}`);
+  for (const stage of rt.stages ?? []) for (const nid of stage) if (!encs[nid]) E.push(`路线引用了未知遭遇 ${nid}`);
+  if (rt.map) {
+    const m = rt.map;
+    if (need(m, ['layers', 'flex_width', 'lean', 'fallback_lean', 'calm_kinds', 'elite_chance', 'elite_from_layer', 'shop_from_layer', 'late_from_layer', 'battles_per_path', 'max_fight_run', 'max_calm_run', 'extra_edge_chance', 'attempts', 'pools', 'kinds'], 'route.map')) {
+      for (const key of ['start', 'early', 'late', 'elite_early', 'elite_late', 'trial', 'final']) {
+        if (!(m.pools[key] ?? []).length) E.push(`route.map.pools.${key} 是空的`);
+        for (const nid of m.pools[key] ?? []) if (!encs[nid]) E.push(`route.map.pools.${key} 引用了未知遭遇 ${nid}`);
+      }
+      for (const key of ['rest', 'rest_final', 'shop', 'study']) if (!m.kinds[key]?.steps?.length) E.push(`route.map.kinds.${key} 没有写它给什么`);
+      const last = m.layers[m.layers.length - 1] ?? {};
+      if (last.kind !== 'final') E.push('route.map.layers 的最后一层应该是决战（final）');
+      for (const nid of m.pools.final ?? []) if (encs[nid] && !encs[nid].final) E.push(`route.map.pools.final 里的 ${nid} 没有标 final`);
+    }
+  }
   for (const nid in encs) {
     const enc = encs[nid];
     if (!need(enc, ['name', 'theme', 'radius', 'silver', 'heal', 'steps', 'reward_text'], '遭遇 ' + nid)) continue;
