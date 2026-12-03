@@ -1,4 +1,4 @@
-// 测试用的自动玩家：在完整意图下枚举候选指令，用规则层试算挑一个。照搬 tests/bot.gd。
+// 测试用的自动玩家：在完整意图下枚举候选指令，用规则层试算挑一个。
 // 只用于流程测试和界面自动操作，不进游戏逻辑。
 import { Geom } from '../src/core/geom.js';
 import { Content } from '../src/core/content.js';
@@ -102,16 +102,10 @@ export const Bot = {
   },
 
   /** 战斗之外这一步要做什么：返回 {op:'enter', node} 或 {op:'act', action}。不改动 run。 */
-  decide(run, branches) {
+  decide(run, opts) {
     if (run.phase === ROUTE) {
       const options = RunLogic.routeOptions(run);
-      if (run.map) return { op: 'enter', node: Bot.pickNode(run, options, branches?.policy ?? 'left') };
-      let pick = options[0];
-      if (options.length > 1) {
-        const want = branches[String(run.stage + 1)] ?? 'A';
-        for (const o of options) if (o.endsWith('_' + want)) pick = o;
-      }
-      return { op: 'enter', node: pick };
+      return { op: 'enter', node: Bot.pickNode(run, options, opts?.policy ?? 'left') };
     }
     if (run.phase === REWARD || run.phase === SHOP) {
       const step = RunLogic.currentStep(run);
@@ -162,14 +156,14 @@ export const Bot = {
     return options[0];
   },
 
-  handleNonCombat(run, branches) {
-    const d = Bot.decide(run, branches);
+  handleNonCombat(run, opts) {
+    const d = Bot.decide(run, opts);
     if (!d) return '无事可做';
     return d.op === 'enter' ? RunLogic.enterNode(run, d.node) : RunLogic.act(run, d.action);
   },
 
   /** 把一局打到结束。返回 {run, guard_hit, error}。 */
-  playRun(runSeed, weapon, branches, maxRounds = 400) {
+  playRun(runSeed, weapon, opts, maxRounds = 400) {
     const run = RunLogic.newRun(runSeed, weapon);
     let rounds = 0;
     while (run.phase !== END) {
@@ -178,7 +172,7 @@ export const Bot = {
         if (!res.ok) return { run, guard_hit: true, error: res.error };
         if (++rounds > maxRounds) return { run, guard_hit: true, error: '回合数超过保险上限' };
       } else {
-        const err = Bot.handleNonCombat(run, branches);
+        const err = Bot.handleNonCombat(run, opts);
         if (err !== '') return { run, guard_hit: true, error: err };
       }
     }

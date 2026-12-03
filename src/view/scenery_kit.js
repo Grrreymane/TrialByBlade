@@ -376,7 +376,7 @@ export function banner(color, height = 3.6, text = '') {
     ctx.fillStyle = css(color);
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = 'rgba(245,236,214,0.92)';
-    ctx.font = '92px "WmTitle", "Ma Shan Zheng", "KaiTi", "STKaiti", serif';
+    ctx.font = '92px "LjTitle", "Ma Shan Zheng", "KaiTi", "STKaiti", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     [...text].forEach((ch, i, arr) => ctx.fillText(ch, 64, (c.height * (i + 0.6)) / (arr.length + 0.2)));

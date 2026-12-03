@@ -163,7 +163,7 @@ export function emblem(glyph, text, w = 120, h = 84, color = GOLD) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" class="art">
     <circle cx="${gx}" cy="${h / 2}" r="${s * 0.62}" fill="${color}" fill-opacity="0.1"/>
     <g transform="translate(${gx - s / 2} ${h / 2 - s / 2}) scale(${s / 48})" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="color:${color}">${GLYPH[glyph] ?? ''}</g>
-    ${text ? `<text x="${w * 0.7}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" font-family="WmTitle, KaiTi, serif" font-size="${h * 0.36}" fill="${color}">${text}</text>` : ''}
+    ${text ? `<text x="${w * 0.7}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" font-family="LjTitle, KaiTi, serif" font-size="${h * 0.36}" fill="${color}">${text}</text>` : ''}
   </svg>`;
 }
 

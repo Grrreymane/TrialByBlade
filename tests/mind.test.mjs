@@ -161,7 +161,7 @@ test('成数：几成回合抢位，其余回合就是直追', (t) => {
     t.eq(Rules.checkCommand(snap, snap.actors[1], cmd), '', `种子 ${seed}：指令合法`);
   }
   t.ok(Math.abs(sharpRounds / N - 0.3) < 0.07, `成数 0.3，${N} 回合里抢位了 ${sharpRounds} 回合`);
-  // 不给随机流：回回抢位（规则对照和不带随机的测试都走这条）
+  // 不给随机流：回回抢位
   t.ok(same(EnemyAI.planAll(snap, null).e1, smart), '不给随机流时不掷，按抢位走');
   // 同样的随机状态，同样的结果
   t.ok(same(EnemyAI.planAll(snap, { ai: 12345 }).e1, EnemyAI.planAll(snap, { ai: 12345 }).e1), '同样的随机状态同样的指令');

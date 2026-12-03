@@ -86,7 +86,7 @@ export function paperFade(material, sway = 0) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vWmWorld;\nuniform vec2 uWmFade;\nuniform vec3 uWmPaper;\n' + NOISE_GLSL)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uWmPaper, wmPaperFade(vWmWorld, uWmFade));');
   };
-  material.customProgramCacheKey = () => 'wm-fade-' + sway;
+  material.customProgramCacheKey = () => 'lj-fade-' + sway;
   return material;
 }
 

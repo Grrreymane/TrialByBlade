@@ -83,7 +83,7 @@ function calmArt(pv, run) {
     const tile = (what, name, price, x) => `<g transform="translate(${x} 14)">
       <rect width="84" height="80" rx="6" fill="#f4eedd" stroke="#26221e" stroke-width="1.6"/>
       <g transform="translate(26 8) scale(.66)" fill="none" stroke="#b07c1e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="color:#b07c1e">${glyph(what)}</g>
-      <text x="42" y="56" text-anchor="middle" font-family="WmTitle, KaiTi, serif" font-size="17" fill="#26221e">${name}</text>
+      <text x="42" y="56" text-anchor="middle" font-family="LjTitle, KaiTi, serif" font-size="17" fill="#26221e">${name}</text>
       <text x="42" y="73" text-anchor="middle" font-size="13" fill="#b07c1e">${price} 银两</text></g>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 108"><rect width="300" height="108" fill="#ece4cf"/>${tile('sword', '秘技', sc.technique_price, 12)}${tile('breath', '心法', sc.passive_price, 108)}${tile('heal', '汤药', sc.potion_price, 204)}</svg>`;
   }
@@ -231,7 +231,6 @@ export function mapHubPage(app, run) {
 
 /** 结局页上那一行“这一趟走过的路”。 */
 export function pathTrail(app, run) {
-  if (!run.map) return null;
   return h('div.end-trail', run.path.map((id, i) => {
     const n = run.map.nodes[id];
     const look = KIND_LOOK[n.kind];

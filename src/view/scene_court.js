@@ -257,7 +257,7 @@ function hall(rng) {
     ctx.lineWidth = 10;
     ctx.strokeRect(-118, -56, 236, 112);
     ctx.fillStyle = css(0xd9a938);
-    ctx.font = '84px "WmTitle", "KaiTi", "STKaiti", serif';
+    ctx.font = '84px "LjTitle", "KaiTi", "STKaiti", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('演武', 0, 6);

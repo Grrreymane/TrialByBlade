@@ -1,4 +1,4 @@
-// 内容数据库：持有 data/*.json 并校验。规则层只从这里读数值。照搬 content.gd。
+// 内容数据库：持有 data/*.json 并校验。规则层只从这里读数值。
 import { Geom } from './geom.js';
 
 const FILES = ['config', 'weapons', 'techniques', 'passives', 'enemies', 'encounters', 'route'];
@@ -148,8 +148,7 @@ function validate() {
 
   for (const id in weapons) {
     const w = weapons[id];
-    if (!need(w, ['name', 'order', 'damage', 'min_range', 'max_range', 'angle', 'move', 'max_targets', 'is_bow', 'start_technique'], '兵器 ' + id)) continue;
-    if ((w.start_technique ?? '') !== '' && (!techs[w.start_technique] || techs[w.start_technique].weapon !== id)) E.push(`兵器 ${id} 的起始秘技无效`);
+    if (!need(w, ['name', 'order', 'damage', 'min_range', 'max_range', 'angle', 'move', 'max_targets', 'is_bow'], '兵器 ' + id)) continue;
     let count = 0;
     for (const tid in techs) if (techs[tid].slot === 'technique' && techs[tid].weapon === id) count++;
     if (count !== 4) E.push(`兵器 ${id} 应有 4 个秘技，实际 ${count}`);
@@ -191,8 +190,7 @@ function validate() {
     }
   }
 
-  // 路线有两种写法：新的路线图（map），或者 0.2.0 那种固定的六站（stages，只有对照测试用的旧数据还这么写）
-  if (!need(rt, rt.map ? ['map', 'master_same', 'master_final'] : ['stages', 'after_stage_steps', 'master_same', 'master_final'], 'route')) return;
+  if (!need(rt, ['map', 'master_same', 'master_final'], 'route')) return;
   for (const key of ['master_same', 'master_final']) {
     for (const wid in weapons) {
       if (!rt[key][wid] || !ens[rt[key][wid]]) E.push(`route.${key} 缺少兵器 ${wid} 的映射`);
@@ -202,8 +200,7 @@ function validate() {
 
   const minD = cfg.spawn.min_distance;
   const radius = cfg.geometry.actor_radius;
-  for (const stage of rt.stages ?? []) for (const nid of stage) if (!encs[nid]) E.push(`路线引用了未知遭遇 ${nid}`);
-  if (rt.map) {
+  {
     const m = rt.map;
     if (need(m, ['layers', 'flex_width', 'lean', 'fallback_lean', 'calm_kinds', 'elite_chance', 'elite_from_layer', 'shop_from_layer', 'mid_from_layer', 'late_from_layer', 'battles_per_path', 'max_fight_run', 'max_calm_run', 'extra_edge_chance', 'attempts', 'pools', 'kinds'], 'route.map')) {
       for (const key of ['start', 'early', 'mid', 'late', 'elite_early', 'elite_late', 'trial', 'final']) {

@@ -2,12 +2,12 @@
 //   正面：摆成正面设计稿的站姿，俯 8°；侧面、背面：站直（那两张图的站法），平视。侧面图上没画兵器，拍侧面时把兵器藏起来；
 //   侧面图上那只手是空着握拳的，所以拍“空着的手”那一侧：老虎空着的是左手，从左边拍、再左右翻过来（拼图时翻），狐狸从右边拍。
 // 和 compare_beasts.mjs 一样：一个一个拍、长焦（fov=3），并记下角色脚下那一点和正上方一米处在截图里的位置。
-// 用法：node tools/build.mjs --dev && node tools/compare_views.mjs [输出目录=/tmp/wm-views] [B_TIGER,B_WOLF,B_FOX]
+// 用法：node tools/build.mjs --dev && node tools/compare_views.mjs [输出目录=/tmp/lj-views] [B_TIGER,B_WOLF,B_FOX]
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve, launch } from './shot.mjs';
 
-const out = process.argv[2] ?? '/tmp/wm-views';
+const out = process.argv[2] ?? '/tmp/lj-views';
 const who = (process.argv[3] ?? 'B_TIGER,B_WOLF,B_FOX').split(',');
 await mkdir(out, { recursive: true });
 const server = await serve();

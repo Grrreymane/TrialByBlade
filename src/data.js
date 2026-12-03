@@ -1,4 +1,4 @@
-// 全部内容数据。和 Godot 版共用同一批 JSON。
+// 全部内容数据（data/*.json）。
 import config from '../data/config.json' with { type: 'json' };
 import weapons from '../data/weapons.json' with { type: 'json' };
 import techniques from '../data/techniques.json' with { type: 'json' };

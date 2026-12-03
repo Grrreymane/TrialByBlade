@@ -1,4 +1,4 @@
-// 论剑（Trial by Blade，原名无名流）· 浏览器版的入口：一局游戏的流程、存档、页面切换。
+// 论剑 · 入口：一局游戏的流程、存档、页面切换。
 import { artReady } from './view/beast_art.js';
 import css from './ui/style.css';
 import { DATA } from './data.js';
@@ -17,9 +17,8 @@ import { CombatHud } from './ui/hud.js';
 import { titlePage, weaponsPage, hubPage, stepPage, endPage, settingsBody } from './ui/pages.js';
 import { codexBody } from './ui/codex.js';
 
-// 存档的键名沿用旧名（改了的话，已有的存档就找不到了）
-const SAVE_KEY = 'wumingliu-web.save.v1';
-const SETTINGS_KEY = 'wumingliu-web.settings.v1';
+const SAVE_KEY = 'lunjian.save.v1';
+const SETTINGS_KEY = 'lunjian.settings.v1';
 
 /** 悬停提示。鼠标悬停就出；手指长按出，松开收（长按不算点击）。 */
 class Tip {
@@ -117,7 +116,7 @@ class App {
     // 牌匾、旗子上的字要用到标题字体：等它装好（等不到就用系统的楷体）
     try {
       await Promise.race([
-        Promise.all([document.fonts.load('20px WmTitle', '论剑'), document.fonts.load('20px WmBody', '论剑')]),
+        Promise.all([document.fonts.load('20px LjTitle', '论剑'), document.fonts.load('20px LjBody', '论剑')]),
         new Promise((r) => setTimeout(r, 2500)),
       ]);
     } catch { /* 字体装不上不影响玩 */ }
@@ -291,7 +290,7 @@ class App {
     this._clearScene();
     const enc = Content.encounter(run.node);
     const session = {
-      title: `第 ${(run.map ? run.stats.battles_won : run.stage) + 1} 战 · ${enc.name}`,
+      title: `第 ${run.stats.battles_won + 1} 战 · ${enc.name}`,
       subtitle: enc.label ?? '',
       snapshot: () => run.combat.snapshot,
       // 对手这一回合已经定下的指令（run.combat.locked）不交给界面：打算是藏着的

@@ -25,7 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: 测试（规则对照、对手的打法、界面拿不到对手的指令）
+      - name: 测试
         run: node tests/run.mjs
       - name: 打包
         run: node tools/build.mjs

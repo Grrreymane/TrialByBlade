@@ -1,11 +1,9 @@
-// 单局流程：路线、战斗推进、奖励、商店、研习、装备。照搬 run_logic.gd。
+// 单局流程：路线图、战斗推进、奖励、商店、研习、装备。
 // 全部是作用在 run 对象上的纯逻辑；存档与界面由外层负责。
 // 每个公开操作都是一次完整提交：要么整体生效，要么返回错误且不改动状态。
 //
-// 路线有两种：
-//   路线图（data/route.json 里有 map）：开局按种子生成一张图存在 run.map，玩家沿着线一层层选节点；
-//     节点可能是一场战斗，也可能是歇脚、商铺、研习。run.at 是眼下所在（或刚走完）的节点，run.path 记走过的节点。
-//   固定六站（只有 stages）：Godot v0.2.0 的走法，现在只有对照测试用的那份旧数据这么走，逻辑一行没动。
+// 开局按种子生成一张路线图存在 run.map，玩家沿着线一层层选节点；节点可能是一场战斗，也可能是歇脚、商铺、研习。
+// run.at 是眼下所在（或刚走完）的节点，run.path 记走过的节点。
 import { Content } from '../core/content.js';
 import { Rng } from '../core/rng.js';
 import { Rules, CONTINUE, VICTORY, DEFEAT } from '../core/rules.js';
@@ -21,7 +19,6 @@ export const END = 'RUN_END';
 
 const clampi = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/** 这份数据走的是不是路线图。 */
 const mapCfg = () => Content.route().map;
 
 function heal(run, amount) {
@@ -125,7 +122,6 @@ function onVictory(run) {
   run.spoils = { node: run.node, silver: enc.silver, heal: enc.heal, healed };
   const steps = [];
   for (const spec of enc.steps) steps.push(makeStep(run, spec));
-  for (const spec of Content.route().after_stage_steps?.[String(run.stage)] ?? []) steps.push(makeStep(run, spec));
   run.steps = steps;
   settlePhase(run);
 }
@@ -138,9 +134,6 @@ export const RunLogic = {
   newRun(runSeed, weaponId) {
     const cfg = Content.config();
     const pc = cfg.player;
-    const startTech = Content.weapon(weaponId).start_technique;
-    const techs = new Array(pc.technique_slots).fill('');
-    if (startTech) techs[0] = startTech; // 现在开局不带秘技（start_technique 是空的）；旧数据还带
     const run = {
       save_version: cfg.save_version,
       rules_version: cfg.rules_version,
@@ -151,8 +144,8 @@ export const RunLogic = {
       hp: pc.start_hp,
       max_hp: pc.max_hp,
       silver: pc.start_silver,
-      learned: { techniques: startTech ? [startTech] : [], passives: [], qinggong: [pc.default_qinggong] },
-      loadout: { techniques: techs, qinggong: pc.default_qinggong, passives: new Array(pc.passive_slots).fill('') },
+      learned: { techniques: [], passives: [], qinggong: [pc.default_qinggong] },
+      loadout: { techniques: new Array(pc.technique_slots).fill(''), qinggong: pc.default_qinggong, passives: new Array(pc.passive_slots).fill('') },
       stage: 0,
       path: [],
       phase: ROUTE,
@@ -163,34 +156,25 @@ export const RunLogic = {
       result: {},
       stats: { rounds: 0, dealt: 0, taken: 0, battles_won: 0 },
       replay: [],
+      map: RouteMap.generate(runSeed),
+      at: '',
     };
-    if (mapCfg()) {
-      run.map = RouteMap.generate(runSeed);
-      run.at = '';
-    }
     return run;
   },
 
   // ---------- 路线 ----------
 
-  /** 一局有几站（路线图：几层）。 */
-  stageCount: () => (mapCfg() ? mapCfg().layers.length : Content.route().stages.length),
+  /** 一局有几站（路线图的层数）。 */
+  stageCount: () => mapCfg().layers.length,
 
-  /** 现在能去的节点。路线图里是图上的节点 id；固定六站里是遭遇 id。 */
+  /** 现在能去的节点（图上的节点 id）。 */
   routeOptions(run) {
     if (run.phase !== ROUTE) return [];
-    if (run.map) return (run.at === '' ? run.map.layers[0] : run.map.nodes[run.at].next).slice();
-    const stages = Content.route().stages;
-    if (run.stage >= stages.length) return [];
-    return stages[run.stage].slice();
+    return (run.at === '' ? run.map.layers[0] : run.map.nodes[run.at].next).slice();
   },
 
-  /**
-   * 出发前给人看的：这一站是什么、有谁、打赢给什么。
-   * 路线图里 nodeId 是图上的节点，返回里多 node、kind、desc；不打架的节点 enemies 是空的。
-   */
+  /** 出发前给人看的：这一站是什么、有谁、打赢给什么。不打架的节点 enemies 是空的。 */
   nodePreview(run, nodeId) {
-    if (!run.map) return RunLogic.encounterPreview(run, nodeId);
     const node = run.map.nodes[nodeId];
     if (!node) return null;
     if (RouteMap.isFight(node.kind)) return { ...RunLogic.encounterPreview(run, node.enc), node: nodeId, kind: node.kind, layer: node.layer, desc: '' };
@@ -226,22 +210,19 @@ export const RunLogic = {
   enterNode(run, nodeId) {
     if (run.phase !== ROUTE) return '现在不能出发';
     if (!RunLogic.routeOptions(run).includes(nodeId)) return '这个节点不在当前路线上';
-    let encId = nodeId;
-    if (run.map) {
-      const node = run.map.nodes[nodeId];
-      run.at = nodeId;
-      if (!RouteMap.isFight(node.kind)) {
-        // 不打架的节点：直接把它给的东西排进步骤里（歇脚、商铺、研习），走完再回到图上
-        run.path.push(nodeId);
-        run.node = '';
-        run.combat = {};
-        run.spoils = {};
-        run.steps = mapCfg().kinds[node.kind].steps.map((spec) => makeStep(run, spec));
-        settlePhase(run);
-        return '';
-      }
-      encId = node.enc;
+    const node = run.map.nodes[nodeId];
+    run.at = nodeId;
+    if (!RouteMap.isFight(node.kind)) {
+      // 不打架的节点：直接把它给的东西排进步骤里（歇脚、商铺、研习），走完再回到图上
+      run.path.push(nodeId);
+      run.node = '';
+      run.combat = {};
+      run.spoils = {};
+      run.steps = mapCfg().kinds[node.kind].steps.map((spec) => makeStep(run, spec));
+      settlePhase(run);
+      return '';
     }
+    const encId = node.enc;
     const snapshot = CombatSetup.build(encId, run.weapon, run.hp, run.max_hp, run.loadout);
     run.node = encId;
     run.path.push(nodeId);

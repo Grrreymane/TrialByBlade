@@ -1,4 +1,4 @@
-// 界面上各种数值说明的写法。和 Godot 版的 ui_kit.gd 保持同一套措辞。
+// 界面上各种数值说明的写法。
 import { Content } from '../core/content.js';
 
 export const num = (v) => (Number(v) === Math.floor(v) ? String(Math.floor(v)) : Number(v).toFixed(1));

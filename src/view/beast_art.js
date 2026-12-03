@@ -125,7 +125,7 @@ export function artMaterial(species, { tint = 0xffffff, sat = 1 } = {}) {
       .replace('#include <map_fragment>', MAP_CHUNK)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb += uWmFlash * uWmFlashAmt;');
   };
-  m.customProgramCacheKey = () => 'wm-art';
+  m.customProgramCacheKey = () => 'lj-art';
   // 闪白走自己的 uniform（Figure.setFlash 认 userData.art）
   m.userData.art = u;
   return m;

@@ -179,7 +179,7 @@ if (view === 'fight') {
   // lab.html?view=fight&node=N03&w=W_SWORD&rounds=1&freeze=0.66[&tech=T_SW_SWEEP]
   Content.load(DATA);
   const w = q.get('w') ?? 'W_SWORD';
-  const techs = (q.get('tech') ?? Content.weapon(w).start_technique).split(',');
+  const techs = (q.get('tech') ?? Content.weaponTechniqueIds(w)[0]).split(',');
   let snap = CombatSetup.build(q.get('node') ?? 'N03', w, 100, 100, { techniques: techs, qinggong: 'Q_WINDSTEP', passives: [] });
   if (q.get('mix')) {
     // 照设计稿第二张图摆：持剑的玩家对一个枪手、一个弓手，石板院子

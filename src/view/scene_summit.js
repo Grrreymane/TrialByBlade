@@ -50,7 +50,7 @@ function topTexture(rng, r, R) {
       ctx.stroke();
     }
     ctx.fillStyle = css(0x3c3f42, 0.34);
-    ctx.font = `${px(1.5)}px "WmTitle", "KaiTi", "STKaiti", serif`;
+    ctx.font = `${px(1.5)}px "LjTitle", "KaiTi", "STKaiti", serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('试', px(-0.82), px(0.05));
@@ -87,7 +87,7 @@ function stele() {
     ctx.fillStyle = css(0x8c9093);
     ctx.fillRect(-128, -128, 256, 256);
     ctx.fillStyle = css(0xa7382b, 0.85);
-    ctx.font = '74px "WmTitle", "KaiTi", "STKaiti", serif';
+    ctx.font = '74px "LjTitle", "KaiTi", "STKaiti", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ['无', '名', '流'].forEach((ch, i) => ctx.fillText(ch, 0, -78 + i * 78));

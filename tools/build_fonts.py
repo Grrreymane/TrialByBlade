@@ -7,7 +7,7 @@
 两种字体的授权都保留了名称，裁剪属于修改版本，所以把内部字体名改掉。
 源字体不入库（两个 ttf 一共五十多兆）：把 LXGWWenKai-Regular.ttf（霞鹜文楷，https://github.com/lxgw/LxgwWenKai）和
 MaShanZheng-Regular.ttf（马善政楷书，https://github.com/googlefonts/mashanzheng）放进 tools/font_src/，
-或者用环境变量 WM_FONT_SRC 指到放它们的文件夹。两种字体都是 SIL OFL 1.1，授权原文在 assets/fonts/。
+或者用环境变量 FONT_SRC 指到放它们的文件夹。两种字体都是 SIL OFL 1.1，授权原文在 assets/fonts/。
 
 用法：python3 tools/build_fonts.py          重新裁剪
       python3 tools/build_fonts.py --check  只检查：界面上会出现的字，两个字体里是不是都有（缺字时浏览器会拿别的字体顶上，一行字里混两种字体）
@@ -21,12 +21,8 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# 源字体在哪：环境变量 > tools/font_src/ > 旧的 Godot 工程旁边那一份（开发机上的老位置）
-SRC = next((p for p in (
-    pathlib.Path(os.environ["WM_FONT_SRC"]) if os.environ.get("WM_FONT_SRC") else None,
-    ROOT / "tools" / "font_src",
-    ROOT.parent / "wumingliu" / "tools" / "font_src",
-) if p is not None and p.is_dir()), ROOT / "tools" / "font_src")
+# 源字体在哪：环境变量 FONT_SRC，没设就是 tools/font_src/（不进仓库）
+SRC = pathlib.Path(os.environ.get("FONT_SRC") or ROOT / "tools" / "font_src")
 OUT = ROOT / "assets" / "fonts"
 PUNCT = "　、。·—～…‘’“”《》「」『』【】（）！，：；？×÷→←↑↓▸▶◀✓•–％＋－"
 

@@ -1,7 +1,7 @@
-// 回合规则：行动验证与同步结算。照搬 Godot 版 scripts/core/rules.gd。
+// 回合规则：行动验证与同步结算。
 //
 // 只读取二维位置、朝向、属性、指令与状态；不依赖渲染或动画。
-// 快照与指令都是可直接写进 JSON 的对象，字段名和 Godot 版相同。
+// 快照与指令都是可直接写进 JSON 的对象。
 import { Geom } from './geom.js';
 import { Content } from './content.js';
 

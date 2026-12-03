@@ -226,7 +226,7 @@ function willow(rng, h = 5.2) {
           transformed.z += cos(uWmTime * 1.0 + b.z * 1.7) * 0.18 * k;
         }`);
   };
-  leafMat.customProgramCacheKey = () => 'wm-willow';
+  leafMat.customProgramCacheKey = () => 'lj-willow';
   const mesh = new THREE.InstancedMesh(strand, leafMat, strands.length);
   strands.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.castShadow = true;

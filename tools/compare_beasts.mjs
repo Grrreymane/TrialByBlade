@@ -2,12 +2,12 @@
 // 并记下角色在截图里的位置，好和设计稿对齐着裁（拼图见 tools/beast/compare_sheet.py）。
 // 一个一个拍、而且换成长焦（fov=3，镜头退到六十米外）：游戏里的镜头有透视，离镜头近的东西（伸在身前的手、兵器）会显得大一圈、往外偏，
 // 和设计稿那种接近正视的画法对不上；三个站一排的话两边的还会被看到一点侧面。
-// 用法：node tools/build.mjs --dev && node tools/compare_beasts.mjs [输出目录=/tmp/wm-compare]
+// 用法：node tools/build.mjs --dev && node tools/compare_beasts.mjs [输出目录=/tmp/lj-compare]
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serve, launch } from './shot.mjs';
 
-const out = process.argv[2] ?? '/tmp/wm-compare';
+const out = process.argv[2] ?? '/tmp/lj-compare';
 await mkdir(out, { recursive: true });
 const server = await serve();
 const browser = await launch();

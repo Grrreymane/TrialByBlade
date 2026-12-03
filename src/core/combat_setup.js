@@ -1,4 +1,4 @@
-// 生成一场战斗的初始快照。每场开始时气力与所有临时战斗状态都重置。照搬 combat_setup.gd。
+// 生成一场战斗的初始快照。每场开始时气力与所有临时战斗状态都重置。
 import { Geom } from './geom.js';
 import { Content } from './content.js';
 

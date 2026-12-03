@@ -17,7 +17,7 @@ if (!Content.load(DATA)) throw new Error(Content.errors.join('\n'));
  *   sharp（抢位的成数）只有明着给才算，不然第 2 档就是回回抢位。
  */
 export function duel({ weapon, foeId, level, style, seed, hpKey = 'hp_trial', radius = 10, maxRounds = 60, atk, def, sharp, hp = 100, techs = [], passives = [] }) {
-  const loadout = { techniques: [Content.weapon(weapon).start_technique, ...techs], qinggong: Content.config().player.default_qinggong, passives };
+  const loadout = { techniques: [...techs], qinggong: Content.config().player.default_qinggong, passives };
   const me = CombatSetup.playerActor(weapon, hp, 100, loadout);
   const foe = CombatSetup.enemyActor(foeId, 1, hpKey);
   if (level !== undefined) {
@@ -55,7 +55,7 @@ export function duel({ weapon, foeId, level, style, seed, hpKey = 'hp_trial', ra
   return { win: false, draw: true, hp: p.hp, foeHp: snap.actors.find((a) => a.team === 1).hp, rounds, ms: ms / rounds };
 }
 const Geom2 = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-/** 第 1 档时掌门照 0.2.0 的老打法（四拍一轮）。 */
+/** 第 1 档时掌门用最早的老打法（四拍一轮）。 */
 const LEGACY = {
   M_SWORD: { type: 'CYCLE', cycle: ['MOVE_ATTACK', 'T_SW_DASH', 'DEFEND', 'T_SW_SWEEP'] },
   M_SPEAR: { type: 'CYCLE', cycle: ['MOVE_ATTACK', 'T_SP_THRUST', 'DEFEND', 'T_SP_SWEEP'] },
