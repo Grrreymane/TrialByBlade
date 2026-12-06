@@ -111,7 +111,11 @@ export const Bot = {
       const step = RunLogic.currentStep(run);
       switch (step.type) {
         case 'pick':
-          return { op: 'act', action: { type: 'pick', id: step.options[0] } };
+          return { op: 'act', action: { type: 'pick', id: Bot.prefer(run, step.options) } };
+        case 'upgrade':
+          return { op: 'act', action: { type: 'upgrade', id: Bot.prefer(run, step.options) } };
+        case 'branch':
+          return { op: 'act', action: { type: 'branch', id: step.options[run.seed % step.options.length] } };
         case 'fallback':
         case 'rest':
           return { op: 'act', action: { type: 'take' } };
@@ -129,12 +133,22 @@ export const Bot = {
           return { op: 'act', action: { type: 'leave' } };
         case 'study':
           if (!step.done && step.options.length > 0 && run.silver >= step.price) {
-            return { op: 'act', action: { type: 'study', id: step.options[0] } };
+            return { op: 'act', action: { type: 'study', id: Bot.prefer(run, step.options) } };
           }
           return { op: 'act', action: { type: 'leave' } };
       }
     }
     return null;
+  },
+
+  /** 三选一挑哪个：秘技栏还空着就先学新的；栏位满了，带在身上的那几招能升重就升；否则挑第一个。 */
+  prefer(run, options) {
+    if (run.loadout.techniques.includes('')) {
+      const fresh = options.find((id) => Content.isTechnique(id) && Content.levelOf(id) === 1);
+      if (fresh) return fresh;
+    }
+    const worn = run.loadout.techniques.filter((x) => x !== '').map(Content.baseOf);
+    return options.find((id) => Content.levelOf(id) > 1 && worn.includes(Content.baseOf(id))) ?? options[0];
   },
 
   /**

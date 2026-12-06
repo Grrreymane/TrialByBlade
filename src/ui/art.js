@@ -13,9 +13,12 @@ const rad = (d) => (d * Math.PI) / 180;
 /** 一把兵器所有出手方式里最远够到哪（同一把兵器的牌用同一个比例尺，形状才能互相比）。 */
 export function longestReach(weaponId) {
   let m = Content.weapon(weaponId).max_range;
+  // 连二重、三重一起算：同一把兵器的图用同一把尺子，升重够得更远的看得出来
   for (const id of Content.weaponTechniqueIds(weaponId)) {
-    const a = Content.technique(id).attack;
-    if (a && typeof a === 'object') m = Math.max(m, a.max_range);
+    for (const v of [id, ...Content.nextLevels(id), ...Content.nextLevels(`${id}+2`)]) {
+      const a = Content.technique(v).attack;
+      if (a && typeof a === 'object') m = Math.max(m, a.max_range);
+    }
   }
   return m;
 }

@@ -127,12 +127,10 @@
       },
       "study": {
         "name": "研习",
-        "desc": "读一门心法，三选一。",
+        "desc": "挑一招学会的秘技，升一重。",
         "steps": [
           {
-            "type": "pick",
-            "pool": "passive",
-            "count": 3,
+            "type": "upgrade",
             "title": "研习"
           }
         ]

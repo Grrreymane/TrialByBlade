@@ -5,12 +5,62 @@ const FILES = ['config', 'weapons', 'techniques', 'passives', 'enemies', 'encoun
 
 let _data = {};
 
+// ---------- 秘技的重数 ----------
+// 同一招再学一次就升一重：'T_SW_POINT' 是一重，'T_SW_POINT+2' 是二重，'T_SW_POINT+3A' / '+3B' 是三重的两条路。
+// 二重、三重不另写一份数据，而是在 data/techniques.json 里那一招的 upgrades 上写“和一重比改了什么”。
+const UP = '+';
+// upgrades 里能写的改动：数值类是在一重上加减，其余是直接换成这个值；inflict、buff 按键相加。
+const ADD_KEYS = ['damage', 'max_range', 'angle'];
+const SET_ATTACK_KEYS = ['min_range', 'max_targets'];
+const ADD_TOP = ['cost', 'heal'];
+const SET_TOP = ['hits', 'pierce', 'qi_on_hit', 'qi_gain', 'damage_taken_mult', 'counter_mult', 'effect'];
+const MERGE_TOP = ['inflict', 'buff'];
+const UP_KEYS = new Set(['name', 'desc', 'note', ...ADD_KEYS, ...SET_ATTACK_KEYS, ...ADD_TOP, ...SET_TOP, ...MERGE_TOP]);
+let _derived = new Map();
+
+function derive(id) {
+  if (_derived.has(id)) return _derived.get(id);
+  let out = null;
+  const i = id.indexOf(UP);
+  if (i > 0) {
+    const base = id.slice(0, i);
+    const lv = id.slice(i + 1);
+    const b = _data.techniques?.[base];
+    const spec = !b?.upgrades ? null : lv === '2' ? b.upgrades['2'] : /^3[AB]$/.test(lv) ? b.upgrades['3']?.[lv[1]] : null;
+    if (spec) {
+      const t = structuredClone(b);
+      delete t.upgrades;
+      for (const k in spec) {
+        const v = spec[k];
+        if (ADD_KEYS.includes(k) && t.attack) t.attack[k] = Math.min(k === 'angle' ? 360 : Infinity, Math.round((t.attack[k] + v) * 100) / 100);
+        else if (SET_ATTACK_KEYS.includes(k) && t.attack) t.attack[k] = v;
+        else if (ADD_TOP.includes(k)) t[k] = Math.round(((t[k] ?? 0) + v) * 100) / 100;
+        else if (SET_TOP.includes(k)) t[k] = v;
+        else if (MERGE_TOP.includes(k)) {
+          t[k] = { ...(t[k] ?? {}) };
+          for (const kk in v) t[k][kk] = (t[k][kk] ?? 0) + v[kk];
+        }
+      }
+      if (spec.name) t.name = spec.name;
+      if (spec.desc) t.desc = spec.desc;
+      if (spec.note) t.note = spec.note;
+      t.base = base;
+      t.level = lv === '2' ? 2 : 3;
+      t.branch = lv === '2' ? '' : lv[1];
+      out = t;
+    }
+  }
+  _derived.set(id, out);
+  return out;
+}
+
 export const Content = {
   errors: [],
 
   /** data: {config, weapons, techniques, passives, enemies, encounters, route}。返回是否通过校验。 */
   load(data) {
     _data = {};
+    _derived = new Map();
     Content.errors = [];
     for (const f of FILES) {
       if (!data[f] || typeof data[f] !== 'object') {
@@ -33,7 +83,7 @@ export const Content = {
   weapons: () => _data.weapons,
   weapon: (id) => _data.weapons[id] || {},
   techniques: () => _data.techniques,
-  technique: (id) => _data.techniques[id] || {},
+  technique: (id) => _data.techniques[id] || derive(id) || {},
   passives: () => _data.passives,
   passive: (id) => _data.passives[id] || {},
   enemies: () => _data.enemies,
@@ -85,10 +135,24 @@ export const Content = {
     for (const k of ['techniques', 'passives', 'weapons', 'enemies']) {
       if (_data[k][id]) return _data[k][id].name;
     }
-    return id;
+    return derive(id)?.name ?? id;
   },
 
-  isTechnique: (id) => Object.prototype.hasOwnProperty.call(_data.techniques, id),
+  isTechnique: (id) => Object.prototype.hasOwnProperty.call(_data.techniques, id) || !!derive(id),
+
+  /** 这一招的一重 id（'T_SW_POINT+3A' → 'T_SW_POINT'）。 */
+  baseOf: (id) => (id.indexOf(UP) > 0 ? id.slice(0, id.indexOf(UP)) : id),
+  /** 第几重：1、2、3。 */
+  levelOf: (id) => (id.indexOf(UP) > 0 ? Number(id[id.indexOf(UP) + 1]) : 1),
+  /** 这一招再往上一重是什么：一重 → [二重]；二重 → [三重 A, 三重 B]；三重、或者这招没有重数 → []。 */
+  nextLevels(id) {
+    const base = Content.baseOf(id);
+    if (!_data.techniques[base]?.upgrades) return [];
+    const lv = Content.levelOf(id);
+    if (lv === 1) return [base + UP + '2'];
+    if (lv === 2) return [base + UP + '3A', base + UP + '3B'];
+    return [];
+  },
   isPassive: (id) => Object.prototype.hasOwnProperty.call(_data.passives, id),
 
   /** 遭遇里实际出场的敌人模板（高手按兵器映射）。 */
@@ -126,6 +190,39 @@ function need(d, keys, where) {
   return ok;
 }
 
+/** 一招的二重、三重：每条都要写全、只用认得的改动、派生出来的数值说得通。 */
+function checkUpgrades(id, t, E) {
+  const up = t.upgrades;
+  if (t.slot !== 'technique') E.push(`${id}：只有秘技能升重`);
+  if (!up['2'] || !up['3']?.A || !up['3']?.B) {
+    E.push(`${id} 的 upgrades 要有 2、3.A、3.B`);
+    return;
+  }
+  const specs = [['2', up['2']], ['3A', up['3'].A], ['3B', up['3'].B]];
+  const names = new Set([t.name]);
+  for (const [lv, spec] of specs) {
+    for (const k in spec) if (!UP_KEYS.has(k)) E.push(`${id} 的 ${lv} 里有认不得的改动 ${k}`);
+    if (lv !== '2') {
+      if (!spec.name || !spec.desc) E.push(`${id} 的三重 ${lv} 要有自己的名字和一句说明`);
+      else if (names.has(spec.name)) E.push(`${id} 的三重 ${lv} 和别的重数重名：${spec.name}`);
+      names.add(spec.name ?? '');
+    }
+    const d = derive(`${id}+${lv}`);
+    if (!d) continue;
+    if (!(d.cost >= 1)) E.push(`${id}+${lv} 的气耗要至少 1`);
+    if (d.attack) {
+      const a = d.attack;
+      if (!(a.damage >= 0) || !(a.max_range > a.min_range) || !(a.angle > 0 && a.angle <= 360)) E.push(`${id}+${lv} 的出手范围或伤害不对`);
+    } else if (['damage', 'max_range', 'angle', 'min_range', 'max_targets', 'hits', 'pierce', 'qi_on_hit'].some((k) => k in spec)) {
+      E.push(`${id}+${lv} 本来就不出手，改不了出手的数值`);
+    }
+    if (d.hits !== undefined && !(Number.isInteger(d.hits) && d.hits >= 1 && d.hits <= 4)) E.push(`${id}+${lv} 的 hits 要是 1～4`);
+    for (const k of ['inflict', 'buff']) for (const kk in d[k] ?? {}) if (!(d[k][kk] > 0)) E.push(`${id}+${lv} 的 ${k}.${kk} 要大于 0`);
+    for (const kk in d.buff ?? {}) if (!['atk', 'def', 'move'].includes(kk)) E.push(`${id}+${lv} 的 buff 只能是 atk、def、move`);
+    for (const kk in d.inflict ?? {}) if (!['root', 'silence', 'drain', 'dispel'].includes(kk)) E.push(`${id}+${lv} 的 inflict 认不得 ${kk}`);
+  }
+}
+
 function validate() {
   const E = Content.errors;
   const cfg = _data.config;
@@ -144,6 +241,7 @@ function validate() {
     // 一回合只做一件事：秘技原地发动（不能移动）；轻功只移动（不能出手）。
     if (t.slot === 'technique' && t.move_max !== 0) E.push(`秘技 ${id} 的 move_max 必须是 0：秘技一律原地发动`);
     if (t.slot === 'qinggong' && (t.attack !== null || t.move_max <= 0)) E.push(`轻功 ${id} 必须只移动、不出手`);
+    if (t.upgrades) checkUpgrades(id, t, E);
   }
 
   for (const id in weapons) {

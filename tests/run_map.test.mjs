@@ -142,11 +142,27 @@ test('路线图上的一局：歇脚、商铺、研习各是怎么回事', (t) =
     t.same(run, before, '买不了时什么都不变');
   }
   {
+    // 研习：有学会的秘技能升，就挑一招升一重
     const { run, id } = runAt('study');
+    run.learned.techniques = ['T_SW_POINT', 'C_SALVE', 'T_SW_DASH+2'];
+    run.loadout.techniques = ['T_SW_POINT', 'C_SALVE', 'T_SW_DASH+2'];
+    RunLogic.enterNode(run, id);
+    const step = RunLogic.currentStep(run);
+    t.eq(step.type, 'upgrade', '研习是升重');
+    t.same(step.options, ['T_SW_POINT+2', 'T_SW_DASH+3'], '学会的、能升的都在（金创药没有重数）');
+    t.ok(RunLogic.act(run, { type: 'upgrade', id: 'C_SALVE+2' }) !== '', '不在候选里的不行');
+    t.eq(RunLogic.act(run, { type: 'upgrade', id: 'T_SW_POINT+2' }), '', '升点雪刺');
+    t.ok(run.learned.techniques.includes('T_SW_POINT+2'), '升成二重');
+    t.eq(run.phase, ROUTE, '升完回到图上');
+  }
+  {
+    // 研习：还没有能升的秘技，改成心法三选一
+    const { run, id } = runAt('study');
+    run.learned.techniques = ['C_SALVE'];
     const had = run.learned.passives.length;
     RunLogic.enterNode(run, id);
     const step = RunLogic.currentStep(run);
-    t.eq(step.type, 'pick', '研习是挑一样');
+    t.eq(step.type, 'pick', '没得升就挑心法');
     t.eq(step.title, '研习', '页面上叫研习');
     t.eq(step.pool, 'passive', '挑的是心法');
     t.ok(step.options.length >= 1 && step.options.every((o) => !run.learned.passives.includes(o)), '候选都是没学过的');

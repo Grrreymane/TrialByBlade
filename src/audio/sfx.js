@@ -82,6 +82,7 @@ export class Sfx {
       case 'hit': this.tone(t, 0.16, 0.42, 'sine', 170, 55); this.noise(t, 0.09, 0.3, 'lowpass', 2400, 400); break;
       case 'hurt': this.tone(t, 0.22, 0.46, 'sine', 130, 42); this.noise(t, 0.12, 0.3, 'lowpass', 1600, 300); break;
       case 'block': this.tone(t, 0.3, 0.16, 'triangle', 1480, 1320); this.tone(t, 0.24, 0.1, 'sine', 2217); this.noise(t, 0.05, 0.2, 'highpass', 4000, 6000); break;
+      case 'crit': this.tone(t, 0.6, 0.16, 'triangle', 1568, 1500); this.tone(t, 0.4, 0.1, 'sine', 2349); this.tone(t, 0.3, 0.42, 'sine', 140, 45); this.noise(t, 0.07, 0.3, 'highpass', 5000, 7000); break;
       case 'down': this.tone(t, 0.3, 0.3, 'sine', 110, 40); this.noise(t + 0.05, 0.2, 0.16, 'lowpass', 700, 200); break;
       case 'win': [392, 494, 587, 784].forEach((f, i) => this.tone(t + i * 0.11, 0.42, 0.13, 'triangle', f)); break;
       case 'lose': [330, 294, 220].forEach((f, i) => this.tone(t + i * 0.2, 0.5, 0.12, 'triangle', f)); break;

@@ -37,11 +37,13 @@ export class CombatView {
     this.tweens = [];
     this.timeScale = 1;
     this._hold = 0;
+    this._slow = 0; // 看破的慢镜头：还剩多少（真实时间，秒）
     this._fast = 1;
     this.playing = false;
     /** 界面挂的回调：血量变化、飘字。 */
     this.onHp = null;
     this.onFloat = null;
+    this.onCrit = null;
     this.onSound = null;
     this._off = stage.onUpdate((dt, t) => this.update(dt, t));
   }
@@ -264,7 +266,10 @@ export class CombatView {
   }
 
   skip() {
-    if (this.playing) this._fast = 5;
+    if (this.playing) {
+      this._fast = 5;
+      this._slow = 0;
+    }
   }
 
   update(dt) {
@@ -272,6 +277,9 @@ export class CombatView {
     if (this._hold > 0) {
       this._hold -= dt;
       dt *= 0.06;
+    } else if (this._slow > 0 && this._fast === 1) {
+      this._slow -= dt;
+      dt *= 0.3;
     }
     const sdt = dt * this.timeScale * this._fast;
     this.clock += sdt;
@@ -310,6 +318,7 @@ export class CombatView {
     this.timeline.length = 0;
     this.tweens.length = 0;
     this._fast = 1;
+    this._slow = 0;
     this.playing = true;
     clearGroup(this.reachRoot);
     clearGroup(this.previewRoot);
@@ -409,7 +418,7 @@ export class CombatView {
       }
       const act = actions.get(id);
       const style = f.figure.style;
-      const name = e.technique ? TECHNIQUE_CLIP[e.technique] ?? BASIC_CLIP[style] : BASIC_CLIP[style];
+      const name = e.technique ? TECHNIQUE_CLIP[Content.baseOf(e.technique)] ?? BASIC_CLIP[style] : BASIC_CLIP[style];
       const clip = CLIPS[style][name] ?? CLIPS[style][BASIC_CLIP[style]];
       const moved = act && Geom.dist(act.from, act.to) > 0.05;
       const pre = -clipStart(clip) * S;
@@ -458,7 +467,8 @@ export class CombatView {
       const sf = this.figs.get(d.source);
       if (!tf || !sf) continue;
       const isArrow = sf.figure.style === 'bow';
-      const delay = isArrow ? Math.min(0.14, Geom.dist(sf.pos, tf.pos) / 42) * S : 0;
+      // 连击的第二下、第三下跟在后面
+      const delay = (isArrow ? Math.min(0.14, Geom.dist(sf.pos, tf.pos) / 42) * S : 0) + (d.hit_index ?? 0) * 0.13 * S;
       this.at(impOf(d.source) + delay, () => {
         const at = tf.figure.chestWorld(new THREE.Vector3());
         const from = toWorld(sf.pos);
@@ -479,7 +489,14 @@ export class CombatView {
           this.tween(this.clock, 0.18, (u) => tf.figure.setFlash((blocked ? 0.35 : 0.6) * (1 - u), blocked ? 0xffe2a0 : 0xffffff));
         }
         if (d.amount === worst && d.amount >= 14) this._hold = 0.07;
-        if (this.onFloat) this.onFloat(d.target, d.amount, blocked);
+        if (d.crit) {
+          // 看破：顿一下，再慢放一小段
+          this._hold = Math.max(this._hold, 0.09);
+          this._slow = 0.42;
+          if (this.onCrit) this.onCrit(d.target, d.crit, d.source);
+          if (this.onSound) this.onSound('crit');
+        }
+        if (this.onFloat) this.onFloat(d.target, d.amount, blocked, !!d.crit);
         if (this.onSound) this.onSound(blocked ? 'block' : tf.team === 0 ? 'hurt' : 'hit');
         if (!shown[d.target] && this.onHp && d.target in hpAfter) {
           shown[d.target] = true;

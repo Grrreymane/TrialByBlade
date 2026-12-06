@@ -143,7 +143,10 @@ test('化解、反击、恢复', (t) => {
   s = scene({ hp: 50 });
   r = step(s, cast(s, 'C_SALVE'), hitMe(s));
   const heal = Content.technique('C_SALVE').heal;
-  t.eq(me(r.state).hp, 50 - fd + heal, '金创药：挨完打再回');
+  // 运功时挨了普通出招，算“打断”，这一下加成
+  const hit = Math.ceil(fd * Content.config().combat.crit.mult - 1e-9);
+  t.ok(r.events.some((e) => e.t === 'DAMAGE' && e.target === 'player' && e.crit === 'interrupt'), '运功挨打记成打断');
+  t.eq(me(r.state).hp, 50 - hit + heal, '金创药：挨完打再回');
   s = scene({ hp: 95 });
   r = step(s, cast(s, 'C_SALVE'), stay(s, foe(s)));
   t.eq(me(r.state).hp, 100, '不超过上限');

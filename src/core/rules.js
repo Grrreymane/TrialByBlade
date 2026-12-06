@@ -37,6 +37,9 @@ const REASON_TEXT = {
 const isEmpty = (o) => !o || Object.keys(o).length === 0;
 const clone = (o) => structuredClone(o);
 
+// 运功：不出手、只顾自己的秘技。被普通出招打中算“打断”。
+const CHANNEL = ['BUFF', 'HEAL', 'FOCUS'];
+
 export const Rules = {
   MOVE_ATTACK, DEFEND, TECHNIQUE, CONTINUE, VICTORY, DEFEAT,
 
@@ -104,6 +107,49 @@ export const Rules = {
 
   costOf(kind, techniqueId = '') {
     return kind === TECHNIQUE ? Content.technique(techniqueId).cost || 0 : 0;
+  },
+
+  /**
+   * 看破（config.combat.crit）：普通出招打中对手时，下面任一条成立，这一下伤害加成——
+   *   背击 'behind'：打在他背后（他最后的朝向和“指向你”差了 behind_angle 以上）；
+   *   打断 'interrupt'：他这一回合在运功（强化、疗伤、凝弦这类不出手的秘技）；
+   *   截击 'intercept'：他这一回合在躲——挪了至少 min_move，而且不是冲着你回合开始时站的地方去
+   *                    （偏开 dodge_angle 以上：往旁边闪、往后退），你算准了他的落点。
+   * 秘技本来就有先手、反击是被动的，都不算。都不成立返回 ''。
+   * attackerFrom：出手的人回合开始时站的地方（看对手是不是冲着他来）；attackerPos：出手时站的地方。
+   */
+  critOf(attackerKind, attackerFrom, attackerPos, targetFrom, targetTo, targetFacing, targetTech) {
+    const k = Content.config().combat.crit;
+    if (!k || attackerKind !== MOVE_ATTACK) return '';
+    const dx = attackerPos[0] - targetTo[0];
+    const dy = attackerPos[1] - targetTo[1];
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len > Geom.eps) {
+      const f = Geom.dirOf(targetFacing);
+      if ((f[0] * dx + f[1] * dy) / len <= Math.cos(k.behind_angle * Math.PI / 180) + 1e-9) return 'behind';
+    }
+    if (CHANNEL.includes(targetTech?.effect ?? '')) return 'interrupt';
+    return Rules.dodging(targetFrom, targetTo, attackerFrom) ? 'intercept' : '';
+  },
+
+  /** 从 from 走到 to，算不算在躲 foe（截击用）：挪够了距离，而且方向偏开“冲着 foe 去”dodge_angle 以上。 */
+  dodging(from, to, foe) {
+    const k = Content.config().combat.crit;
+    const mx = to[0] - from[0];
+    const my = to[1] - from[1];
+    const m = Math.sqrt(mx * mx + my * my);
+    if (!k || m < k.min_move - Geom.eps) return false;
+    const fx = foe[0] - from[0];
+    const fy = foe[1] - from[1];
+    const f = Math.sqrt(fx * fx + fy * fy);
+    if (f <= Geom.eps) return true;
+    return (mx * fx + my * fy) / (m * f) <= Math.cos(k.dodge_angle * Math.PI / 180) + 1e-9;
+  },
+
+  /** 一招打在一个人身上，每一下的伤害（不算看破）。pierce：对方在防御也不减半。 */
+  hitAmount(tech, profile, flat, atkMult, targetKind, targetDefMult) {
+    const dm = tech.pierce && targetKind === DEFEND ? targetDefMult / Content.config().combat.defend_damage_mult : targetDefMult;
+    return Rules.damageAmount(profile.damage, flat, atkMult, dm);
   },
 
   /** 本次行动的主攻击参数；没有主攻击时返回空对象。 */
@@ -297,12 +343,14 @@ export const Rules = {
         const targets = Rules.selectTargets(at, a.id, a.team, a.pos, c.facing_degrees, profile, c.preferred_target_id ?? '', obstacles);
         first.targets[a.id] = targets;
         if (!(profile.damage > 0)) continue;
-        const flat = Rules.flatBonus(a, TECHNIQUE, 0, (Content.technique(c.technique_id).tags ?? []).includes('BOW_SHOT'));
+        const tech = Content.technique(c.technique_id);
+        const flat = Rules.flatBonus(a, TECHNIQUE, 0, (tech.tags ?? []).includes('BOW_SHOT'));
         for (const id of targets) {
           const tc = cmds[id];
           const ttid = tc.kind === TECHNIQUE ? tc.technique_id ?? '' : '';
           if (tc.kind === TECHNIQUE && (Content.technique(ttid).effect ?? '') === 'EVADE') continue;
-          taken[id] = (taken[id] ?? 0) + Rules.damageAmount(profile.damage, flat, Rules.attackMult(a, tc.kind), Rules.defenseMult(starts[id], tc.kind, ttid));
+          const one = Rules.hitAmount(tech, profile, flat, Rules.attackMult(a, tc.kind), tc.kind, Rules.defenseMult(starts[id], tc.kind, ttid));
+          taken[id] = (taken[id] ?? 0) + one * (tech.hits ?? 1);
         }
       }
       if (first) {
@@ -377,17 +425,26 @@ export const Rules = {
           events.push({ t: 'EVADE', actor: targetId, source: a.id });
           continue;
         }
-        const touch = inf.tech.inflict; // 不伤人、只给对手上状态的秘技（定身、封技、削气、清强化）
+        const touch = inf.tech.inflict; // 给对手上状态（定身、封技、削气、清强化）；伤不伤人都可以带
         if (touch) {
           tinf.inflicted[a.id] = touch;
           tinf.hit = tinf.hit || !!touch.counts_as_hit;
+          inf.landed = true;
         }
         if (!(profile.damage > 0)) continue;
-        const atkMult = Rules.attackMult(s, tinf.kind);
-        packets.push({
-          source: a.id, target: targetId, amount: Rules.damageAmount(profile.damage, flat, atkMult, tinf.def_mult),
-          base: profile.damage, flat, atk_mult: atkMult, def_mult: tinf.def_mult,
-        });
+        inf.landed = true;
+        const tgt = state.actors.find((x) => x.id === targetId);
+        const crit = Rules.critOf(inf.kind, s.pos, a.pos, starts[targetId].pos, tgt.pos, tgt.facing, tinf.tech);
+        const atkMult = Rules.attackMult(s, tinf.kind) * (crit ? cfg.crit.mult : 1);
+        const amount = Rules.hitAmount(inf.tech, profile, flat, atkMult, tinf.kind, tinf.def_mult);
+        const hits = inf.tech.hits ?? 1;
+        for (let n = 0; n < hits; n++) {
+          const p = { source: a.id, target: targetId, amount, base: profile.damage, flat, atk_mult: atkMult, def_mult: tinf.def_mult };
+          if (crit) p.crit = crit;
+          if (hits > 1) p.hit_index = n;
+          if (inf.tech.pierce && tinf.kind === DEFEND) p.pierce = true;
+          packets.push(p);
+        }
         // 反击：对手在我兵器够得着的地方打过来，照普通出招的伤害打回去（反击不会再引出反击）
         if ((tinf.tech.effect ?? '') === 'COUNTER') {
           const me = starts[targetId];
@@ -410,6 +467,9 @@ export const Rules = {
       const ev = { t: 'DAMAGE', source: p.source, target: p.target, amount: p.amount,
         base: p.base, flat: p.flat, atk_mult: p.atk_mult, def_mult: p.def_mult };
       if (p.counter) ev.counter = true;
+      if (p.crit) ev.crit = p.crit;
+      if (p.hit_index !== undefined) ev.hit_index = p.hit_index;
+      if (p.pierce) ev.pierce = true;
       events.push(ev);
     }
     for (const a of state.actors) {
@@ -485,6 +545,9 @@ export const Rules = {
       let bonus = 0;
       const breath = Rules.hasPassive(s, 'BREATH');
       if (!isEmpty(breath) && s.qi === 0) bonus += breath.bonus;
+      // 秘技自带的回气：放了就回（qi_gain），打中了才回（qi_on_hit）
+      bonus += inf.tech.qi_gain ?? 0;
+      if (inf.landed) bonus += inf.tech.qi_on_hit ?? 0;
       let after = Math.min(cfg.qi_max, a.qi + baseGain + hitGain + bonus);
       const ev = { t: 'QI', actor: a.id, from: s.qi, paid: inf.cost, base: baseGain, hit: hitGain, bonus, to: after };
       if (inf.drained) {

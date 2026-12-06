@@ -1,7 +1,7 @@
 // 战斗以外的页面：标题、选兵器、路上（选下一站、整理行囊）、战后的传艺 / 商店 / 研习、结局。
 import { h, clear } from './dom.js';
-import { icon, artFor, weaponArt, healArt, techniqueArt, WEAPON_GLYPH } from './art.js';
-import { describe, tipOf, punch, weaponStats, num, levelOf, tierNotes } from './texts.js';
+import { icon, artFor, weaponArt, healArt } from './art.js';
+import { describe, tipOf, punch, weaponStats, num, changesOf, prevLevelOf, isBranchOffer } from './texts.js';
 import { Content } from '../core/content.js';
 import { RunLogic } from '../run/run_logic.js';
 import { portrait } from '../view/portraits.js';
@@ -9,17 +9,29 @@ import { mapHubPage, pathTrail } from './map_page.js';
 
 const KIND_CLASS = { 秘技: 't', 心法: 'p', 轻功: 'q' };
 
-/** 一张秘技 / 心法的牌：上面是图，下面是名字和一句话；细则在提示里。 */
+/** 秘技名字旁边的“二重 / 三重”小印；一重没有。 */
+export const levelBadge = (id) => (Content.isTechnique(id) && Content.levelOf(id) > 1 ? h('span.lv', Content.levelOf(id) === 2 ? '二重' : '三重') : null);
+
+/**
+ * 一张秘技 / 心法的牌：上面是图，下面是名字和一句话；细则在提示里。
+ * 升重的牌：左上角写“升二重 / 升三重”，那一句话换成“改了什么”（伤 20 → 24）；“升三重”写两条路的名字。
+ * opts.delta：三重的两条路——一句话之外，再写一行它比二重改了什么。
+ */
 export function itemCard(app, id, weaponId, opts = {}) {
   const d = describe(id);
-  const el = h('div.card', { onclick: opts.onPick },
-    h('span.kind.' + (KIND_CLASS[d.kind] ?? 't'), d.kind),
+  const up = !!d.level;
+  const shown = isBranchOffer(id) ? `${Content.baseOf(id)}+2` : id; // 图、气耗照二重画
+  const delta = up ? changesOf(prevLevelOf(id), shown).join(' · ') : '';
+  const line = up && Content.levelOf(id) === 2 ? delta : d.desc;
+  const el = h('div.card' + (up ? '.up' : ''), { onclick: opts.onPick },
+    h('span.kind.' + (up ? 'u' : KIND_CLASS[d.kind] ?? 't'), up && !opts.delta ? `升${d.level}` : up ? d.level : d.kind),
     opts.price ? h('span.price', { html: icon('coin', 16) }, opts.price) : null,
-    h('div.pic', { html: artFor(id, weaponId, 208, 118) }),
+    h('div.pic', { html: artFor(shown, weaponId, 208, 118) }),
     h('div.name', d.name),
-    h('div.line', d.desc),
+    h('div.line' + (line === delta && delta ? '.delta' : ''), line),
+    opts.delta && delta ? h('div.line.delta.small', delta) : null,
     d.kind === '心法' ? h('div.stats', '装备后一直生效')
-      : h('div.stats.row.center', h('span.cost', Array.from({ length: Content.technique(id).cost ?? 0 }, () => h('i'))), h('b', punch(id))),
+      : h('div.stats.row.center', h('span.cost', Array.from({ length: Content.technique(shown).cost ?? 0 }, () => h('i'))), h('b', punch(shown))),
     opts.stamp ? h('span.stamp', opts.stamp) : null,
   );
   if (opts.off) el.classList.add(opts.stamp ? 'done' : 'off');
@@ -140,31 +152,6 @@ export function sceneArt(theme) {
   return wrap('#ece4cf', s);
 }
 
-function nodeCard(app, run, nodeId) {
-  const pv = RunLogic.nodePreview(run, nodeId);
-  const foes = pv.enemies.map((e) => {
-    const img = portrait(app.stage, e.id, e.weapon, { w: 120, h: 150, turn: 20, zoom: 1.0, lift: 0.5, pitch: 10 });
-    const known = Content.enemy(e.id).techniques ?? [];
-    const lv = levelOf(e.tier);
-    const notes = tierNotes(e.tier?.atk, e.tier?.def);
-    const el = h('div.foe',
-      h('img', { src: img, alt: e.name, draggable: false }),
-      h('span', e.kind === 'master' ? `${e.school} · ${e.name}` : `${e.name} × ${e.count}`),
-      // 打法的档：一个小印，路上就看得到要对付的是哪种脑子
-      h('span.seal-chip', { style: { color: lv.color } }, lv.name),
-    );
-    app.tip.bind(el, () => `${e.name}（${lv.name}${notes.length ? ' · ' + notes.join(' · ') : ''}）\n${lv.desc}\n${e.blurb}${known.length ? '\n会用：' + known.map((t) => Content.nameOf(t)).join('、') : ''}`);
-    return el;
-  });
-  return h('div.card.node-card', { onclick: () => app.depart(nodeId) },
-    h('div.scene', { html: sceneArt(pv.theme) }),
-    h('div.row.between', h('div.name', { style: { color: 'var(--cinnabar-dark)' } }, pv.name), h('span.faint', pv.label)),
-    h('div.foes', foes),
-    h('div.reward', `胜利可得 · ${pv.reward_text}`),
-    h('div.go', pv.final ? '登台 ▸' : '出发 ▸'),
-  );
-}
-
 /** 行囊：上面是装着的秘技、轻功、心法，下面是学会但没装的。点一个栏位，再点要换上的。 */
 export function loadoutPanel(app, run, refresh) {
   const state = { kind: '', index: -1 };
@@ -188,7 +175,7 @@ export function loadoutPanel(app, run, refresh) {
           app.sound('click');
           draw();
         },
-      }, h('span.tagk', label), id ? [h('div.pic', { html: artFor(id, run.weapon, 92, 58) }), h('div.nm', Content.nameOf(id))] : '空');
+      }, h('span.tagk', label), id ? [h('div.pic', { html: artFor(id, run.weapon, 92, 58) }), h('div.nm', Content.nameOf(id)), levelBadge(id)] : '空');
       if (id) app.tip.bind(el, () => tipOf(id) + (fixed ? '' : sel ? '\n（再点一下卸下）' : ''));
       return el;
     };
@@ -218,7 +205,7 @@ export function loadoutPanel(app, run, refresh) {
           state.kind = '';
           refresh();
         },
-      }, h('div.pic', { html: artFor(id, run.weapon, 80, 48) }), h('div.nm', Content.nameOf(id)));
+      }, h('div.pic', { html: artFor(id, run.weapon, 80, 48) }), h('div.nm', Content.nameOf(id)), levelBadge(id));
       if (usable && !inUse) el.style.borderColor = 'var(--cinnabar)';
       app.tip.bind(el, () => tipOf(id) + (inUse ? '\n（已装备）' : ''));
       owned.append(el);
@@ -237,19 +224,6 @@ export function loadoutPanel(app, run, refresh) {
 
 export function hubPage(app, run) {
   return mapHubPage(app, run);
-  const page = h('div.page.fade-in');
-  const draw = () => {
-    clear(page);
-    const options = RunLogic.routeOptions(run);
-    page.append(h('div.inner',
-      statusBar(app, run, `问锋之路 · 第 ${run.stage + 1} 战`),
-      h('div.sub', options.length === 1 ? '下一站' : '下一站有两条路，选一条'),
-      h('div.cards', options.map((id) => nodeCard(app, run, id))),
-      loadoutPanel(app, run, draw),
-    ));
-  };
-  draw();
-  return page;
 }
 
 // ---------- 战后：传艺、歇脚、商店、研习 ----------
@@ -268,7 +242,7 @@ export function stepPage(app, run) {
     app.go();
   };
   const step = RunLogic.currentStep(run);
-  const titles = { pick: '传艺', fallback: '传艺', rest: step.name ?? '歇脚点', either: '渡口歇息', shop: '小商店', study: '问艺研习' };
+  const titles = { pick: '传艺', fallback: '传艺', rest: step.name ?? '歇脚点', either: '渡口歇息', shop: '小商店', study: '问艺研习', upgrade: '研习', branch: '三重' };
   const spoils = run.spoils ?? {};
   let spoilLine = '';
   if (spoils.node) {
@@ -284,6 +258,12 @@ export function stepPage(app, run) {
   if (step.type === 'pick') {
     prompt = '挑一样学走（点牌即学会）';
     for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'pick', id }) }));
+  } else if (step.type === 'upgrade') {
+    prompt = '挑一招升一重';
+    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'upgrade', id }) }));
+  } else if (step.type === 'branch') {
+    prompt = `「${Content.nameOf(step.base)}」第三重：两条路选一条`;
+    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'branch', id }), delta: true }));
   } else if (step.type === 'fallback') {
     prompt = `${step.pool === 'technique' ? '秘技' : '心法'}已经全部学完，改为养伤`;
     body.append(healCard(app, run, '养伤', step.heal, { onPick: () => act({ type: 'take' }) }));
@@ -332,7 +312,8 @@ export function endPage(app, run) {
   const won = res.outcome === 'VICTORY';
   const w = Content.nameOf(res.weapon);
   const img = portrait(app.stage, 'PLAYER', res.weapon, won ? { w: 300, h: 340, turn: 30, zoom: 1.0, lift: 0.5, pitch: 10 } : { w: 300, h: 340, state: 'kneel', turn: 30, zoom: 1.25, lift: 0.34, pitch: 12 });
-  const names = (ids) => (ids.length ? ids.map((id) => Content.nameOf(id)).join('、') : '无');
+  // 升过重的写上第几重：点雪刺·二重；三重本来就有自己的名字
+  const names = (ids) => (ids.length ? ids.map((id) => Content.nameOf(id) + (Content.isTechnique(id) && Content.levelOf(id) === 2 ? '·二重' : '')).join('、') : '无');
   const stats = [['兵器', w], ['胜场', `${res.battles_won}`], ['回合', res.rounds], ['剩余体力', res.hp], ['造成伤害', res.dealt], ['承受伤害', res.taken], ['银两', res.silver], ['种子', res.seed]];
   return h('div.page.fade-in',
     h('div.inner',

@@ -29,6 +29,9 @@ const FOE_FACE = { w: 124, h: 140, zoom: 2.3, lift: 0.8, turn: -24, pitch: 6 };
 /** 定朝向时光标离落点太近（比如原地双击），方向没有意义：改成自动朝向最近的对手。 */
 const FACING_DEADZONE_M = 0.25;
 
+/** 看破的三种。 */
+export const CRIT_WORD = { intercept: '截击', behind: '背击', interrupt: '打断' };
+
 /** 把回合事件写成可读的战斗记录。 */
 export function logLines(events, names) {
   const out = [];
@@ -46,10 +49,16 @@ export function logLines(events, names) {
       else if (e.targets.length === 0 && (e.technique || e.shot_fired)) out.push(`${nm(e.actor)} 的${e.technique ? '秘技' : '箭'}落空${e.shot_fired ? '（射空也算放箭）' : ''}。`);
     } else if (e.t === 'DAMAGE') {
       const note = [];
+      const critMult = e.crit ? Content.config().combat.crit.mult : 1;
+      const atk = e.atk_mult / critMult;
       if (e.flat !== 0) note.push(`加值 +${e.flat}`);
-      if (e.atk_mult !== 1) note.push(`破守 ×${e.atk_mult.toFixed(2)}`);
-      if (e.def_mult !== 1) note.push(`减伤 ×${e.def_mult.toFixed(2)}`);
-      out.push(`${nm(e.source)} 命中 ${nm(e.target)}：${e.amount}${note.length ? `（基础 ${e.base}，${note.join('，')}）` : ''}。`);
+      if (e.crit) note.push(`看破 ×${critMult}`);
+      if (Math.abs(atk - 1) > 1e-6) note.push(`破守 ×${atk.toFixed(2)}`);
+      if (e.pierce) note.push('破防');
+      else if (e.def_mult !== 1) note.push(`减伤 ×${e.def_mult.toFixed(2)}`);
+      const head = e.crit ? `看破·${CRIT_WORD[e.crit] ?? ''}！` : '';
+      const which = e.hit_index !== undefined ? `第 ${e.hit_index + 1} 下` : '';
+      out.push(`${head}${nm(e.source)} ${which}命中 ${nm(e.target)}：${e.amount}${note.length ? `（基础 ${e.base}，${note.join('，')}）` : ''}。`);
     } else if (e.t === 'DOWN') out.push(`${nm(e.actor)} 认输退场。`);
     else if (e.t === 'FIRST') out.push(`${e.actors.map(nm).join('、')} 的秘技先手${e.struck.length ? `，${e.struck.map(nm).join('、')} 来不及动` : ''}。`);
     else if (e.t === 'EVADE') out.push(`${nm(e.actor)} 化解了 ${nm(e.source)} 这一下。`);
@@ -111,7 +120,8 @@ export class CombatHud {
       this.hpShown[id] = hp;
       this._refreshStatus();
     };
-    view.onFloat = (id, amount, blocked) => this._float(id, amount, blocked);
+    view.onFloat = (id, amount, blocked, crit) => this._float(id, amount, blocked, crit);
+    view.onCrit = (id, kind) => this._crit(id, kind);
     view.onSound = (name) => app.sound(name);
     this._off = view.stage.onUpdate(() => this._place());
     this.beginRound();
@@ -122,7 +132,7 @@ export class CombatHud {
     this._unbind();
     clearTimeout(this._holdTimer);
     this.el.remove();
-    this.view.onHp = this.view.onFloat = this.view.onSound = null;
+    this.view.onHp = this.view.onFloat = this.view.onSound = this.view.onCrit = null;
   }
 
   // ---------- 搭界面 ----------
@@ -242,15 +252,18 @@ export class CombatHud {
     this.buttons = [];
     const me = this.me;
     // 牌上直接写这一下打多少（攻的强化、凝弦都算进去）；不打人的写它是哪一类
-    const hurts = (base, shot) => `伤 ${Rules.damageAmount(base, shot && me.bow_focus ? Content.config().combat.bow_focus_bonus : 0, Rules.attackMult(me, ''), 1)}`;
+    const hurts = (base, shot, n = 1) => `伤 ${Rules.damageAmount(base, shot && me.bow_focus ? Content.config().combat.bow_focus_bonus : 0, Rules.attackMult(me, ''), 1)}${n > 1 ? `×${n}` : ''}`;
     const add = (key, name, cost, kind, tid, art, tip, mark = '') => {
       const why = this._probe(kind, tid);
+      const lv = tid ? Content.levelOf(tid) : 1;
       const el = h('div.cmd', { onclick: () => this.select(kind, tid) },
         h('span.key', key),
         cost > 0 ? h('span.cost', Array.from({ length: cost }, () => h('i'))) : null,
         h('div.pic', { html: art }),
         h('div.nm' + ([...name].length >= 4 ? '.long' : ''), name),
-        mark ? h('span.mark', mark) : null,
+        // 太长的（连击“伤 14×2”）在窄屏上省掉“伤”字
+        mark ? h('span.mark' + ([...mark].length > 5 ? '.long' : ''), mark.startsWith('伤 ') ? [h('span.w', '伤 '), mark.slice(2)] : mark) : null,
+        lv > 1 ? h('span.lv', lv === 2 ? '二重' : '三重') : null,
       );
       if (why !== '') el.classList.add('off');
       this.app.tip.bind(el, () => (why !== '' ? `现在不能用：${Rules.reasonText(why)}\n` : '') + tip);
@@ -264,7 +277,7 @@ export class CombatHud {
       const how = t.attack && typeof t.attack === 'object' ? '原地发动：选牌，再点朝向' : '一按就执行';
       const hit = t.attack && typeof t.attack === 'object' && t.attack.damage > 0;
       add(String(i + 1), t.name, t.cost, TECHNIQUE, id, techniqueArt(id, me.weapon, 88, 52), `${tipOf(id)}\n${how}${hit || t.inflict ? '\n先手：按对手现在站的位置算，它来不及走开' : ''}`,
-        hit ? hurts(t.attack.damage, (t.tags ?? []).includes('BOW_SHOT')) : punch(id));
+        hit ? hurts(t.attack.damage, (t.tags ?? []).includes('BOW_SHOT'), t.hits ?? 1) : punch(id));
     });
     if (me.qinggong) {
       const t = Content.technique(me.qinggong);
@@ -663,6 +676,7 @@ export class CombatHud {
         h('div.pic', { html: reachArt(96, 68) }),
         h('div.txt', { html: `<b>看对手</b>\n${fingerFirst() ? '长按它。' : '光标停在它身上。'}\n实线圈：它这一回合最多走到哪。虚线圈：它走到头再出手，最远够得着哪。\n右上角的眼睛：所有对手的圈一直画着。\n名字旁边的小印是它的打法：${[1, 2, 3].map((k) => LEVELS[k].name).join('、')}。` })),
       ...[1, 2, 3].map((k) => h('div.help-item', h('div.txt', { html: `<b style="color:${LEVELS[k].color}">${LEVELS[k].name}</b>\n${LEVELS[k].desc}` }))),
+      h('div.help-item', h('div.txt', { html: `<b>看破</b>\n普通出招打中这三种人，伤害 ×${Content.config().combat.crit.mult}：在躲的（往旁边闪、往后退）、背对你的、在运功的（强化、疗伤、凝弦）。对手打你也一样。秘技不算。` })),
       h('div.help-item', h('div.txt', { html: '<b>秘技先手</b>\n要打人、要给人上状态的秘技，按对方这一回合开始时站的位置算——走开躲不掉，你的和对手的都一样。防它要靠距离（别停在它的秘技够得着的地方）、化解、封技、削气。普通出招没有先手。' })),
       h('div.help-item', h('div.txt', { html: '<b>偶尔 / 时常 / 多半</b>\n小印上带这几个字的对手，只有那么多回合会抢位（或读招），其余回合只是直追。' })),
       h('div.faint', '一回合只做一件事：要么走位再出招，要么原地放秘技，要么用轻功换位置，要么防御。\n所有人同时行动，按最后站的位置结算。对手这一回合打算干什么，是看不到的。'),
@@ -899,9 +913,29 @@ export class CombatHud {
     }
   }
 
-  _float(id, amount, blocked) {
+  /**
+   * 看破：被打的人头边盖一个大印——你看破了对手写“看破”，你被看破写“被看破”，下面一行小字是哪一种。
+   * 印盖在头的一侧（靠屏幕中间那边），不挡往上飘的伤害数字；贴边时往里收。
+   */
+  _crit(id, kind) {
+    const head = this.view.headScreen(id, 2.3);
+    const W = this.tagLayer.clientWidth;
+    const H = this.tagLayer.clientHeight;
+    const narrow = W < 760 || H < 500;
+    const off = narrow ? 62 : 92;
+    const x = Math.min(W - off * 0.85, Math.max(off * 0.85, head.x + (head.x > W / 2 ? -off : off)));
+    const y = Math.min(H - 150, Math.max(narrow ? 58 : 84, head.y));
+    const taken = id === 'player';
+    const el = h('div.crit-tag' + (taken ? '.taken' : ''), h('b', taken ? '被看破' : '看破'), h('small', CRIT_WORD[kind] ?? ''));
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.tagLayer.append(el);
+    setTimeout(() => el.remove(), 1400);
+  }
+
+  _float(id, amount, blocked, crit = false) {
     const p = this.view.headScreen(id, 1.9);
-    const el = h('div.float' + (id === 'player' ? '' : '.foe') + (blocked ? '.block' : ''), `-${amount}`);
+    const el = h('div.float' + (id === 'player' ? '' : '.foe') + (blocked ? '.block' : '') + (crit ? '.crit' : ''), `-${amount}`);
     el.style.left = `${p.x + (Math.random() - 0.5) * 30}px`;
     el.style.top = `${p.y}px`;
     this.tagLayer.append(el);

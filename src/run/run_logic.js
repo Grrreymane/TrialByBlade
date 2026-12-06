@@ -60,10 +60,31 @@ function settlePhase(run) {
   run.phase = ['shop', 'study'].includes(run.steps[0].type) ? SHOP : REWARD;
 }
 
+// 三重的候选先只写成 '某招+3'：挑中了再从两条路里选一条（插一个 branch 步骤）
+const BRANCH = /\+3$/;
+
 function draw(run, pool, count) {
-  const r = Rng.pick(RunLogic.unlearned(run, pool), count, run.rng.reward);
+  if (pool !== 'technique') {
+    const r = Rng.pick(RunLogic.unlearned(run, pool), count, run.rng.reward);
+    run.rng.reward = r.state;
+    return r.picked;
+  }
+  // 秘技：没学过的，加上学过的那些的下一重。一次给好几样的时候，保证至少一张升重（先从带在身上的里挑）。
+  const fresh = RunLogic.unlearned(run, 'technique');
+  const ups = RunLogic.upgradeOffers(run);
+  let state = run.rng.reward;
+  const sure = [];
+  if (ups.length > 0 && count >= 2) {
+    const worn = ups.filter((u) => run.loadout.techniques.some((x) => x !== '' && Content.baseOf(x) === Content.baseOf(u)));
+    const r = Rng.pick(worn.length ? worn : ups, 1, state);
+    state = r.state;
+    sure.push(...r.picked);
+  }
+  const r = Rng.pick([...fresh, ...ups].filter((id) => !sure.includes(id)), count - sure.length, state);
   run.rng.reward = r.state;
-  return r.picked;
+  const all = [...sure, ...r.picked];
+  // 新学的在前、升重的在后
+  return [...all.filter((id) => fresh.includes(id)), ...all.filter((id) => !fresh.includes(id))];
 }
 
 function makeStep(run, spec) {
@@ -77,6 +98,12 @@ function makeStep(run, spec) {
     }
     case 'either':
       return { type: 'either', heal: spec.heal, pool: spec.pool, options: draw(run, spec.pool, spec.count), fallback_heal: fallback };
+    case 'upgrade': {
+      // 研习：学会的秘技里挑一招升一重；还没有能升的，改成心法三选一
+      const options = RunLogic.upgradeOffers(run);
+      if (options.length === 0) return makeStep(run, { type: 'pick', pool: 'passive', count: 3, title: spec.title });
+      return { type: 'upgrade', title: spec.title ?? '研习', options };
+    }
     case 'rest':
       return { type: 'rest', heal: spec.heal, name: spec.name ?? '歇脚点' };
     case 'study':
@@ -102,6 +129,29 @@ function learn(run, id) {
   const slots = run.loadout[kind];
   const i = slots.indexOf('');
   if (i >= 0) slots[i] = id;
+}
+
+/** 升重：学会的那一招换成新的一重；带在身上的话，栏位里也换掉。 */
+function upgrade(run, id) {
+  const base = Content.baseOf(id);
+  const i = run.learned.techniques.findIndex((x) => Content.baseOf(x) === base);
+  if (i < 0) {
+    learn(run, id);
+    return;
+  }
+  const old = run.learned.techniques[i];
+  run.learned.techniques[i] = id;
+  const j = run.loadout.techniques.indexOf(old);
+  if (j >= 0) run.loadout.techniques[j] = id;
+}
+
+/** 拿到一样东西：新学一招、升一重，或者（三重）先插一步“二选一”。不动步骤队列以外的东西。 */
+function gain(run, id) {
+  if (BRANCH.test(id)) {
+    const base = Content.baseOf(id);
+    run.steps.unshift({ type: 'branch', base, options: Content.nextLevels(base + '+2') });
+  } else if (Content.isTechnique(id) && Content.levelOf(id) > 1) upgrade(run, id);
+  else learn(run, id);
 }
 
 function popStep(run) {
@@ -274,11 +324,31 @@ export const RunLogic = {
 
   unlearned(run, pool) {
     const all = pool === 'technique' ? Content.learnableTechniqueIds(run.weapon) : Content.passiveIds();
-    const have = pool === 'technique' ? run.learned.techniques : run.learned.passives;
+    const have = pool === 'technique' ? run.learned.techniques.map(Content.baseOf) : run.learned.passives;
     return all.filter((id) => !have.includes(id));
   },
 
+  /** 学过的秘技能再升一重的：一重的写成 '某招+2'，二重的写成 '某招+3'（挑中再二选一）。 */
+  upgradeOffers(run) {
+    const out = [];
+    for (const id of run.learned.techniques) {
+      const lv = Content.levelOf(id);
+      if (Content.nextLevels(id).length === 0) continue;
+      out.push(`${Content.baseOf(id)}+${lv + 1}`);
+    }
+    return out;
+  },
+
+  /** 候选里这一项是不是“升三重、再二选一”。 */
+  isBranchOffer: (id) => BRANCH.test(id),
+
+  /** 这一招眼下学到了第几重（学会的那个 id）；没学过返回 ''。 */
+  ownedOf: (run, base) => run.learned.techniques.find((x) => Content.baseOf(x) === base) ?? '',
+
   currentStep: (run) => run.steps[0] ?? {},
+
+  /** 按一条奖励写法（{type, pool, count…}）现抽一个步骤。路线图上的节点和打赢以后都用它；测试也直接用。 */
+  makeStep: (run, spec) => makeStep(run, spec),
 
   /** 实际能恢复多少（界面要明确显示，满体力时为 0）。 */
   healPreview(run, amount) {
@@ -298,7 +368,19 @@ export const RunLogic = {
     switch (step.type) {
       case 'pick':
         if (kind !== 'pick' || !step.options.includes(id)) return '请从候选里选一项';
-        learn(run, id);
+        run.steps.shift();
+        gain(run, id);
+        settlePhase(run);
+        break;
+      case 'upgrade':
+        if (kind !== 'upgrade' || !step.options.includes(id)) return '请挑一招来升';
+        run.steps.shift();
+        gain(run, id);
+        settlePhase(run);
+        break;
+      case 'branch':
+        if (kind !== 'branch' || !step.options.includes(id)) return '请从两条路里选一条';
+        upgrade(run, id);
         popStep(run);
         break;
       case 'fallback':
@@ -316,12 +398,13 @@ export const RunLogic = {
           heal(run, step.heal);
         } else if (kind === 'either_pick') {
           if (step.options.length === 0) heal(run, step.fallback_heal);
-          else if (step.options.includes(id)) learn(run, id);
-          else return '请从候选里选一项';
+          else if (!step.options.includes(id)) return '请从候选里选一项';
         } else {
           return '无效操作';
         }
-        popStep(run);
+        run.steps.shift();
+        if (kind === 'either_pick' && step.options.length > 0) gain(run, id);
+        settlePhase(run);
         break;
       case 'shop':
         if (kind === 'leave') {
@@ -335,9 +418,10 @@ export const RunLogic = {
           if (run.silver < item.price) return '银两不够';
           // 扣款、获得物品、购买标记一次提交
           run.silver -= item.price;
-          if (item.kind === 'potion') item.healed = heal(run, item.heal);
-          else learn(run, item.id);
           item.bought = true;
+          if (item.kind === 'potion') item.healed = heal(run, item.heal);
+          else gain(run, item.id);
+          settlePhase(run); // 买的是升三重：先去二选一，选完回到店里
         } else {
           return '无效操作';
         }
@@ -351,9 +435,10 @@ export const RunLogic = {
           if (!step.options.includes(id)) return '请从候选里选一项';
           if (run.silver < step.price) return '银两不够';
           run.silver -= step.price;
-          learn(run, id);
           step.done = true;
           step.chosen = id;
+          gain(run, id);
+          settlePhase(run);
         } else {
           return '无效操作';
         }

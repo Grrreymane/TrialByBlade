@@ -31,12 +31,19 @@ export function desiredOf(actor) {
 function extrasOf(actor, foe, kind, tid) {
   const w = mind().weights;
   const cc = Content.config().combat;
-  const x = { perk: 0, first: false, evade: false, counter: 0, touch: 0, hurts: kind !== TECHNIQUE };
+  const x = { ...NOX, hurts: kind !== TECHNIQUE };
   if (kind !== TECHNIQUE || !tid) return x;
   const t = Content.technique(tid);
   const atk = t.attack && typeof t.attack === 'object' ? t.attack : null;
   x.hurts = !!atk && atk.damage > 0;
   x.first = !!atk && !!cc.technique_first;
+  // 重数带来的：一下打几次、破防、打中回气、放了回气；运功的挨了平砍算看破
+  x.hits = t.hits ?? 1;
+  x.pierce = !!t.pierce;
+  x.qiHit = t.qi_on_hit ?? 0;
+  x.qiGain = t.qi_gain ?? 0;
+  x.lands = !!atk && (x.hurts || !!t.inflict);
+  x.channel = ['BUFF', 'HEAL', 'FOCUS'].includes(t.effect ?? '');
   if (t.effect === 'FOCUS' && !actor.bow_focus) x.perk += w.focus;
   for (const key in t.buff ?? {}) if (Rules.statusOf(actor, key) <= 0) x.perk += (w[`buff_${key}`] ?? 0) * (key === 'def' && actor.hp < actor.max_hp * 0.5 ? 1.3 : 1);
   if (t.heal > 0) x.perk += (w.heal ?? 0) * Math.min(t.heal, actor.max_hp - actor.hp) * (100 / actor.max_hp);
@@ -127,6 +134,7 @@ function optionsOf(snapshot, side, other) {
   const bow = Rules.isBow(actor);
   for (const k of kinds) {
     const base = { kind: k.kind, tid: k.tid, profile: k.profile, defMult: Rules.defenseMult(actor, k.kind, k.tid) };
+    // （每个走法最后都经过 finish：补上朝向和挪动）
     const qiBase = k.kind === DEFEND ? cc.qi_gain_defend : k.kind === TECHNIQUE ? cc.qi_gain_technique : cc.qi_gain_move_attack;
     const shotTech = k.kind === TECHNIQUE && (Content.technique(k.tid).tags ?? []).includes('BOW_SHOT');
     const shot = shotTech || (bow && k.kind === MOVE_ATTACK);
@@ -142,7 +150,7 @@ function optionsOf(snapshot, side, other) {
         if (Rules.checkCommand(snapshot, actor, probe) !== '') continue;
       }
       const common = {
-        ...base, di, dest, disp, gain: qiBase - k.cost, perk, x: extra,
+        ...base, di, dest, disp, gain: qiBase - k.cost + extra.qiGain, perk, x: extra,
         flat: k.profile ? Rules.flatBonus(actor, k.kind, disp, shot) : 0,
         // 放了箭下一回合要整弦：秘技是放了就算；普通放箭要有目标才放（在算结果时再判）
         shot, fires: shotTech,
@@ -191,10 +199,30 @@ function optionsOf(snapshot, side, other) {
       for (const c of kept) out.push({ ...common, facing: c.f, cover: c.cover });
     }
   }
+  for (const o of out) finish(o, actor.pos, other.actor.pos);
   return out;
 }
 
-const NOX = { perk: 0, first: false, evade: false, counter: 0, touch: 0, hurts: true };
+const NOX = { perk: 0, first: false, evade: false, counter: 0, touch: 0, hurts: true, hits: 1, pierce: false, qiHit: 0, qiGain: 0, lands: true, channel: false };
+
+/** 补上估分要用、每一对走法都会查的东西：最后的朝向（单位向量）；是不是在躲对面（from：自己回合开始的位置，foe：对面的）。 */
+function finish(o, from, foe) {
+  const d = Geom.dirOf(o.facing);
+  o.fx = d[0];
+  o.fy = d[1];
+  o.dodge = Rules.dodging(from, o.dest, foe);
+  return o;
+}
+
+/** a 的平砍打中 b，算不算看破（和 Rules.critOf 一样的三条）。 */
+function critOn(a, b, k) {
+  if (!k || a.kind !== MOVE_ATTACK) return false;
+  if (b.dodge || (b.x ?? NOX).channel) return true;
+  const dx = a.dest[0] - b.dest[0];
+  const dy = a.dest[1] - b.dest[1];
+  const len = Math.sqrt(dx * dx + dy * dy);
+  return len > Geom.eps && (b.fx * dx + b.fy * dy) / len <= Math.cos(k.behind_angle * Math.PI / 180) + 1e-9;
+}
 
 /** 两边各出一手，站在 A 的立场上这一回合值多少（正的对 A 好）。 */
 function valueOf(A, a, B, b, w, cc) {
@@ -203,8 +231,14 @@ function valueOf(A, a, B, b, w, cc) {
   const bx = b.x ?? NOX;
   let hitA = a.cover !== null && a.cover[ax.first ? 0 : b.di] === 1 && !bx.evade;
   let hitB = b.cover !== null && b.cover[bx.first ? 0 : a.di] === 1 && !ax.evade;
-  const dmgA = hitA && ax.hurts ? Math.min(B.actor.hp, Rules.damageAmount(a.profile.damage, a.flat, b.kind === DEFEND ? A.atkDef : A.atkNorm, b.defMult)) : 0;
-  const dmgB = hitB && bx.hurts ? Math.min(A.actor.hp, Rules.damageAmount(b.profile.damage, b.flat, a.kind === DEFEND ? B.atkDef : B.atkNorm, a.defMult)) : 0;
+  // 看破的加成、破防、一下打几次
+  const k = cc.crit;
+  const multA = (b.kind === DEFEND ? A.atkDef : A.atkNorm) * (hitA && critOn(a, b, k) ? k.mult : 1);
+  const multB = (a.kind === DEFEND ? B.atkDef : B.atkNorm) * (hitB && critOn(b, a, k) ? k.mult : 1);
+  const defA = ax.pierce && b.kind === DEFEND ? b.defMult / cc.defend_damage_mult : b.defMult;
+  const defB = bx.pierce && a.kind === DEFEND ? a.defMult / cc.defend_damage_mult : a.defMult;
+  const dmgA = hitA && ax.hurts ? Math.min(B.actor.hp, Rules.damageAmount(a.profile.damage, a.flat, multA, defA) * ax.hits) : 0;
+  const dmgB = hitB && bx.hurts ? Math.min(A.actor.hp, Rules.damageAmount(b.profile.damage, b.flat, multB, defB) * bx.hits) : 0;
   // 被先手打倒的人，如果做的不是秘技，这一下就出不来了
   if (ax.first && dmgA >= B.actor.hp && b.kind !== TECHNIQUE) hitB = false;
   if (bx.first && dmgB >= A.actor.hp && a.kind !== TECHNIQUE) hitA = false;
@@ -221,7 +255,9 @@ function valueOf(A, a, B, b, w, cc) {
     if (ax.counter && dmgB > 0 && Geom.dist(a.dest, b.dest) <= A.actor.basic.max_range + 0.4) v += w.deal * ax.counter * B.per;
   }
   // 气：这一回合之后手里的气值多少（挨打也回气；够放最贵的一招之后，再多的气就不怎么值钱了），两边相减
-  v += qiWorth(A, a.gain + (hitB ? cc.qi_gain_hit : 0), w, cc) - qiWorth(B, b.gain + (hitA ? cc.qi_gain_hit : 0), w, cc);
+  const backA = hitA && ax.lands ? ax.qiHit : 0;
+  const backB = hitB && bx.lands ? bx.qiHit : 0;
+  v += qiWorth(A, a.gain + backA + (hitB ? cc.qi_gain_hit : 0), w, cc) - qiWorth(B, b.gain + backB + (hitA ? cc.qi_gain_hit : 0), w, cc);
   // 站位：结束时离自己想保持的距离差多少
   v -= w.dist * Math.abs(Geom.dist(a.dest, b.dest) - A.desired);
   // 放了箭，下一回合整弦，动不了
@@ -280,13 +316,14 @@ function optionFromCommand(snapshot, side, other, cmd) {
     }
   }
   const qiBase = kind === DEFEND ? cc.qi_gain_defend : kind === TECHNIQUE ? cc.qi_gain_technique : cc.qi_gain_move_attack;
-  return {
+  const x = extrasOf(actor, other.actor, kind, tid);
+  return finish({
     kind, tid, profile, di, dest, facing, cover, disp, shot, fires: shotTech,
-    perk: extrasOf(actor, other.actor, kind, tid).perk, x: extrasOf(actor, other.actor, kind, tid),
+    perk: x.perk, x,
     defMult: Rules.defenseMult(actor, kind, tid),
-    gain: qiBase - (kind === DEFEND ? 0 : Rules.costOf(kind, tid)),
+    gain: qiBase - (kind === DEFEND ? 0 : Rules.costOf(kind, tid)) + x.qiGain,
     flat: profile ? Rules.flatBonus(actor, kind, disp, shot) : 0,
-  };
+  }, actor.pos, other.actor.pos);
 }
 
 function toCommand(snapshot, actor, foe, o) {
@@ -303,6 +340,9 @@ export function roll(rng) {
 }
 
 export const Mind = {
+  /** 给测试用：估分里判断看破的那一份，和 Rules.critOf 要一致。a、b：{kind, dest, disp, facing, x}。 */
+  critOnForTest: (a, aFrom, b, bFrom) => critOn(finish({ ...a }, aFrom, bFrom), finish({ ...b }, bFrom, aFrom), Content.config().combat.crit),
+
   /**
    * 替 actor 想这一回合怎么走。
    *   foe      对面那个人
