@@ -6,8 +6,8 @@
 
 **浏览器游戏（Three.js + HTML/CSS，规则 0.6.0、内容 0.9.0）。**
 
-- 试玩：https://claude.ai/artifact/ML8ath9hRPKw9cVRZ5Q8Lk（多文件页面，约 1.8 MB，最近一次更新 2026-12-02 傍晚；**线上三个角色都是第六版，对手的打算已经藏起来（打磨玩法第 1 步），对手的打法分了三档（第 2 步），一局换成了路线图（12-02），抢位分了成数、加了技能图鉴（12-02 傍晚；规则 0.5.0、内容 0.8.0，旧存档不能继续）**；只有用户自己看得到；**没有在 claude.ai 页面里实测过**）
-- 源码：**GitHub `Grrreymane/TrialByBlade`**（用户 12-02 18:02 建的公开仓库；`main` 分支，GDD 和文档在 `docs/`）。试玩页走 GitHub Pages：https://grrreymane.github.io/TrialByBlade/（推到 `main` 就先跑测试再发布）。以前对话里发过压缩包，已经过时。
+- 试玩：GitHub Pages https://grrreymane.github.io/TrialByBlade/（推到 `main` 就先跑测试再发布；12-06 已发升重和看破这一版）。claude.ai 上的旧试玩页 https://claude.ai/artifact/ML8ath9hRPKw9cVRZ5Q8Lk 停在 12-02 傍晚那一版，不再更新（删不删等用户说）。
+- 源码：**GitHub `Grrreymane/TrialByBlade`**（用户 12-02 18:02 建的公开仓库；`main` 分支，GDD 和文档在 `docs/`）。以前对话里发过压缩包，已经过时。
 
 ## 怎么来的
 
