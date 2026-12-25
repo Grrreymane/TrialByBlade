@@ -1,6 +1,6 @@
 // 第一场就是教学：先劈三个草人（1、2、3），再来真的。提示一共四句，照着做完就没了。
 import { board } from '../game/hex.js';
-import { newBattle, addFoe, refill, enrage, incoming } from '../game/battle.js';
+import { newBattle, addFoe } from '../game/battle.js';
 import { best } from '../game/search.js';
 import { W, H, START } from '../game/plans.js';
 import { HEROES } from '../game/heroes.js';
@@ -27,6 +27,7 @@ export class Guide {
     app.ui.append(this.finger, this.words);
   }
   say(text) {
+    this.app.hud.hush(); // 上一笔的大字还没散，先让开
     this.words.textContent = text;
     this.words.classList.toggle('on', !!text);
   }
@@ -79,4 +80,3 @@ export class Guide {
     this.words.remove();
   }
 }
-void refill; void enrage; void incoming;

@@ -4,7 +4,6 @@ import { buildArrow } from './figure.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const C = new THREE.Color();
-const UP = V(0, 1, 0);
 
 const basic = (color, o = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
 
@@ -182,14 +181,25 @@ export class Fx {
     if (this.light.intensity > 0.01) this.light.intensity *= Math.exp(-dt * 9);
     else this.light.intensity = 0;
   }
-  /** 开场前把各种特效的着色器先编译好，第一次放的时候不卡一下。 */
-  warm() {
-    const keep = [];
-    const at = V(0, -40, 0);
-    for (const f of [() => this.slash(at, 0), () => this.slash(at, 0, { wide: true }), () => this.cut(at, 0), () => this.ring(at), () => this.boom(at, 0.01), () => this.bolt(at), () => this.shoot(at, V(1, -40, 0)), () => this.lob(at, V(1, -40, 0)), () => this.pop(at, '一', { y: -40 })]) keep.push(f());
-    this.chips(at); this.sparks(at); this.puff(at);
-    this.light.intensity = 0;
-    return Promise.all(keep);
+  /** 开场前把各种特效真画一帧（draw），着色器先编译好，第一次放的时候不卡。画完当场收走，玩家看不见。 */
+  warm(draw) {
+    const clock = this.clock;
+    const still = () => new Promise(() => {}); // 停在半路，等着被收走
+    this.clock = { run: (sec, fn) => { fn?.(0.4); return still(); }, wait: still };
+    const at = V(), to = V(1, 0, 0);
+    this.slash(at, 0);
+    this.slash(at, 0, { wide: true });
+    this.cut(at, 0);
+    this.boom(at);
+    this.bolt(at);
+    this.shoot(at, to);
+    this.lob(at, to);
+    this.pop(at, '一');
+    this.clock = clock;
+    this.update(0);
+    draw();
+    this.clear();
+    this.stage.trauma = 0;
   }
   take(key, make) {
     if (!this.pools.has(key)) this.pools.set(key, []);
@@ -204,7 +214,7 @@ export class Fx {
   clear() {
     for (const o of [...this.live]) {
       if (o.userData.pool) this.give(o.userData.pool, o);
-      else { o.removeFromParent(); o.material?.dispose(); this.live.delete(o); }
+      else { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); this.live.delete(o); }
     }
     this.bits.list = [];
     this.light.intensity = 0;
@@ -430,21 +440,16 @@ export class Fx {
   /** 蹦出来的数字：先砸大再弹回，往上飘着淡掉。k 大小。 */
   async pop(at, text, { k = 1, y = 1.9, rise = 0.55, sec = 0.75, ...style } = {}) {
     const g = this.glyph(text, style);
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
-    s.renderOrder = 20;
+    const s = this.take('num', () => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false })); o.renderOrder = 20; return o; });
+    s.material.map = g.t;
     const h = 0.66 * k, w = (h * g.w) / g.h;
     const dx = (Math.random() - 0.5) * 0.24;
-    this.root.add(s);
-    this.live.add(s);
     await this.clock.run(sec, (t) => {
       const p = t < 0.16 ? 0.4 + (t / 0.16) * 1.0 : t < 0.32 ? 1.4 - ((t - 0.16) / 0.16) * 0.4 : 1;
       s.scale.set(w * p, h * p, 1);
       s.position.set(at.x + dx * t, y + rise * (1 - (1 - t) ** 3), at.z);
       s.material.opacity = clamp01((1 - t) / 0.35);
     });
-    this.root.remove(s);
-    this.live.delete(s);
-    s.material.dispose();
+    this.give('num', s);
   }
 }
-void UP;

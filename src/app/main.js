@@ -69,8 +69,8 @@ export class App {
     let rs = 0;
     window.addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => this.resized()); });
     this.home();
-    this.view.fx.warm();
     this.stage.tick(0.016);
+    this.view.fx.warm(() => this.stage.render());
     this.stage.render();
     hold.classList.add('gone');
     setTimeout(() => hold.remove(), 700);
@@ -409,9 +409,9 @@ if (typeof document !== 'undefined' && document.getElementById('app') && !window
     document.getElementById('app').append(h('div.boot', h('b', '论剑'), h('p', '这个浏览器打不开 3D 画面，换一个试试')));
     throw e;
   }
-  let last = performance.now();
+  let last = 0;
   const frame = (t) => {
-    const real = (t - last) / 1000;
+    const real = (t - (last || t)) / 1000;
     last = t;
     if (!document.hidden) { app.stage.tick(real); app.stage.render(); app.watch(real); }
     requestAnimationFrame(frame);

@@ -197,7 +197,7 @@ export class Stage {
   }
 
   tick(real) {
-    real = Math.min(real, 0.05);
+    real = Math.min(Math.max(real, 0), 0.05); // 浏览器报的时刻偶尔比上一次还早：当作没过去
     let dt = real * this.scale;
     if (this.hold > 0) { this.hold -= real; dt = real * 0.02; }
     this.time += dt;

@@ -196,7 +196,6 @@ export function sheetPose(species) {
 
 function packed(g, d) {
   const pos = unpack(d.pos, d.lo, d.hi);
-  const n = pos.length / 3;
   const uv = unit(d.uv);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -469,7 +468,7 @@ export function buildArtBeast(fig) {
   }
   const torso = (j.torso = group(body, 0, lift, 0));
   j.tail = group(body, S.tail[0] - S.body[0], S.tail[1] - S.body[1], S.tail[2] - S.body[2]);
-  const head = (j.head = group(torso, S.neck[0] - S.body[0], S.neck[1] - S.body[1] - lift, S.neck[2] - S.body[2]));
+  j.head = group(torso, S.neck[0] - S.body[0], S.neck[1] - S.body[1] - lift, S.neck[2] - S.body[2]);
   // 肩膀：侧面图上胳膊是从身体中线靠后一点的地方垂下来的（挺着胸），所以肩关节带一个往后的偏移
   const sx = d.rest ? (S.shoulderR[0] + S.shoulderL[0]) / 2 - S.body[0] : 0;
   const sy = (S.shoulderR[1] + S.shoulderL[1]) / 2 - S.body[1] - lift;

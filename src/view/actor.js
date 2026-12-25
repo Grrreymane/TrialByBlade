@@ -1,5 +1,5 @@
 // 棋盘上的一个人（或一件东西）：身子、动作、头上的体力牌、脚下的圈。
-import { THREE, matte, solid, weld, block } from './mat.js';
+import { THREE, matte, solid, weld } from './mat.js';
 import { make } from './cast.js';
 import { Animator } from './animator.js';
 import { STRUCK, DOWN, WINDUP } from './poses.js';
@@ -458,4 +458,3 @@ export class Actor {
     if (this.fig) for (const m of this.fig._mats.values()) m.dispose();
   }
 }
-void block;

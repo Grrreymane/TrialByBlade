@@ -1,7 +1,7 @@
 // 不打架的时候：首页三个人站成一排，客栈生着火，掌柜、郎中、乞丐站在你对面。用的是同一个台子、同一批人。
 import { THREE, mulberry, solid, matte, weld, block, boulder } from './mat.js';
 import { buildGround } from './ground.js';
-import { grass, leafGeo } from './props.js';
+import { grass } from './props.js';
 import { Actor } from './actor.js';
 import { board } from '../game/hex.js';
 import { SHEATH } from './poses.js';
@@ -187,4 +187,3 @@ export class Vignette {
     this.frameScene();
   }
 }
-void leafGeo;

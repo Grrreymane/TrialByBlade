@@ -1,6 +1,6 @@
 // 三个场地。每个给出：光和雾（mood）、石板的颜色（pal）、四边的摆设。
 // 摆设按“后、左、右、前”四组放，跟着镜头走；棋盘横竖一换，四组往外挪到新的边上就行。
-import { THREE, mulberry, at, many, matte, jitter, solid, CLOUD } from './mat.js';
+import { THREE, mulberry, CLOUD } from './mat.js';
 import * as P from './props.js';
 import { ART_SELF } from './beast_art.js';
 
@@ -123,4 +123,3 @@ export function buildScene(name, stage, seed = 3) {
   };
   return { group, layout, pal: S.pal, mood: S.mood, block: S.block, cliff: S.cliff ?? 0 };
 }
-void at; void many; void matte; void jitter; void solid;

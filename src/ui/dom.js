@@ -3,7 +3,7 @@ export function h(spec, props, ...kids) {
   const [tag, ...classes] = spec.split('.');
   const el = document.createElement(tag || 'div');
   if (classes.length) el.className = classes.join(' ');
-  if (props && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) {
+  if (props !== null && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) { // 数字 0 也是内容
     kids.unshift(props);
     props = null;
   }

@@ -343,13 +343,13 @@ export class Fight {
     this.peeked = f.id;
     const a = this.view.actors.get(f.id);
     if (!a) return false;
-    const p = this.stage.toScreen(this.view.world(a.pos, a.tall + 0.5));
     const extra = [];
     if (f.stun > 0) extra.push('定住了');
     if (f.poison > 0) extra.push(`中毒，每回合掉 ${f.poison} 点`);
     if (f.ward > 0) extra.push('有护体，挡一下');
     if (!f.mad && FOES[f.type].atk) extra.push('还没发怒，不会打你');
-    this.hud.foe(p, f, extra);
+    const spot = (o, high) => { const top = this.stage.toScreen(this.view.world(o.pos, high)), foot = this.stage.toScreen(this.view.world(o.pos, 0)); return { x: top.x, top: top.y, foot: foot.y }; };
+    this.hud.foe(f, extra, spot(a, a.tall + 0.5), spot(this.view.hero, 1.9));
     return true;
   }
 }

@@ -77,7 +77,6 @@ function grain() {
   if (grainTex) return grainTex;
   const N = 256;
   const n1 = noise2(11), n2 = noise2(23), n3 = noise2(37);
-  const wrap = (f, x, y, k) => f(((x / N) * k) % k, ((y / N) * k) % k);
   const tile = (f, x, y, k) => {
     // 四角混合，拼接处不露缝
     const u = x / N, v = y / N;
@@ -85,7 +84,6 @@ function grain() {
     const su = 1 - u, sv = 1 - v;
     return (a * u + b * su) * v + (c * u + d * su) * sv;
   };
-  void wrap;
   const px = new Uint8Array(N * N * 4);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const a = tile(n1, x, y, 5) * 0.5 + tile(n2, x, y, 13) * 0.3 + tile(n3, x, y * 2.2, 41) * 0.2;
@@ -168,7 +166,6 @@ export function buildGround(B, terr, pal, seed = 7, off = null) {
     if (area(poly) < 0) poly.reverse();
     poly = chip(poly, rng, isCell ? 0.05 : 0.07, isCell ? 0.17 : 0.34);
     if (isCell && terr[i] === 2) { polys[i] = { hole: poly }; continue; }
-    const far = Math.hypot(sites[i][0], sites[i][1]);
     const y = isCell ? 0 : -0.075 - rng() * 0.05 - (i >= ringEnd ? rng() * 0.04 : 0);
     const tx = (rng() - 0.5) * (isCell ? 0.022 : 0.05), tz = (rng() - 0.5) * (isCell ? 0.022 : 0.05);
     const [cx, cz] = sites[i];
@@ -196,7 +193,6 @@ export function buildGround(B, terr, pal, seed = 7, off = null) {
       S.tri(lift(I[k0]), lift(I[(k0 + k) % n]), lift(I[(k0 + k + 1) % n]), c);
     }
     if (isCell) polys.push({ rim: Q.map((p) => lift(p, 0.014)), c: lift([cx, cz], 0.014) });
-    void far;
   }
   const group = new THREE.Group();
   const stoneMat = dress(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: grain() }));

@@ -6,9 +6,9 @@ import { Actor, lootMesh } from './actor.js';
 import { Trail, heat } from './trail.js';
 import { buildGround, Marks } from './ground.js';
 import { buildScene } from './scenes.js';
-import { grass, rocks, waterMaterial } from './props.js';
+import { grass, waterMaterial } from './props.js';
 import { make } from './cast.js';
-import { FINISH, SHEATH, GUARD } from './poses.js';
+import { FINISH, SHEATH } from './poses.js';
 import { board } from '../game/hex.js';
 import { ROCK, PIT, dangerMap, incoming, threatens, foeById } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
@@ -409,7 +409,6 @@ export class BattleView {
   async runBody(run, pend, kind) {
     const H = this.hero, C = this.clock, fx = this.fx, S = this.stage;
     const steps = run.filter((e) => e.t === 'step' || e.t === 'thrust').length;
-    const wide = run.some((e) => e.sweep);
     H.turning = 40;
     let done = 0;
     const burn = () => { done++; const from = (done - 1) / steps, to = done / steps; return (u) => this.trail.burn(lerp(from, to, u) * 0.98); };
@@ -468,7 +467,6 @@ export class BattleView {
         await C.run(0.08, (u) => H.at(lerp(p.x, q.x, u), lerp(p.z, q.z, u)));
       }
     }
-    void wide;
     this.trail.clear();
     H.turning = 14;
   }
@@ -887,7 +885,6 @@ export class BattleView {
   async rout() {
     const C = this.clock;
     this.idleMarks();
-    const jobs = [];
     for (const a of this.actors.values()) {
       if (a.gone) continue;
       a.gone = true;
@@ -899,12 +896,10 @@ export class BattleView {
       a.face(Math.atan2(-dz, dx));
       a.anim.calm(false, 0);
       a.anim.run(0.08);
-      jobs.push(C.wait(Math.random() * 0.25).then(() => C.run(0.7, (u) => { a.at(x0 + (dx / l) * u * 6, z0 + (dz / l) * u * 6); a.anim.advance(0.12); if (u > 0.55) a.fig.setOpacity(1 - (u - 0.55) / 0.45); })).then(() => this.drop(a)));
+      C.wait(Math.random() * 0.25).then(() => C.run(0.7, (u) => { a.at(x0 + (dx / l) * u * 6, z0 + (dz / l) * u * 6); a.anim.advance(0.12); if (u > 0.55) a.fig.setOpacity(1 - (u - 0.55) / 0.45); })).then(() => this.drop(a));
     }
     this.stage.push(this.world(this.hero.pos), 1.5);
     this.hero.anim.hold(SHEATH[this.hero.fig.style], 0.2);
     await C.wait(1.0);
-    void jobs;
   }
 }
-void GUARD;

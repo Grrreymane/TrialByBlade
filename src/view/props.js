@@ -1,5 +1,5 @@
 // 摆设：墙、兵器架、井、树、灯、旗……全部用代码搭，低多边形，颜色画在顶点上。
-import { THREE, matte, solid, many, at, block, boulder, weld, mulberry, jitter, tuft, dress, TIME } from './mat.js';
+import { THREE, matte, solid, many, at, block, boulder, weld, jitter, tuft, dress, TIME } from './mat.js';
 
 const hex = (c) => new THREE.Color(c);
 const cyl = (r0, r1, h, n = 7) => new THREE.CylinderGeometry(r1, r0, h, n).translate(0, h / 2, 0);
@@ -319,7 +319,6 @@ export function drift(rng, n, { box = [22, 7, 18], size = 0.09, color = 0xffffff
   mesh.renderOrder = 6;
   return mesh;
 }
-void mulberry;
 
 /** 一丛竹子：竹竿一节一节，上半截挂着一簇簇竹叶。 */
 export function bamboo(rng, { n = 9, spread = 1.5, h = 6.5, stalk = 0x5f8a58, leaf = [0x4f7d50, 0x67935a, 0x3f6a48], lean = 0.12 } = {}) {

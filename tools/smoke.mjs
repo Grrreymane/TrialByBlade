@@ -41,10 +41,50 @@ const drag = async (p, cells, up = true) => {
   for (const q of pts.slice(1)) await p.mouse.move(...q, { steps: 5 });
   if (up) await p.mouse.up();
 };
+/** 让一个敌人站遍每一格、自己也换几处站，看他的说明牌：不压住自己，不跑出画面。返回有毛病的。 */
+const tips = (p) => p.evaluate(() => {
+  const { fight, view, stage, hud } = window.__app, s = fight.s, B = view.B, H = view.hero, bad = [];
+  const f = s.foes[0], a = view.actors.get(f.id), home = s.hero.at, was = f.at, rest = s.foes;
+  s.foes = [f];
+  hud.tip.style.transition = 'none';
+  let n = 0;
+  for (const me of [home, 0, B.n - 1, Math.floor(B.n / 2), 7]) {
+    H.at(B.x[me], B.z[me]);
+    const at = (y) => stage.toScreen(view.world(H.pos, y)), x = at(1).x, top = at(1.7).y, foot = at(0).y, w = (foot - top) * 0.22;
+    for (let c = 0; c < B.n; c++) {
+      if (c === me) continue;
+      f.at = c;
+      a.at(B.x[c], B.z[c]);
+      fight.peek(c);
+      const r = hud.tip.getBoundingClientRect();
+      n++;
+      if (r.left < x + w && r.right > x - w && r.top < foot && r.bottom > top) bad.push(`我在 ${me} 他在 ${c}：压住自己`);
+      if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(`我在 ${me} 他在 ${c}：出了画面`);
+    }
+  }
+  s.foes = rest;
+  f.at = was;
+  a.at(B.x[was], B.z[was]);
+  H.at(B.x[home], B.z[home]);
+  hud.foe(null);
+  hud.tip.style.transition = '';
+  return { n, bad: bad.length, first: bad.slice(0, 5) };
+});
 const state = (p, f = '') => p.evaluate((k) => { const s = window.__app.fight.s; return JSON.parse(JSON.stringify(k ? s[k] : s)); }, f);
 const plan = (p) => p.evaluate(() => window.__best(window.__app.fight.s, 1200));
 
 let { ctx, p } = await open([1280, 720]);
+await check('打开那一刻：台上没有特效，镜头不晃，时间不倒流', async () => {
+  const r = await p.evaluate(() => {
+    const { stage, view } = window.__app;
+    const out = { live: view.fx.live.size, bits: view.fx.bits.list.length, shake: stage.trauma, jobs: view.clock.jobs.length, back: 0 };
+    const t = stage.time;
+    stage.tick(-0.8); // 浏览器报的第一帧时刻可能比现在还早
+    out.back = Math.min(0, stage.time - t);
+    return out;
+  });
+  assert.deepEqual(r, { live: 0, bits: 0, shake: 0, jobs: 0, back: 0 });
+});
 await check('首页：点出发，第一次玩先进教学', async () => {
   await p.click('.title .go');
   await calm(p);
@@ -71,6 +111,11 @@ await check('路线图：点一个能走的节点，开打', async () => {
   await step(p, 0.6);
   assert.equal(await mode(p), 'plan');
   assert.equal(await p.evaluate(() => window.__app.view.fx.live.size), 0, '上一场的特效还留在场上');
+});
+await check('敌人的说明牌：不压住自己，不跑出画面', async () => {
+  const r = await tips(p);
+  assert.ok(r.n > 150);
+  assert.equal(r.bad, 0, JSON.stringify(r));
 });
 await check('往回拖会收短；拖回自己身上、松手，什么也不发生', async () => {
   const before = JSON.stringify(await state(p));
@@ -198,9 +243,12 @@ await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出�
   await p.evaluate(() => { const a = window.__app; a.store.guide = true; a.pickHero('fox'); });
   await p.click('.title .go');
   await calm(p);
+  assert.equal(await p.textContent('.purse .num'), '0'); // 没钱也要写着 0
   await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
   await calm(p);
   await step(p, 0.6);
+  const t = await tips(p);
+  assert.equal(t.bad, 0, JSON.stringify(t));
   const cell = await p.evaluate(() => { const a = window.__app, s = a.fight.s, B = a.view.B; return B.ring(s.hero.at, 1).find((c) => s.terr[c] === 0 && !s.foes.some((f) => f.at === c)); });
   await p.touchscreen.tap(...(await at(p, cell)));
   await settle(p);

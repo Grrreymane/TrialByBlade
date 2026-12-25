@@ -1,6 +1,6 @@
 // 战斗以外的界面。每个函数搭一页 DOM，按钮按下去调 act 里的事。字尽量少。
-import { h, clear, svg } from './dom.js';
-import { icon, iconText } from './icons.js';
+import { h, svg } from './dom.js';
+import { icon } from './icons.js';
 import { seal, NUM, FOE_LINE, shoutOf } from './hud.js';
 import { ARTS, SCHOOLS, compile } from '../game/arts.js';
 import { HEROES } from '../game/heroes.js';
@@ -251,4 +251,3 @@ export function pausePage(app) {
 export function sharePage(app, text) {
   return h('div.modal', h('div.box.share', h('header', h('h2', '战绩'), btn('nav', () => app.close(), icon('close'))), h('pre', text), btn('go', (e) => app.copy(text, e.currentTarget), '复制')));
 }
-void clear; void iconText;

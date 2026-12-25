@@ -156,8 +156,9 @@ export class Hud {
     void this.big.offsetWidth;
     this.big.className = `shout on t${n >= 9 ? 3 : n >= 5 ? 2 : 1}`;
     clearTimeout(this.bigT);
-    this.bigT = setTimeout(() => { this.big.className = 'shout'; }, 1500);
+    this.bigT = setTimeout(() => this.hush(), 1500);
   }
+  hush() { this.big.className = 'shout'; }
 
   /** 笔尖旁边的小牌：连了几个；停在这会掉几点。 */
   point(at, { n = 0, loss = 0, note = '' } = {}) {
@@ -173,15 +174,23 @@ export class Hud {
     this.tag.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     this.tag.classList.add('on');
   }
-  foe(at, f, extra = []) {
+  /** 敌人的说明牌。him、me：他和你在屏幕上站的地方 {x, top, foot}。头上、脚下、右边、左边，挑一处不挡着你的。 */
+  foe(f, extra = [], him = null, me = null) {
     if (!f) { this.tip.classList.remove('on'); return; }
     const d = FOES[f.type];
     clear(this.tip).append(h('b', d.name), h('p', FOE_LINE[f.type]), ...extra.map((x) => h('p.x', x)));
-    const w = this.root.clientWidth;
-    // 站在最上面一排的，牌子放到他脚下去
-    const low = at.y < 150;
-    this.tip.classList.toggle('below', low);
-    this.tip.style.transform = `translate(${Math.round(Math.max(100, Math.min(w - 100, at.x)))}px, ${Math.round(at.y + (low ? 150 : 0))}px)`;
+    const W = this.root.clientWidth, H = this.root.clientHeight, w = this.tip.offsetWidth, t = this.tip.offsetHeight;
+    const wide = (p) => (p.foot - p.top) * 0.3; // 人有多宽
+    const fit = (v, max) => Math.max(8, Math.min(max - 8, v));
+    const mid = fit((him.top + him.foot) / 2 - t / 2, H - t);
+    const over = (x, y, p) => Math.max(0, Math.min(x + w, p.x + wide(p)) - Math.max(x, p.x - wide(p))) * Math.max(0, Math.min(y + t, p.foot) - Math.max(y, p.top));
+    let best = null;
+    for (const [i, [x, y]] of [[him.x - w / 2, him.top - t - 10], [him.x - w / 2, him.foot + 12], [him.x + wide(him) + 16, mid], [him.x - wide(him) - 16 - w, mid]].entries()) {
+      const px = fit(x, W - w), py = fit(y, H - t);
+      const cost = over(px, py, me) * 9 + over(px, py, him) + (py < 54 || py + t > H - 90 ? 900 : 0) + i; // 上下两条也尽量别压
+      if (!best || cost < best.cost) best = { px, py, cost };
+    }
+    this.tip.style.transform = `translate(${Math.round(best.px)}px, ${Math.round(best.py)}px)`;
     this.tip.classList.add('on');
   }
   /** 屏幕中间一句短话。 */

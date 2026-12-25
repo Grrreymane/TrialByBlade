@@ -62,8 +62,7 @@ export function compile(owned) {
   for (const id in owned) {
     const a = ARTS[id];
     if (!a || !owned[id]) continue;
-    const { hp, ...rest } = a.lv[Math.min(owned[id], a.lv.length) - 1];
-    void hp;
+    const { hp, ...rest } = a.lv[Math.min(owned[id], a.lv.length) - 1]; // hp 是体力上限，学到的时候就加上了，不进战斗
     put(rest);
     count[a.school] = (count[a.school] ?? 0) + owned[id];
   }
