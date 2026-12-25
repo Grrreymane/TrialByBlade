@@ -17,6 +17,7 @@ import { ARTS } from '../game/arts.js';
 import { BOSS, HEAT } from '../game/plans.js';
 
 const SCENE = ['yard', 'bamboo', 'snow'];
+const PLAY_URL = 'https://grrreymane.github.io/TrialByBlade/'; // 战绩里带的试玩地址
 const HERO_IDS = ['tiger', 'wolf', 'fox'];
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const seedOf = (text) => [...text].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7);
@@ -385,7 +386,7 @@ export class App {
     this.finish();
   }
   share(r) {
-    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat ? `${r.heat} 重天` : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　最长一笔 ${r.stats.best}　共 ${r.stats.turns} 笔\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${location.origin + location.pathname}`;
+    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat ? `${r.heat} 重天` : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　最长一笔 ${r.stats.best}　共 ${r.stats.turns} 笔\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${PLAY_URL}`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text: line }).catch(() => this.modal(Page.sharePage(this, line)));
     else this.modal(Page.sharePage(this, line));
   }

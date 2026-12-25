@@ -2,12 +2,20 @@
 // 用法：node tools/shot.mjs <page.html?query> <out.png> [宽x高] [等待毫秒] [--touch]
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire('/opt/npm-tools/node_modules/');
-const { chromium } = require('playwright');
+/** Playwright：先找项目里装的，再找这台机器公用的。 */
+function playwright() {
+  for (const from of [import.meta.url, '/opt/npm-tools/node_modules/']) {
+    try { return createRequire(from)('playwright'); } catch { /* 换下一处找 */ }
+  }
+  throw new Error('没有 Playwright：先 npm i -D playwright');
+}
+const { chromium } = playwright();
+const CHROME = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((f) => existsSync(f)); // 都没有就用 Playwright 自带的
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.css': 'text/css' };
 
@@ -30,7 +38,7 @@ export function serve() {
 
 export async function launch() {
   return chromium.launch({
-    executablePath: '/usr/bin/google-chrome',
+    executablePath: CHROME,
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars', '--disable-background-networking', '--disable-sync', '--no-first-run', '--disable-component-update', '--disable-features=IdentityConsistency,AccountConsistency,OptimizationHints'],
   });
 }
