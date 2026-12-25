@@ -1,21 +1,18 @@
-// 打包：src/main.js → dist/index.js，另有一个只给开发看的美术实验页 lab。
-// 用法：node tools/build.mjs [--dev]   （--dev 不压缩，带 lab 页）
+// 打包：src/app/main.js → dist/。
+// 用法：node tools/build.mjs [--dev]   （--dev 不压缩，另外出两页：dev.html 直接开一场，lab.html 看人物）
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, copyFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dev = process.argv.includes('--dev');
 const out = join(root, 'dist');
+rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const entries = {};
-if (existsSync(join(root, 'src/main.js'))) entries.index = join(root, 'src/main.js');
-if (dev && existsSync(join(root, 'src/lab.js'))) entries.lab = join(root, 'src/lab.js');
-if (dev && existsSync(join(root, 'src/lab2.js'))) entries.lab2 = join(root, 'src/lab2.js');
-if (dev && existsSync(join(root, 'src/lab3.js'))) entries.lab3 = join(root, 'src/lab3.js');
-if (dev && existsSync(join(root, 'src/dev.js'))) entries.dev = join(root, 'src/dev.js');
+const entries = { index: join(root, 'src/app/main.js') };
+if (dev) Object.assign(entries, { dev: join(root, 'src/app/dev.js'), lab: join(root, 'src/app/lab.js') });
 
 await build({
   entryPoints: entries,
@@ -25,22 +22,25 @@ await build({
   target: ['es2022'],
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
-  loader: { '.json': 'json', '.css': 'text', '.svg': 'text', '.webp': 'dataurl' },
+  loader: { '.json': 'json', '.css': 'text', '.webp': 'dataurl' },
   logLevel: 'warning',
 });
 
-const page = (title, script, extra = '') => `<!doctype html>
+const page = (title, script) => `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#ebe3cf">
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#2a2321">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="论剑：画一笔，斩一路。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 0h20l6 6v20l-6 6H6l-6-6V6z' fill='%23b5382c'/%3E%3Cpath d='M25 5l2 2-2 6-11 11-5-5L20 8zM8 19l5 5-2 2-1.500-1.500L7 27l-2-2 2.500-2.500L6 21z' fill='%23fff1dc'/%3E%3C/svg%3E">
+<link rel="preload" href="./title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./body.woff2" as="font" type="font/woff2" crossorigin>
 <title>${title}</title>
 <style>
-html, body { margin: 0; height: 100%; background: #ebe3cf; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: #2a2321; overflow: hidden; overscroll-behavior: none; }
 #app { position: fixed; inset: 0; }
-${extra}
 </style>
 </head>
 <body>
@@ -49,15 +49,11 @@ ${extra}
 </body>
 </html>
 `;
-
-if (entries.index) writeFileSync(join(out, 'index.html'), page('论剑', 'index.js'));
-if (entries.lab) writeFileSync(join(out, 'lab.html'), page('论剑 · 美术实验', 'lab.js'));
-if (entries.lab2) writeFileSync(join(out, 'lab2.html'), page('论剑 · 试', 'lab2.js'));
-if (entries.lab3) writeFileSync(join(out, 'lab3.html'), page('论剑 · 人物', 'lab3.js'));
-if (entries.dev) writeFileSync(join(out, 'dev.html'), page('论剑 · 开发', 'dev.js'));
-
-const fonts = join(root, 'assets/fonts');
-if (existsSync(fonts)) {
-  for (const f of readdirSync(fonts)) if (f.endsWith('.woff2')) copyFileSync(join(fonts, f), join(out, f));
+writeFileSync(join(out, 'index.html'), page('论剑', 'index.js'));
+if (dev) {
+  writeFileSync(join(out, 'dev.html'), page('论剑 · 开一场', 'dev.js'));
+  writeFileSync(join(out, 'lab.html'), page('论剑 · 人物', 'lab.js'));
 }
+const fonts = join(root, 'assets/fonts');
+for (const f of readdirSync(fonts)) if (f.endsWith('.woff2')) copyFileSync(join(fonts, f), join(out, f));
 console.log('built:', Object.keys(entries).join(', '), dev ? '(dev)' : '');

@@ -1,0 +1,53 @@
+// 开发页：直接开一场。dev2.html?hero=tiger&ch=0&depth=2&kind=battle&seed=1&manual=1（manual：时间由脚本一帧帧推）
+import css from '../ui/style.css';
+import { h } from '../ui/dom.js';
+import { Stage } from '../view/stage.js';
+import { BattleView } from '../view/battle_view.js';
+import { artReady } from '../view/beast_art.js';
+import { Hud } from '../ui/hud.js';
+import { Fight } from './fight.js';
+import { planFor, START, BOSS } from '../game/plans.js';
+import { newBattle } from '../game/battle.js';
+import { best } from '../game/search.js';
+import { HEROES } from '../game/heroes.js';
+import { compile } from '../game/arts.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+document.head.append(h('style', css));
+const app = document.getElementById('app');
+const stage = new Stage(app, q.get('q') ?? 'mid');
+const touch = h('div.touch');
+const ui = h('div.ui');
+app.append(touch, ui);
+await Promise.all([artReady, document.fonts.load('40px LjTitle', '武侠'), document.fonts.load('20px LjBody', '武侠')]);
+const sound = new Proxy({}, { get: () => () => {} });
+let fight = null;
+const hud = new Hud(ui, { ult: () => fight.ult(), guard: () => fight.guard(), undo: () => fight.undo(), menu() {}, art() {} });
+const view = new BattleView(stage, sound, { count: (n) => hud.count(n), shout: (n) => hud.shout(n), hurt: () => hud.kick(hud.hearts) });
+fight = new Fight({ view, hud, stage, sound, el: touch });
+const hero = q.get('hero') ?? 'tiger';
+const ch = num('ch', 0), kind = q.get('kind') ?? 'battle';
+const p = planFor(kind, ch, num('depth', 2), 0, { rng: num('seed', 1) });
+const arts = Object.fromEntries((q.get('arts') ?? '').split(',').filter(Boolean).map((x) => [x.split(':')[0], Number(x.split(':')[1] ?? 1)]));
+const s = newBattle({ ...p, act: ch, seed: num('seed', 1) * 7 + 3, mods: compile(arts).mods, hero: { kind: hero, at: START, hp: HEROES[hero].hp, max: HEROES[hero].hp, edge: 1 + ch, qiMax: HEROES[hero].qi, ult: num('ult', 0) } });
+fight.start(s, { scene: q.get('scene') ?? 'yard', seed: num('seed', 1), arts, boss: kind === 'boss' ? BOSS[ch] : null, undo: 3, onEnd: (r) => { window.__over = r.over; } });
+window.__lj = { stage, view, hud, fight, best };
+const manual = q.has('manual');
+let last = performance.now();
+const frame = (t) => {
+  const dt = Math.min(0.05, (t - last) / 1000);
+  last = t;
+  stage.tick(dt);
+  stage.render();
+  requestAnimationFrame(frame);
+};
+/** 一帧帧推：每步 1/60 秒，推 n 步，最后画一张。 */
+window.__step = async (sec, draw = true) => {
+  const n = Math.round(sec * 60);
+  for (let i = 0; i < n; i++) { stage.tick(1 / 60); await new Promise((r) => { const m = new MessageChannel(); m.port1.onmessage = () => r(); m.port2.postMessage(0); }); }
+  if (draw) stage.render();
+};
+if (manual) { await window.__step(0.6); } else requestAnimationFrame(frame);
+window.addEventListener('resize', () => stage.resize());
+window.__ready = true;

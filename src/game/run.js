@@ -3,10 +3,11 @@ import { Rng, stream } from './rng.js';
 import { ARTS, compile } from './arts.js';
 import { HEROES } from './heroes.js';
 import { newBattle } from './battle.js';
-import { planFor, START } from './plans.js';
+import { planFor, heatSum, START } from './plans.js';
 
 export const SAVE_VERSION = 1;
 const LAYERS = 6; // 每章五层，加一层掌门
+const UNDO = 1; // 一章能悔几次棋
 
 /** 每一层放哪些节点。 */
 const ROWS = [
@@ -53,9 +54,10 @@ export function makeMap(seed, ch) {
 
 export function newRun(hero, seed, heat = 0, daily = '') {
   const h = HEROES[hero];
+  const hot = heatSum(heat);
   const run = {
     v: SAVE_VERSION, seed, hero, heat, daily,
-    hp: h.hp - (heat >= 5 ? 1 : 0), max: h.hp - (heat >= 5 ? 1 : 0), edge: 1, ultLv: 1, silver: 0, arts: {}, undo: 1,
+    hp: h.hp + hot.max, max: h.hp + hot.max, edge: 1, ultLv: 1, silver: 0, arts: {}, undo: Math.max(0, UNDO + hot.undo),
     ch: 0, map: makeMap(seed, 0), at: '', trail: [], phase: 'map', battle: null, offer: null,
     rng: { reward: Rng.seed(seed, 1), event: Rng.seed(seed, 2) },
     stats: { kills: 0, best: 0, turns: 0, battles: 0, clean: 0 },
@@ -75,7 +77,7 @@ export function enter(run, id) {
   if (!options(run).includes(id)) return false;
   const n = node(run, id);
   run.at = id;
-  run.trail.push({ ch: run.ch, kind: n.kind });
+  run.trail.push({ ch: run.ch, id: n.id, kind: n.kind });
   if (n.kind === 'battle' || n.kind === 'elite' || n.kind === 'boss') {
     run.phase = 'battle';
     run.battle = startBattle(run, n);
@@ -84,7 +86,7 @@ export function enter(run, id) {
     run.offer = makeShop(run);
   } else if (n.kind === 'rest') {
     run.phase = 'rest';
-    run.offer = { heal: 2 };
+    run.offer = { heal: 2 + heatSum(run.heat).heal };
   } else {
     run.phase = 'event';
     run.offer = makeEvent(run);
@@ -194,6 +196,7 @@ export function forward(run) {
   run.phase = 'map';
   if (n.kind === 'boss') {
     run.ch++;
+    run.undo = Math.max(run.undo, UNDO + heatSum(run.heat).undo); // 过一章，悔棋补回来
     run.map = makeMap(run.seed, run.ch);
     run.at = '';
   }

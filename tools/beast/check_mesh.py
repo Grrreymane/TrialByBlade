@@ -14,7 +14,6 @@
 最后一行是整个角色的面数和预算。有任何一项不过，进程以 1 退出。
 
 这里查不出来的：部件之间互相穿插、从外面能不能看到面的背面——那两样在实验页里看（lab.html?…&wire=1、&inside=1），
-tools/model_views.mjs 会把它们拍出来并且数红色的像素。
 """
 import sys, os, json, base64
 import numpy as np

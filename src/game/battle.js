@@ -8,6 +8,8 @@ import { FOES } from './foes.js';
 
 export const FLOOR = 0, ROCK = 1, PIT = 2;
 export const SHI_CAP = 3; // 收笔时剩下的气，最多存成几点势
+export const LADDER = 3; // 场上至少留几个能从小砍到大的
+export const TIRED = 12; // 头目、掌门打到第几回合力竭，往后每一下都翻倍（拖不死人）
 export const ULT_COST = 12; // 斩倒几个攒满绝学
 
 export function clone(s) {
@@ -75,7 +77,17 @@ export function refill(s, ev, flow) {
       if (v > bv) { bv = v; best = c; }
     }
     if (best < 0) return;
-    addFoe(s, type, best, R.weighted(p.hp) * (FOES[type].big ?? 1), ev);
+    let hp = R.weighted(p.hp) * (FOES[type].big ?? 1);
+    // 场上总要有几个砍得动的：从你的剑锋起，一个比一个多一点，好让这一笔起得了头
+    const base = s.hero.edge + (s.mods.edge ?? 0);
+    const soft = (n) => s.foes.filter((f) => !FOES[f.type].thing && f.hp + (FOES[f.type].armor ?? 0) <= base + n).length;
+    for (let q = 0; q < LADDER; q++) {
+      if (hp <= base + q || soft(q) > q) continue;
+      hp = base + q;
+      if (FOES[type].armor || FOES[type].big) type = 'lou';
+      break;
+    }
+    addFoe(s, type, best, hp, ev);
   }
 }
 
@@ -285,9 +297,10 @@ function cut(c, f, d) {
   const back = turn(f.dir, d) === 0;
   const weak = f.open >= 0 && f.open === opposite(d);
   if (back && m.back) dmg *= 1 + m.back;
-  if (weak) dmg *= 2;
+  if (weak || (def.chief && s.turn > TIRED)) dmg *= 2;
   if (m.last && s.hero.hp <= m.last) dmg *= 2;
   if (f.stun > 0 && m.press) dmg *= 1 + m.press;
+  if (def.chief && weak) f.open = -1; // 破绽一笔里只管一下，他立刻护住
   c.cuts++;
   c.shi += 1 + (m.snow ?? 0);
   if (m.sting && c.cuts % 3 === 0) c.shi += m.sting;
@@ -587,7 +600,10 @@ export function enemyPhase(s0, plot = null) {
   refill(s, ev, s.plan.flow ?? 0);
   if (!awed) enrage(s, ev);
   const boss = chiefOf(s);
-  if (boss) openUp(s, boss);
+  if (boss) {
+    openUp(s, boss);
+    if (s.turn === TIRED + 1) ev.push({ t: 'tired', foe: boss.id });
+  }
   s.hero.qi = s.hero.qiMax + (m.qi ?? 0);
   s.hero.hopped = false;
   if (m.wall && s.hero.guard < 1) {
@@ -648,11 +664,13 @@ function act(s, f, ev, plot) {
     return;
   }
   // 郎中：给一个同伴套一层护体
-  if (def.ward) {
+  // （一个郎中只顾得上一个：上一个的护体还在，就不再套）
+  if (def.ward && !s.foes.some((g) => g.ward > 0 && g.by === f.id)) {
     const mates = s.foes.filter((g) => g !== f && !FOES[g.type].ward && !FOES[g.type].thing && g.ward < 1);
     if (mates.length) {
       mates.sort((a, b) => Number(b.mad) - Number(a.mad) || B.dist(a.at, f.at) - B.dist(b.at, f.at) || a.id - b.id);
       mates[0].ward = 1;
+      mates[0].by = f.id;
       ev.push({ t: 'bless', foe: f.id, to: mates[0].id });
     }
   }

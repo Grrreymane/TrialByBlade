@@ -1,372 +1,243 @@
-// 战斗以外的页面：标题、选兵器、路上（选下一站、整理行囊）、战后的传艺 / 商店 / 研习、结局。
-import { h, clear } from './dom.js';
-import { icon, artFor, weaponArt, healArt } from './art.js';
-import { describe, tipOf, punch, weaponStats, num, changesOf, prevLevelOf, isBranchOffer } from './texts.js';
-import { Content } from '../core/content.js';
-import { RunLogic } from '../run/run_logic.js';
-import { portrait } from '../view/portraits.js';
-import { mapHubPage, pathTrail } from './map_page.js';
+// 战斗以外的界面。每个函数搭一页 DOM，按钮按下去调 act 里的事。字尽量少。
+import { h, clear, svg } from './dom.js';
+import { icon, iconText } from './icons.js';
+import { seal, NUM, FOE_LINE, shoutOf } from './hud.js';
+import { ARTS, SCHOOLS, compile } from '../game/arts.js';
+import { HEROES } from '../game/heroes.js';
+import { FOES } from '../game/foes.js';
+import { BOSS, HEAT } from '../game/plans.js';
+import { EVENTS, options, node, canRaise } from '../game/run.js';
+import { snap } from './snap.js';
 
-const KIND_CLASS = { 秘技: 't', 心法: 'p', 轻功: 'q' };
+const WEAPON = { tiger: 'sword', wolf: 'spear', fox: 'bow' };
+export const CHAPTERS = [['第一章', '武馆石院'], ['第二章', '竹林月夜'], ['第三章', '雪岭之巅']];
+const btn = (cls, on, ...kids) => {
+  const p = kids[0] && typeof kids[0] === 'object' && !(kids[0] instanceof Node) && !Array.isArray(kids[0]) ? kids.shift() : {};
+  return h('button.' + cls, { onclick: on, ...p }, ...kids);
+};
+const purse = (n) => h('span.purse', icon('coin'), h('b.num', n));
 
-/** 秘技名字旁边的“二重 / 三重”小印；一重没有。 */
-export const levelBadge = (id) => (Content.isTechnique(id) && Content.levelOf(id) > 1 ? h('span.lv', Content.levelOf(id) === 2 ? '二重' : '三重') : null);
-
-/**
- * 一张秘技 / 心法的牌：上面是图，下面是名字和一句话；细则在提示里。
- * 升重的牌：左上角写“升二重 / 升三重”，那一句话换成“改了什么”（伤 20 → 24）；“升三重”写两条路的名字。
- * opts.delta：三重的两条路——一句话之外，再写一行它比二重改了什么。
- */
-export function itemCard(app, id, weaponId, opts = {}) {
-  const d = describe(id);
-  const up = !!d.level;
-  const shown = isBranchOffer(id) ? `${Content.baseOf(id)}+2` : id; // 图、气耗照二重画
-  const delta = up ? changesOf(prevLevelOf(id), shown).join(' · ') : '';
-  const line = up && Content.levelOf(id) === 2 ? delta : d.desc;
-  const el = h('div.card' + (up ? '.up' : ''), { onclick: opts.onPick },
-    h('span.kind.' + (up ? 'u' : KIND_CLASS[d.kind] ?? 't'), up && !opts.delta ? `升${d.level}` : up ? d.level : d.kind),
-    opts.price ? h('span.price', { html: icon('coin', 16) }, opts.price) : null,
-    h('div.pic', { html: artFor(shown, weaponId, 208, 118) }),
-    h('div.name', d.name),
-    h('div.line' + (line === delta && delta ? '.delta' : ''), line),
-    opts.delta && delta ? h('div.line.delta.small', delta) : null,
-    d.kind === '心法' ? h('div.stats', '装备后一直生效')
-      : h('div.stats.row.center', h('span.cost', Array.from({ length: Content.technique(shown).cost ?? 0 }, () => h('i'))), h('b', punch(shown))),
-    opts.stamp ? h('span.stamp', opts.stamp) : null,
-  );
-  if (opts.off) el.classList.add(opts.stamp ? 'done' : 'off');
-  app.tip.bind(el, () => tipOf(id) + (opts.offWhy ? `\n（${opts.offWhy}）` : ''));
-  return el;
-}
-
-function healCard(app, run, title, heal, opts = {}) {
-  const actual = RunLogic.healPreview(run, heal);
-  const line = actual === heal ? `体力 +${heal}` : `体力 +${heal}（已近上限，实际 +${actual}）`;
-  const el = h('div.card', { onclick: opts.onPick },
-    opts.price ? h('span.price', { html: icon('coin', 16) }, opts.price) : null,
-    h('div.pic', { html: healArt(208, 118, heal) }),
-    h('div.name', title),
-    h('div.line', line),
-    opts.stamp ? h('span.stamp', opts.stamp) : null,
-  );
-  if (opts.off) el.classList.add(opts.stamp ? 'done' : 'off');
-  return el;
-}
-
-export function statusBar(app, run, title) {
-  const stages = RunLogic.stageCount();
-  const trail = h('span.stage-chip', `第 ${Math.min(run.stage + 1, stages)} / ${stages} 站`);
-  return h('div.status-bar',
-    h('h3', title),
-    trail,
-    h('div.hp', '体力', h('div.bar', h('i', { style: { width: `${(run.hp / run.max_hp) * 100}%` } })), `${run.hp} / ${run.max_hp}`),
-    h('div.row', { html: icon('coin', 20, '#b07c1e') }, h('span', { style: { color: 'var(--gold)' } }, `银两 ${run.silver}`)),
-    h('div.icon-btn', { html: icon('menu', 24), title: '菜单', onclick: () => app.openMenu() }),
-  );
-}
-
-// ---------- 标题 ----------
+// ---------- 首页 ----------
 
 export function titlePage(app) {
-  const has = app.hasSave();
-  return h('div.page.title-page.fade-in',
-    h('div.title-box',
-      h('div.title-name', '论剑', h('span.seal-stamp', '问锋')),
-      h('div.title-sub', '一回合 · 一个决定'),
-      h('div.title-menu',
-        has ? h('button.btn.seal', { onclick: () => app.continueRun() }, '续行') : null,
-        h('button.btn' + (has ? '' : '.seal'), { onclick: () => app.showWeapons() }, has ? '另起一局' : '启程'),
-        h('button.btn', { onclick: () => app.openCodex() }, '技能图鉴'),
-        h('button.btn.plain', { onclick: () => app.openSettings() }, '设置'),
+  const s = app.store;
+  const k = app.hero;
+  const H = HEROES[k];
+  const run = s.run;
+  const heat = app.heat;
+  const top = s.heat ?? 0;
+  return h('div.page.title',
+    h('div.brand', h('h1', '论剑'), h('p', '画一笔，斩一路')),
+    h('div.side',
+      h('div.who',
+        h('div.nm', h('span.wp', icon(WEAPON[k])), h('b', H.name), h('span.st', Array.from({ length: H.hp }, () => icon('heart', 'r')), Array.from({ length: H.qi }, () => icon('qi', 'q')))),
+        h('p', H.line),
+        s.wins?.[k] ? h('p.dim', `通关 ${s.wins[k]} 次`) : null,
       ),
+      top > 0 ? h('div.heat', btn('mini', () => app.setHeat(heat - 1), '◀'), h('span', h('b', heat ? `${NUM[heat]}重天` : '不加难'), h('em', heat ? HEAT[heat].text : '')), btn('mini', () => app.setHeat(heat + 1), '▶')) : null,
+      run ? btn('go', () => app.resume(), icon('fast'), '接着打') : null,
+      btn(run ? 'go.ghost' : 'go', () => app.newGame(), run ? '重新开始' : '出发'),
     ),
-    h('div.corner', `规则 ${Content.config().rules_version} · 浏览器版`),
-  );
-}
-
-// ---------- 选兵器 ----------
-
-export function weaponsPage(app) {
-  const cards = Content.weaponIds().map((wid) => {
-    const w = Content.weapon(wid);
-    const look = { W_SWORD: { turn: 34 }, W_SPEAR: { turn: 22, zoom: 0.86 }, W_BOW: { clip: 'shoot', t: -0.03, turn: 62 } }[wid];
-    const img = portrait(app.stage, 'PLAYER', wid, { w: 260, h: 250, zoom: 0.95, lift: 0.5, pitch: 12, ...look });
-    const el = h('div.card.big', { onclick: () => app.startRun(wid) },
-      h('div.pic', h('img', { src: img, alt: w.name, draggable: false })),
-      h('div.name', { style: { fontSize: '40px' } }, w.name),
-      h('div.line', w.summary),
-      h('div.shape', { html: weaponArt(wid, 250, 92) }),
-      h('div.stats', `${weaponStats(w)} · 移动 ${num(w.move)} 米`),
-      h('div.stats', '开局不带秘技，路上挑'),
-    );
-    app.tip.bind(el, () => `${w.name}\n${weaponStats(w)}\n${w.note ? w.note + '\n' : ''}开局不带秘技，路上挑。`);
-    return el;
-  });
-  return h('div.page.fade-in',
-    h('div.inner',
-      h('div.row.between', h('h2', '带哪一件兵器上路'), h('button.btn.plain.small', { onclick: () => app.showTitle() }, '返回')),
-      h('div.sub', '三件兵器，三种站位。蓝色扇形是打得到的地方，虚线圈是一回合能走多远。'),
-      h('div.cards', cards),
+    h('nav',
+      btn('nav', () => app.daily(), icon('sun'), h('em', '每日')),
+      btn('nav', () => app.codex(), icon('book'), h('em', '图鉴')),
+      btn('nav', () => app.settings(), icon('gear'), h('em', '设置')),
     ),
   );
 }
 
-// ---------- 路上 ----------
+// ---------- 路线 ----------
 
-/** 每种场景的一小幅景，给下一站的牌用。 */
-export function sceneArt(theme) {
-  const W = 300;
-  const H = 108;
-  const wrap = (bg, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${bg}"/>${body}</svg>`;
-  if (theme === 'bamboo') {
-    let s = `<ellipse cx="150" cy="96" rx="110" ry="20" fill="#d3c49b"/>`;
-    for (let i = 0; i < 22; i++) {
-      const x = 8 + ((i * 53) % 290);
-      const g = ['#6f8f5a', '#7d9b62', '#8aa86b', '#5f8554'][i % 4];
-      const lean = ((i * 7) % 9) - 4;
-      s += `<path d="M${x} ${H} L${x + lean} -4" stroke="${g}" stroke-width="${3 + (i % 3)}"/>`;
-      for (let k = 1; k < 5; k++) s += `<path d="M${x + (lean * k) / 5 - 3} ${H - k * 24} h7" stroke="#4f7550" stroke-width="1"/>`;
-      s += `<path d="M${x + lean} ${12 + (i % 5) * 8} q14 4 22 16 M${x + lean} ${20 + (i % 4) * 9} q-12 6 -18 18" stroke="#5f8554" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
-    }
-    return wrap('#dfe3c4', s);
-  }
-  if (theme === 'bridge') {
-    let s = `<rect y="52" width="${W}" height="60" fill="#a9c7c0"/><path d="M0 62 q40 -6 80 0 t80 0 t80 0 t80 0 M10 78 q40 -6 80 0 t80 0 t80 0 M0 94 q40 -6 80 0 t80 0 t80 0 t80 0" stroke="#f2f1e2" stroke-width="1.6" fill="none" opacity=".8"/>`;
-    s += `<ellipse cx="150" cy="84" rx="80" ry="17" fill="#b39468" stroke="#4f3a28" stroke-width="2"/><path d="M82 80 h136 M76 86 h148 M84 92 h132" stroke="#4f3a28" stroke-width=".8" opacity=".6"/>`;
-    s += `<path d="M228 66 q26 -4 44 6 q-20 12 -44 4 Z" fill="#4f3a28"/><path d="M236 64 q14 -12 28 0" stroke="#3f3a33" stroke-width="5" fill="none"/>`;
-    s += `<path d="M0 52 q60 -14 130 -6 t170 -2 V40 H0 Z" fill="#b7ab82"/><path d="M36 50 V20 M34 22 q-16 10 -18 28 M38 22 q14 12 12 30 M36 20 q-4 16 -8 30" stroke="#7f9a5c" stroke-width="2.4" fill="none"/>`;
-    for (let i = 0; i < 9; i++) s += `<path d="M${14 + i * 9} 70 l${(i % 3) - 1} -22" stroke="#8d9a5a" stroke-width="1.6"/>`;
-    return wrap('#e6ecdf', s);
-  }
-  if (theme === 'summit') {
-    let s = `<path d="M0 70 L40 26 L70 60 L110 10 L150 58 L186 22 L226 62 L262 30 L300 66 V108 H0 Z" fill="#b9c0c5"/><path d="M60 80 L120 34 L170 78 L214 46 L260 84 V108 H40 Z" fill="#8d98a3"/>`;
-    s += `<path d="M110 10 l-10 14 l8 -3 l5 6 l6 -5 Z M186 22 l-8 11 l7 -2 l4 4 l5 -4 Z" fill="#f7f8f6"/>`;
-    s += `<ellipse cx="150" cy="90" rx="74" ry="14" fill="#b1b2ad" stroke="#3c3f42" stroke-width="2"/><ellipse cx="150" cy="90" rx="60" ry="10" fill="none" stroke="#a7382b" stroke-width="1.6"/>`;
-    s += `<ellipse cx="40" cy="98" rx="60" ry="12" fill="#fbfaf4"/><ellipse cx="262" cy="100" rx="64" ry="12" fill="#fbfaf4"/><ellipse cx="150" cy="108" rx="90" ry="10" fill="#fbfaf4"/>`;
-    return wrap('#eef1f3', s);
-  }
-  let s = `<rect y="60" width="${W}" height="50" fill="#a9a493"/><path d="M0 72 H300 M0 88 H300 M30 60 V108 M90 60 V108 M150 60 V108 M210 60 V108 M270 60 V108" stroke="#3a362e" stroke-width=".8" opacity=".35"/>`;
-  s += `<path d="M40 30 Q150 -6 260 30 L272 40 H28 Z" fill="#4e5863" stroke="#26221e" stroke-width="1.6"/><rect x="52" y="40" width="196" height="26" fill="#e7dfca"/>`;
-  for (let i = 0; i < 6; i++) s += `<rect x="${58 + i * 36}" y="40" width="7" height="28" fill="#9c3327"/>`;
-  s += `<ellipse cx="150" cy="90" rx="84" ry="15" fill="#bfb8a6" stroke="#4a4439" stroke-width="2"/><ellipse cx="150" cy="89" rx="70" ry="11" fill="none" stroke="#a13a2b" stroke-width="1.6"/>`;
-  return wrap('#ece4cf', s);
-}
-
-/** 行囊：上面是装着的秘技、轻功、心法，下面是学会但没装的。点一个栏位，再点要换上的。 */
-export function loadoutPanel(app, run, refresh) {
-  const state = { kind: '', index: -1 };
-  const box = h('div.loadout');
-  const draw = () => {
-    clear(box);
-    const slot = (kind, i, id, label, fixed = false) => {
-      const sel = state.kind === kind && state.index === i;
-      const el = h('div.slot' + (id ? '' : '.empty') + (sel ? '.sel' : '') + (fixed ? '.fixed' : ''), {
-        onclick: fixed ? null : () => {
-          if (sel && id) {
-            const err = RunLogic.setSlot(run, kind, i, '');
-            if (err) app.toast(err);
-            else app.save();
-            state.kind = '';
-            refresh();
-            return;
-          }
-          state.kind = kind;
-          state.index = i;
-          app.sound('click');
-          draw();
-        },
-      }, h('span.tagk', label), id ? [h('div.pic', { html: artFor(id, run.weapon, 92, 58) }), h('div.nm', Content.nameOf(id)), levelBadge(id)] : '空');
-      if (id) app.tip.bind(el, () => tipOf(id) + (fixed ? '' : sel ? '\n（再点一下卸下）' : ''));
-      return el;
-    };
-    const top = h('div.slots');
-    run.loadout.techniques.forEach((id, i) => top.append(slot('techniques', i, id, `秘技 ${i + 1}`)));
-    top.append(h('span.sep'));
-    top.append(slot('qinggong', 0, run.loadout.qinggong, '轻功', true));
-    top.append(h('span.sep'));
-    run.loadout.passives.forEach((id, i) => top.append(slot('passives', i, id, `心法 ${i + 1}`)));
-    const owned = h('div.slots');
-    const list = [...run.learned.techniques.map((id) => ['techniques', id]), ...run.learned.passives.map((id) => ['passives', id])];
-    for (const [kind, id] of list) {
-      const inUse = run.loadout[kind].includes(id);
-      const usable = state.kind === kind;
-      const el = h('div.slot.owned' + (inUse ? '.inuse' : ''), {
-        onclick: () => {
-          if (!usable) {
-            app.toast(state.kind ? `这个栏位只能放${state.kind === 'techniques' ? '秘技' : '心法'}` : '先点上面要换的栏位');
-            return;
-          }
-          const err = RunLogic.setSlot(run, kind, state.index, id);
-          if (err) app.toast(err);
-          else {
-            app.save();
-            app.sound('select');
-          }
-          state.kind = '';
-          refresh();
-        },
-      }, h('div.pic', { html: artFor(id, run.weapon, 80, 48) }), h('div.nm', Content.nameOf(id)), levelBadge(id));
-      if (usable && !inUse) el.style.borderColor = 'var(--cinnabar)';
-      app.tip.bind(el, () => tipOf(id) + (inUse ? '\n（已装备）' : ''));
-      owned.append(el);
-    }
-    box.append(
-      h('div.row.between', h('h3', '行囊'), h('span.faint', state.kind ? '再点下面要换上的那一项（再点一次栏位则卸下）' : '点一个栏位来更换；战斗外随时可以调整'),
-        h('button.btn.plain.small.codex-btn', { html: icon('scroll', 17), onclick: () => app.openCodex() }, '图鉴')),
-      top,
-      list.length ? h('div.faint', '学会的') : null,
-      list.length ? owned : null,
-    );
+const KIND = { battle: ['battle', '遭遇'], elite: ['elite', '强敌'], shop: ['shop', '商铺'], rest: ['rest', '客栈'], event: ['event', '奇遇'], boss: ['boss', '掌门'] };
+const ridge = (rng, w, y, amp, step) => {
+  let d = `M0 ${y}`;
+  for (let x = 0; x <= w + step; x += step) d += ` L${x} ${(y - amp * (0.3 + rng() * 0.7) * (0.6 + 0.4 * Math.sin(x * 0.008 + y))).toFixed(0)}`;
+  return d + ` L${w + step * 2} 900 L0 900Z`;
+};
+export function mapPage(app) {
+  const run = app.run;
+  const wide = app.wide;
+  const can = options(run);
+  const W = wide ? 1000 : 560, Hh = wide ? 440 : 820;
+  const pos = (n) => {
+    const u = (n.layer + 0.5) / 6, v = n.n === 1 ? 0.5 : 0.17 + (0.66 * n.col) / (n.n - 1);
+    const j = ((n.seed % 97) / 97 - 0.5) * 0.045, j2 = ((n.seed % 89) / 89 - 0.5) * 0.05;
+    return wide ? [W * (0.045 + 0.92 * u + j), Hh * (0.06 + 0.86 * (n.layer === 5 ? 0.48 : v + j2))] : [W * (n.layer === 5 ? 0.5 : v + j), Hh * (0.965 - 0.93 * u + j2)];
   };
-  draw();
-  return box;
+  let r = run.seed >>> 0;
+  const rng = () => { r = (Math.imul(r ^ (r >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return r / 4294967296; };
+  const walked = new Set(run.trail.filter((t) => t.ch === run.ch).map((t) => t.id));
+  let lines = '';
+  for (const a of run.map) for (const id of a.to) {
+    const b = node(run, id);
+    const [x0, y0] = pos(a), [x1, y1] = pos(b);
+    const done = walked.has(a.id) && walked.has(b.id), next = a.id === run.at && can.includes(b.id);
+    const mx = (x0 + x1) / 2 + (wide ? 0 : (y1 - y0) * 0.08), my = (y0 + y1) / 2 + (wide ? (x1 - x0) * 0.08 * ((a.col + b.col) % 2 ? 1 : -1) : 0);
+    lines += `<path class="${done ? 'done' : next ? 'next' : ''}" d="M${x0} ${y0} Q${mx} ${my} ${x1} ${y1}"/>`;
+  }
+  const hills = [0.5, 0.68, 0.86].map((k, i) => `<path class="hill h${i}" d="${ridge(rng, W, Hh * k, Hh * 0.24, 26 + i * 9)}"/>`).join('');
+  const field = h('div.field', { style: { aspectRatio: `${W} / ${Hh}` } },
+    svg(`<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><g class="road">${lines}</g></svg>`),
+    run.map.map((n) => {
+      const [x, y] = pos(n);
+      const [ic, name] = KIND[n.kind];
+      const st = n.id === run.at ? 'here' : walked.has(n.id) ? 'past' : can.includes(n.id) ? 'can' : n.layer < (run.at ? node(run, run.at).layer : 0) ? 'gone' : '';
+      const boss = n.kind === 'boss';
+      return h('button.node.k-' + n.kind, { class: st, style: { left: `${(x / W) * 100}%`, top: `${(y / Hh) * 100}%` }, disabled: st !== 'can', onclick: () => app.enter(n.id), 'aria-label': name },
+        boss ? h('img', { src: snap(app.stage, BOSS[run.ch].type, { zoom: 0.8, lift: -0.02 }), alt: BOSS[run.ch].name }) : icon(ic),
+        h('em', boss ? BOSS[run.ch].name : name),
+      );
+    }),
+  );
+  return h('div.page.map',
+    h('div.scroll',
+      svg(`<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none">${hills}</svg>`, 'hills'),
+      h('div.head', h('div.ch', h('small', CHAPTERS[run.ch][0]), h('b', CHAPTERS[run.ch][1])), bag(app), btn('nav', () => app.pause(), icon('menu'))),
+      field,
+    ),
+  );
 }
 
-export function hubPage(app, run) {
-  return mapHubPage(app, run);
+/** 身上的东西：体力、剑锋、银子、心法。 */
+export function bag(app) {
+  const run = app.run;
+  return h('div.bag',
+    h('span.hp', icon('heart', 'r'), h('b.num', `${run.hp}/${run.max}`)),
+    h('span', icon(WEAPON[run.hero]), h('b.num', run.edge)),
+    purse(run.silver),
+    h('span.mine', Object.keys(run.arts).map((id) => btn('x', (e) => app.artInfo(id, e.currentTarget), seal(id, run.arts[id])))),
+  );
 }
 
-// ---------- 战后：传艺、歇脚、商店、研习 ----------
+// ---------- 心法牌 ----------
 
-export function stepPage(app, run) {
-  const page = h('div.page.fade-in');
-  const act = (action) => {
-    const err = RunLogic.act(run, action);
-    if (err) {
-      app.toast(err);
-      app.sound('deny');
-      return;
-    }
-    app.sound(action.type === 'leave' || action.type === 'take' ? 'click' : 'confirm');
-    app.save();
-    app.go();
-  };
-  const step = RunLogic.currentStep(run);
-  const titles = { pick: '传艺', fallback: '传艺', rest: step.name ?? '歇脚点', either: '渡口歇息', shop: '小商店', study: '问艺研习', upgrade: '研习', branch: '三重' };
-  const spoils = run.spoils ?? {};
-  let spoilLine = '';
-  if (spoils.node) {
-    const bits = [`${Content.encounter(spoils.node).name} 得胜`];
-    if (spoils.silver > 0) bits.push(`银两 +${spoils.silver}`);
-    if (spoils.heal > 0) bits.push(`体力 +${spoils.heal}（实际恢复 ${spoils.healed}）`);
-    spoilLine = bits.join(' · ');
-  }
-  const body = h('div.cards');
-  let prompt = '';
-  let footer = null;
-  const w = run.weapon;
-  if (step.type === 'pick') {
-    prompt = '挑一样学走（点牌即学会）';
-    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'pick', id }) }));
-  } else if (step.type === 'upgrade') {
-    prompt = '挑一招升一重';
-    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'upgrade', id }) }));
-  } else if (step.type === 'branch') {
-    prompt = `「${Content.nameOf(step.base)}」第三重：两条路选一条`;
-    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'branch', id }), delta: true }));
-  } else if (step.type === 'fallback') {
-    prompt = `${step.pool === 'technique' ? '秘技' : '心法'}已经全部学完，改为养伤`;
-    body.append(healCard(app, run, '养伤', step.heal, { onPick: () => act({ type: 'take' }) }));
-  } else if (step.type === 'rest') {
-    prompt = '歇一歇再走';
-    body.append(healCard(app, run, '歇脚', step.heal, { onPick: () => act({ type: 'take' }) }));
-  } else if (step.type === 'either') {
-    prompt = '养伤，或者学一门心法（二选一）';
-    body.append(healCard(app, run, '养伤', step.heal, { onPick: () => act({ type: 'either_heal' }) }));
-    if (step.options.length === 0) body.append(healCard(app, run, '心法已学完', step.fallback_heal, { onPick: () => act({ type: 'either_pick', id: '' }) }));
-    for (const id of step.options) body.append(itemCard(app, id, w, { onPick: () => act({ type: 'either_pick', id }) }));
-  } else if (step.type === 'shop') {
-    prompt = '买得起的可以点；不买也行';
-    step.items.forEach((item, i) => {
-      const price = `${item.price}`;
-      const poor = run.silver < item.price;
-      const buy = () => act({ type: 'buy', index: i });
-      if (item.kind === 'potion') body.append(healCard(app, run, '汤药', item.heal, { price, onPick: buy, off: item.bought || poor, stamp: item.bought ? '已买' : '' }));
-      else if (item.id === '') body.append(h('div.card.off', h('div.name', item.kind === 'technique' ? '秘技' : '心法'), h('div.line', '这一类已经全部学会。')));
-      else body.append(itemCard(app, item.id, w, { price, onPick: buy, off: item.bought || poor, stamp: item.bought ? '已买' : '', offWhy: poor && !item.bought ? '银两不够' : '' }));
-    });
-    footer = h('button.btn.seal', { onclick: () => act({ type: 'leave' }) }, '离开');
-  } else if (step.type === 'study') {
-    prompt = step.done ? '已经研习过了' : `花 ${step.price} 银两学一门心法；不学也行`;
-    if (!step.done && step.options.length === 0) body.append(h('div.sub', '心法已经全部学完。'));
-    for (const id of step.options) {
-      const poor = run.silver < step.price;
-      body.append(itemCard(app, id, w, { price: `${step.price}`, onPick: () => act({ type: 'study', id }), off: step.done || poor, stamp: step.done && id === step.chosen ? '已学会' : '', offWhy: poor && !step.done ? '银两不够' : '' }));
-    }
-    footer = h('button.btn.seal', { onclick: () => act({ type: 'leave' }) }, '离开');
-  }
-  page.append(h('div.inner',
-    statusBar(app, run, step.title ?? titles[step.type] ?? '路上'),
-    spoilLine ? h('div.sub', spoilLine) : null,
-    h('div.row.center', h('h2', prompt)),
-    body,
-    footer ? h('div.row.center', footer) : null,
-  ));
-  return page;
+/** 一张心法牌。have：已经几重。 */
+export function artCard(id, have, { price = null, sold = false, poor = false, on = null, count = 0 } = {}) {
+  const a = ARTS[id], lv = Math.min(a.lv.length, have + 1), S = SCHOOLS[a.school];
+  const next = S.at.find((n) => count < n);
+  return h('button.card.s-' + a.school, { class: `t${a.tier}${sold ? ' sold' : ''}${poor ? ' poor' : ''}`, onclick: on, disabled: sold || poor },
+    h('span.sch', S.name, next ? h('i', `${Math.min(next, count + 1)}/${next}`) : null),
+    h('b.ch', a.char),
+    h('div.tx', h('h3', a.name, have ? h('em', `升到${NUM[lv]}重`) : null), h('p', a.text(lv)), h('span.pips', Array.from({ length: a.lv.length }, (_, k) => h(k < have ? 'u.on' : k < lv ? 'u.new' : 'u')))),
+    price !== null ? h('span.price', sold ? '卖了' : [icon('coin'), price]) : null,
+  );
+}
+
+/** 点开一枚印：这一门凑了几重、有什么送。 */
+export function artSheet(app, id) {
+  const lv = app.run?.arts[id] ?? 0, a = ARTS[id], S = SCHOOLS[a.school];
+  const n = app.run ? compile(app.run.arts).count[a.school] ?? 0 : 0;
+  return h('div.sheet.s-' + a.school,
+    h('b.big', a.char),
+    h('div', h('h3', a.name), a.lv.map((_, k) => h('p', { class: k + 1 === lv ? 'now' : k + 1 < lv ? 'dim' : 'dim' }, `${NUM[k + 1]}重　${a.text(k + 1)}`)),
+      h('div.gift', h('h4', `${S.name}　${n} 重`), S.at.map((need, k) => h('p', { class: n >= need ? 'now' : 'dim' }, `凑 ${need}　${S.text[k]}`)))),
+  );
+}
+
+// ---------- 奖励 ----------
+
+export function rewardPage(app) {
+  const run = app.run, o = run.offer;
+  const { count } = compile(run.arts);
+  return h('div.page.reward',
+    h('h2', o.kind === 'boss' ? '胜过掌门' : '学一个'),
+    h('div.gain', purse('+' + o.silver), o.pay.best ? h('span', `${shoutOf(app.lastBest)}　+${o.pay.best}`) : null, o.pay.clean ? h('span', `没掉血　+${o.pay.clean}`) : null, o.kind === 'boss' ? h('span', icon(WEAPON[run.hero]), '剑锋 +1　', icon('heart', 'r'), '+3') : null),
+    h('div.cards', o.picks.map((id) => artCard(id, run.arts[id] ?? 0, { on: () => app.pick(id), count: count[ARTS[id].school] ?? 0 }))),
+    h('div.row', btn('sub', () => app.reroll(), { disabled: run.silver < o.reroll }, '换一批', icon('coin'), o.reroll), btn('sub', () => app.skip(), '不要', icon('coin'), '+8')),
+  );
+}
+
+// ---------- 商铺、客栈、奇遇 ----------
+
+export function shopPage(app) {
+  const run = app.run, o = run.offer;
+  const { count } = compile(run.arts);
+  const ware = (ic, name, text, it, what, off = false) => h('button.ware', { disabled: it.sold || run.silver < it.price || off, class: it.sold ? 'sold' : '', onclick: () => app.buy(what) }, icon(ic), h('div', h('b', name), h('p', text)), h('span.price', it.sold ? '卖了' : [icon('coin'), it.price]));
+  return h('div.page.side-page',
+    h('div.panel', h('header', h('h2', '商铺'), purse(run.silver)),
+      h('div.cards.small', o.arts.map((it, i) => artCard(it.id, run.arts[it.id] ?? 0, { price: it.price, sold: it.sold, poor: run.silver < it.price, on: () => app.buy(i), count: count[ARTS[it.id].school] ?? 0 }))),
+      h('div.wares', ware('wine', '药酒', '回 2 点体力', o.wine, 'wine', run.hp >= run.max), ware('stone', '磨刀石', '剑锋 +1，每一下都重 1 点', o.stone, 'stone')),
+      btn('go', () => app.leave(), '走')),
+  );
+}
+
+export function restPage(app) {
+  const run = app.run, o = run.offer;
+  const can = canRaise(run);
+  return h('div.page.side-page',
+    h('div.panel', h('header', h('h2', '客栈'), h('span.purse', icon('heart', 'r'), h('b.num', `${run.hp}/${run.max}`))),
+      h('button.ware', { onclick: () => app.rest('heal'), disabled: run.hp >= run.max }, icon('rest'), h('div', h('b', '睡一觉'), h('p', `回 ${o.heal} 点体力`))),
+      can.length ? h('p.or', '或者，练熟一个') : h('p.or', '还没有能练的心法'),
+      h('div.cards.small', can.slice(0, 12).map((id) => artCard(id, run.arts[id], { on: () => app.rest(id), count: compile(run.arts).count[ARTS[id].school] ?? 0 }))),
+      can.length || run.hp < run.max ? null : btn('go', () => app.leave(), '走')),
+  );
+}
+
+export function eventPage(app) {
+  const run = app.run, o = run.offer, E = EVENTS[o.id];
+  return h('div.page.side-page',
+    h('div.panel', h('header', h('h2', E.name), h('span.purse', icon('heart', 'r'), h('b.num', `${run.hp}/${run.max}`)), purse(run.silver)),
+      o.result
+        ? [h('p.line', o.result.line), o.result.art ? h('div.cards.small', artCard(o.result.art, (run.arts[o.result.art] ?? 1) - 1, {})) : null, btn('go', () => app.leave(), '走')]
+        : [h('p.line', E.line), E.opts.map((x, i) => h('button.ware', { disabled: !x.ok(run), onclick: () => app.choose(i) }, h('div', h('b', x.text))))]),
+  );
 }
 
 // ---------- 结局 ----------
 
-export function endPage(app, run) {
-  const res = run.result;
-  const won = res.outcome === 'VICTORY';
-  const w = Content.nameOf(res.weapon);
-  const img = portrait(app.stage, 'PLAYER', res.weapon, won ? { w: 300, h: 340, turn: 30, zoom: 1.0, lift: 0.5, pitch: 10 } : { w: 300, h: 340, state: 'kneel', turn: 30, zoom: 1.25, lift: 0.34, pitch: 12 });
-  // 升过重的写上第几重：点雪刺·二重；三重本来就有自己的名字
-  const names = (ids) => (ids.length ? ids.map((id) => Content.nameOf(id) + (Content.isTechnique(id) && Content.levelOf(id) === 2 ? '·二重' : '')).join('、') : '无');
-  const stats = [['兵器', w], ['胜场', `${res.battles_won}`], ['回合', res.rounds], ['剩余体力', res.hp], ['造成伤害', res.dealt], ['承受伤害', res.taken], ['银两', res.silver], ['种子', res.seed]];
-  return h('div.page.fade-in',
-    h('div.inner',
-      h('div.end-box',
-        h('img', { src: img, alt: '', draggable: false, style: { height: 'min(42vh, 340px)' } }),
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', maxWidth: '520px' } },
-          h('div.end-word' + (won ? '.win' : ''), won ? '问锋得胜' : '负伤退场'),
-          h('div', won
-            ? `你带着一把${w}一路打上山，在群山试剑台上赢下了最后一场。`
-            : `这一趟止步于第 ${res.stage} 站「${Content.encounter(res.node).name}」。养好伤，换个走法再来。`),
-          pathTrail(app, run),
-          h('div.stat-grid', stats.map(([k, v]) => [h('b', k), h('span', String(v))])),
-          h('div.faint', `学会的秘技：${names(res.techniques)}`),
-          h('div.faint', `学会的心法：${names(res.passives)}`),
-        ),
-      ),
-      h('div.row.center',
-        h('button.btn.seal', { onclick: () => app.startRun(res.weapon) }, '再来一局'),
-        h('button.btn', { onclick: () => app.showWeapons() }, '更换兵器'),
-        h('button.btn.plain', { onclick: () => app.showTitle() }, '回到标题'),
-      ),
+export function endPage(app, r) {
+  const st = r.stats;
+  const win = r.result === 'win';
+  return h('div.page.end', { class: win ? 'win' : 'lose' },
+    h('h1', win ? '天下第一' : '惜败'),
+    h('p.where', r.daily ? `每日论剑 ${r.daily}　` : '', win ? `${HEROES[r.hero].name}通关${r.heat ? `　${NUM[r.heat]}重天` : ''}` : `${HEROES[r.hero].name}止步于${CHAPTERS[r.ch][1]}`),
+    h('div.stats',
+      h('div', h('b', st.kills), h('em', '斩')), h('div', h('b', st.best), h('em', '最长一笔')), h('div', h('b', st.turns), h('em', '笔')), h('div', h('b', st.clean), h('em', '无伤')),
     ),
+    h('div.mine', Object.keys(r.arts).map((id) => seal(id, r.arts[id]))),
+    r.unlock ? h('p.new', `开了${NUM[r.unlock]}重天：${HEAT[r.unlock].text}`) : null,
+    h('div.row', app.canRescue ? btn('go', () => app.rescue(), icon('undo'), '悔这一步') : null, btn(app.canRescue ? 'go.ghost' : 'go', () => app.again(), '再来'), btn('sub', () => app.share(r), icon('share'), '战绩'), btn('sub', () => app.home(), '回首页')),
   );
 }
 
-// ---------- 设置 ----------
+// ---------- 图鉴、设置、暂停 ----------
 
-export function settingsBody(app) {
-  const s = app.settings;
-  const toggle = (key, label, def = true) => {
-    const sw = h('div.switch' + ((s[key] ?? def) ? '.on' : ''), {
-      onclick: () => {
-        s[key] = !(s[key] ?? def);
-        sw.classList.toggle('on', s[key]);
-        app.saveSettings();
-      },
-    });
-    return h('div.set-row', label, sw);
-  };
-  return h('div',
-    h('div.set-row', '音量', h('input', { type: 'range', min: 0, max: 100, value: Math.round((s.volume ?? 0.8) * 100), oninput: (e) => { s.volume = e.target.value / 100; app.saveSettings(); }, onchange: () => app.sound('select') })),
-    toggle('muted', '静音', false),
-    toggle('shake', '镜头震动'),
-    toggle('flash', '受击闪光'),
-    toggle('show_reach', '一直画出对手够得着哪', false),
-    h('div.set-row', '演出速度',
-      h('div.row',
-        ...[[1, '×1'], [2, '×2']].map(([v, t]) => h('button.btn.small', { style: (s.speed ?? 1) === v ? { background: 'var(--ink)', color: 'var(--paper-light)' } : {}, onclick: () => { s.speed = v; app.saveSettings(); app.openSettings(); } }, t)),
-      )),
-    h('div.set-row', '人物造型',
-      h('div.row',
-        ...[['beast', '兽人'], ['human', '古装']].map(([v, t]) => h('button.btn.small', { style: (s.cast ?? 'beast') === v ? { background: 'var(--ink)', color: 'var(--paper-light)' } : {}, onclick: () => app.setCast(v) }, t)),
-      )),
-    h('div.faint', '对手这一回合的打算不显示。想看它走得到哪、够得着哪：光标停在它身上，手机上长按。'),
-  );
+export function codexPage(app, tab = 'arts') {
+  const seen = app.store.seen ?? {};
+  const body = h('div.body');
+  const page = h('div.modal', h('div.box.codex',
+    h('header', h('div.tabs', [['arts', '心法'], ['foes', '对手']].map(([k, t]) => btn('tab' + (k === tab ? '.on' : ''), () => app.codex(k), t))), btn('nav', () => app.close(), icon('close'))),
+    body));
+  if (tab === 'arts') {
+    for (const k in SCHOOLS) {
+      const list = Object.keys(ARTS).filter((id) => ARTS[id].school === k);
+      body.append(h('section.s-' + k, h('h3', h('b', SCHOOLS[k].name), SCHOOLS[k].at.map((n, i) => h('span', `凑 ${n}　${SCHOOLS[k].text[i]}`))),
+        h('div.grid', list.map((id) => h('button.item', { class: seen[id] ? '' : 'new', onclick: () => app.artInfo(id) }, seal(id, seen[id] ? ARTS[id].lv.length : 0), h('span', ARTS[id].name))))));
+    }
+  } else {
+    body.append(h('div.grid.foes', Object.keys(FOES).filter((k) => k !== 'cao' && k !== 'tan').map((k) => h('div.foe', { class: FOES[k].boss ? 'master' : '' }, h('img', { src: snap(app.stage, k, { zoom: 0.86 }), alt: '' }), h('b', FOES[k].name), h('p', FOE_LINE[k])))));
+  }
+  return page;
 }
+
+export function settingsPage(app) {
+  const s = app.store.set;
+  const slide = (k, name) => h('label', h('span', name), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s[k], oninput: (e) => app.setVol(k, Number(e.target.value)) }));
+  const pickOne = (k, name, list) => h('label', h('span', name), h('div.seg', list.map(([v, t]) => h('button', { class: s[k] === v ? 'on' : '', onclick: () => app.setOpt(k, v) }, t))));
+  return h('div.modal', h('div.box.settings',
+    h('header', h('h2', '设置'), btn('nav', () => app.close(), icon('close'))),
+    slide('music', '配乐'), slide('sfx', '音效'),
+    pickOne('quality', '画质', [['auto', '自动'], ['high', '高'], ['mid', '中'], ['low', '低']]),
+    pickOne('speed', '演出', [[1, '一倍'], [1.5, '一倍半'], [2, '两倍']]),
+    h('div.row', btn('sub', () => app.replayGuide(), '重看教学'), btn('sub.danger', () => app.wipe(), app.wiping ? '再按一次就清空' : '清空进度')),
+  ));
+}
+
+export function pausePage(app) {
+  return h('div.modal', h('div.box.pause', h('h2', '歇一歇'), btn('go', () => app.close(), '接着打'), btn('go.ghost', () => app.settings(), '设置'), btn('go.ghost', () => app.codex(), '图鉴'), btn('go.ghost', () => app.home(), '回首页'), btn('sub.danger', () => app.giveUp(), app.wiping ? '再按一次认输' : '认输')));
+}
+
+export function sharePage(app, text) {
+  return h('div.modal', h('div.box.share', h('header', h('h2', '战绩'), btn('nav', () => app.close(), icon('close'))), h('pre', text), btn('go', (e) => app.copy(text, e.currentTarget), '复制')));
+}
+void clear; void iconText;

@@ -1,63 +1,27 @@
-// 人物：袍子、宽袖、发髻、脸、手脚和兵器，全部用代码搭，卡通着色加墨线。
+// 人物的骨架和姿势。
 //
 // 人物自己的坐标（下面叫“身架坐标”）：面朝 +X，头顶 +Y，右手边 +Z，脚底在 y=0，身高约 1.75 米。
 // 姿势不是一根根骨头去拧，而是说“手在哪、脚在哪、兵器指哪、身子怎么倾”，手臂和腿由两段骨头的反解算出来。
 // 这样写一个招式只要摆几个关键的架势，身子一拧手也还握在原处。
 import * as THREE from 'three';
-import { part, toon, outlineMaterial, COLORS, INK } from './toon.js';
+import { matte, solid } from './mat.js';
 import { RIG } from './poses.js';
-import { buildBeast } from './beast.js';
+import { buildArtBeast } from './beast_art.js';
 
 export { RIG };
 
-const LINE = 1.7;
 const ONE = new THREE.Vector3(1, 1, 1);
 /** 照设计稿做的角色：空着的手有几成留在设计稿里的位置。 */
 const OFF_HAND_REST = 0.7;
 const DEG = Math.PI / 180;
 
-/** 各种角色的装束。 */
-export const LOOKS = {
-  PLAYER: { robe: 0x2f4d75, robe2: 0x22344f, trim: 0xf2e8d2, sash: 0xb5382c, hair: 'bun', ribbon: 0xb5382c, scale: 1.0 },
-  E_SWORD: { robe: 0x4f7377, robe2: 0x2f4649, trim: 0xe9dec6, sash: 0x2c3b3d, hair: 'bun', band: 0xe9dec6, scale: 0.97 },
-  E_SPEAR: { robe: 0x66794f, robe2: 0x3d4930, trim: 0xe4dcc4, sash: 0x39402f, hair: 'bun', band: 0x39402f, scale: 1.0 },
-  E_SWORD_V: { robe: 0x6a4458, robe2: 0x3f2835, trim: 0xe9dec6, sash: 0x2c2a2e, hair: 'tail', band: 0xe9dec6, scale: 1.0 },
-  E_SPEAR_V: { robe: 0x4a5a70, robe2: 0x2c3644, trim: 0xe4dcc4, sash: 0x8c6c2f, hair: 'bun', band: 0x8c6c2f, scale: 1.02, pads: 0x2c3644 },
-  E_GUARD: { robe: 0x414657, robe2: 0x2a2d38, trim: 0xcdb78d, sash: 0x8c6c2f, hair: 'hat', scale: 1.04, pads: 0x34363f },
-  E_BOW: { robe: 0x8f6a3a, robe2: 0x543d22, trim: 0xe6dbc0, sash: 0x3f372a, hair: 'tail', band: 0x7a2f26, scale: 0.96, quiver: true },
-  M_SWORD: { robe: 0xecebe4, robe2: 0xa9b3b5, trim: 0x7ea1b6, sash: 0x7ea1b6, hair: 'long', ribbon: 0x7ea1b6, scale: 1.1, cloak: 0xdde2e1 },
-  M_SPEAR: { robe: 0x76302a, robe2: 0x3a1c19, trim: 0x231e1b, sash: 0xb07c1e, hair: 'bun', ribbon: 0xb07c1e, scale: 1.14, pads: 0x231e1b, beard: true },
-  M_BOW: { robe: 0x5d5876, robe2: 0x35324a, trim: 0xd9d0ba, sash: 0x2f2b3b, hair: 'hat', scale: 1.08, cloak: 0x4b4763, quiver: true },
-};
-
-function lathe(points, segments = 20) {
-  return new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
-}
-
-/** 从原点沿 -Y 伸出去的锥台（手臂、袖子、腿都用它）。 */
-function limb(rTop, rBottom, length, segments = 12, open = false) {
-  const g = new THREE.CylinderGeometry(rTop, rBottom, length, segments, 1, open);
-  g.translate(0, -length / 2, 0);
-  return g;
-}
-
 /** 一支箭，箭头朝本地 +X，原点在箭尾，长约 0.8。 */
-export function buildArrow(P = part, tone = null) {
-  const c = tone ?? { shaft: 0xcdb58a, head: 0xdfe5e6, fletch: 0xf4eedd };
+export function buildArrow() {
   const g = new THREE.Group();
-  const shaft = new THREE.CylinderGeometry(0.008, 0.008, 0.8, 6);
-  shaft.rotateZ(-Math.PI / 2);
-  shaft.translate(0.4, 0, 0);
-  g.add(P(shaft, c.shaft, { outline: 1.0, cast: false }));
-  const head = new THREE.ConeGeometry(0.022, 0.07, 6);
-  head.rotateZ(-Math.PI / 2);
-  head.translate(0.83, 0, 0);
-  g.add(P(head, c.head, { outline: 1.0, cast: false }));
-  for (const s of [0, 1]) {
-    const f = new THREE.BoxGeometry(0.12, s ? 0.05 : 0.004, s ? 0.004 : 0.05);
-    f.translate(0.07, 0, 0);
-    g.add(P(f, c.fletch, { outline: 0, cast: false }));
-  }
+  const shaft = new THREE.CylinderGeometry(0.01, 0.01, 0.8, 5).rotateZ(-Math.PI / 2).translate(0.4, 0, 0);
+  g.add(solid(shaft, matte(0x956f5a), { cast: false }));
+  g.add(solid(new THREE.ConeGeometry(0.026, 0.09, 5).rotateZ(-Math.PI / 2).translate(0.84, 0, 0), matte(0xd0bcb4), { cast: false }));
+  for (const s of [0, 1]) g.add(solid(new THREE.BoxGeometry(0.12, s ? 0.05 : 0.004, s ? 0.004 : 0.05).translate(0.07, 0, 0), matte(0xdbc1ac), { cast: false }));
   return g;
 }
 
@@ -118,74 +82,46 @@ function wrapPi(a) {
 }
 
 export class Figure {
-  /** template: 'PLAYER' 或敌人模板 id；weapon: 'W_SWORD' | 'W_SPEAR' | 'W_BOW'。 */
-  constructor(template, weapon, look = null) {
-    this.template = template;
-    this.weaponId = weapon;
-    this.style = weapon === 'W_SPEAR' ? 'spear' : weapon === 'W_BOW' ? 'bow' : 'sword';
-    this.look = look ?? LOOKS[template] ?? LOOKS.E_SWORD;
-    this.isMaster = template.startsWith('M_');
-    this.size = 1.4 * this.look.scale;
+  /** look: {beast: 'tiger'|'wolf'|'fox', arms: 'sword'|'spear'|'bow'…, scale, dye…}，见 cast.js。 */
+  constructor(look) {
+    this.look = look;
+    this.style = look.style ?? (look.beast === 'wolf' ? 'spear' : look.beast === 'fox' ? 'bow' : 'sword');
+    this.size = look.scale ?? 1;
     this.root = new THREE.Group();
-    this.root.scale.setScalar(this.size);
+    this.root.scale.set(this.size * (look.wide ?? 1), this.size, this.size * (look.wide ?? 1));
     this.rig = new THREE.Group();
     this.root.add(this.rig);
     this.joints = {};
-    /** 骨头的长度：兽人造型的手臂比古装人物长一点，各用各的。 */
     this.dims = RIG;
     this._mats = new Map();
-    this._lines = new Map();
-    this._P = (geometry, color, opts = {}) => {
-      const t = this.look.beast ? 0 : opts.outline ?? LINE;
-      return part(geometry, this._mat(color, opts.side), { ...opts, outline: t, lineMat: t > 0 ? this._line(t) : undefined });
-    };
-    // 飘动的东西（发带、腰带、下摆、袖摆）跟着身子的动向晃
+    // 飘动的东西（下摆、尾巴、红缨）跟着身子的动向晃
     this._sway = new THREE.Vector3();
     this._swayVel = new THREE.Vector3();
     this._lastPos = null;
-    if (this.look.beast) buildBeast(this);
-    else this._build();
+    buildArtBeast(this);
+    look.wear?.(this);
+    this.root.traverse((o) => { if (o.isMesh) o.userData.cast ??= o.castShadow; });
     this.tipLocal = new THREE.Vector3(this.weapon.userData.tip, 0, 0);
     this.baseLocal = new THREE.Vector3(this.weapon.userData.base ?? 0.05, 0, 0);
-  }
-
-  _mat(color, side) {
-    const key = `${color}|${side ?? 0}`;
-    if (!this._mats.has(key)) this._mats.set(key, toon(color, { own: true, side }));
-    return this._mats.get(key);
-  }
-
-  _line(t) {
-    if (!this._lines.has(t)) this._lines.set(t, outlineMaterial(t, 0, INK, true));
-    return this._lines.get(t);
   }
 
   /** 挨打时闪一下：0 没有，1 最亮。 */
   setFlash(amount, color = 0xffffff) {
     for (const m of this._mats.values()) {
       const art = m.userData.art;
-      if (art) {
-        art.uWmFlash.value.set(color);
-        art.uWmFlashAmt.value = amount;
-        continue;
-      }
-      m.emissive.set(color);
-      m.emissiveIntensity = amount;
+      if (!art) continue;
+      art.uFlash.value.set(color);
+      art.uFlashAmt.value = amount;
     }
   }
 
-  /** 整个人的不透明度（认输退场时淡出）。 */
+  /** 整个人的不透明度（倒下以后淡出）。 */
   setOpacity(a) {
-    const solid = a >= 0.999;
+    const whole = a >= 0.999;
     for (const m of this._mats.values()) {
-      m.transparent = !solid;
+      m.transparent = !whole;
       m.opacity = a;
-      m.depthWrite = solid;
-    }
-    for (const m of this._lines.values()) {
-      m.transparent = !solid;
-      m.uniforms.uOpacity.value = a * a;
-      m.depthWrite = solid;
+      m.depthWrite = whole;
     }
     this.root.traverse((o) => {
       if (o.isMesh) o.castShadow = o.userData.cast !== false && a > 0.5;
@@ -193,377 +129,8 @@ export class Figure {
     this.root.visible = a > 0.01;
   }
 
-  _build() {
-    const L = this.look;
-    const j = this.joints;
-    const P = this._P;
-    const body = (j.body = new THREE.Group());
-    this.rig.add(body);
-
-    // —— 下摆：前后两片，两侧开衩。迈步时前片搭在前腿上，后片拖在后面 ——
-    const skirt = (j.skirt = new THREE.Group());
-    skirt.position.y = 0.04;
-    body.add(skirt);
-    const profile = [[0.15, 0.1], [0.185, 0.0], [0.225, -0.22], [0.27, -0.46], [0.295, -0.6], [0.28, -0.61]].map(([r, y]) => new THREE.Vector2(r, y - 0.1));
-    for (const [name, mid] of [['skirtF', Math.PI / 2], ['skirtB', Math.PI * 1.5]]) {
-      const holder = (j[name] = new THREE.Group());
-      holder.position.y = 0.1;
-      const span = Math.PI * 0.9;
-      const geo = new THREE.LatheGeometry(profile, 12, mid - span / 2, span);
-      holder.add(P(geo, L.robe, { side: THREE.DoubleSide }));
-      skirt.add(holder);
-    }
-    const placket = new THREE.BoxGeometry(0.02, 0.6, 0.07);
-    const pl = P(placket, L.trim, { outline: 1.0, cast: false });
-    pl.position.set(0.238, -0.41, 0.0);
-    pl.rotation.z = -0.17;
-    j.skirtF.add(pl);
-    // 腰下一圈深色的衬裙，开衩处不至于露出空的
-    const under = lathe([[0.15, 0.08], [0.17, 0.0], [0.19, -0.2], [0.2, -0.3]], 14);
-    skirt.add(P(under, L.robe2, { outline: 0, side: THREE.DoubleSide }));
-
-    // —— 腿：裤子和靴子 ——
-    for (const side of ['R', 'L']) {
-      const hip = (j['hip' + side] = new THREE.Group());
-      hip.position.set(0, 0, side === 'R' ? RIG.hipHalf : -RIG.hipHalf);
-      body.add(hip);
-      hip.add(P(limb(0.085, 0.07, RIG.thigh, 8), L.robe2, { outline: 1.5 }));
-      const knee = (j['knee' + side] = new THREE.Group());
-      knee.position.y = -RIG.thigh;
-      hip.add(knee);
-      knee.add(P(new THREE.SphereGeometry(0.07, 8, 6), L.robe2, { outline: 1.5 }));
-      knee.add(P(limb(0.07, 0.058, RIG.shin * 0.7, 8), L.robe2, { outline: 1.5 }));
-      const foot = (j['foot' + side] = new THREE.Group());
-      foot.position.y = -RIG.shin;
-      knee.add(foot);
-      // 靴筒和靴面
-      const cuff = P(limb(0.064, 0.058, 0.2, 8), 0x231e1b, { outline: 1.5 });
-      cuff.position.y = 0.16;
-      foot.add(cuff);
-      const boot = new THREE.CapsuleGeometry(0.056, 0.12, 3, 8);
-      boot.rotateZ(Math.PI / 2);
-      const b = P(boot, 0x231e1b, { outline: 1.5 });
-      b.position.set(0.05, -0.012, 0);
-      foot.add(b);
-    }
-
-    // —— 上身 ——
-    const torso = (j.torso = new THREE.Group());
-    torso.position.y = RIG.waist - RIG.hip;
-    body.add(torso);
-    const chest = lathe([[0.17, -0.02], [0.195, 0.1], [0.225, 0.3], [0.205, 0.39], [0.12, 0.445], [0.075, 0.46]], 20);
-    chest.scale(0.76, 1, 1);
-    torso.add(P(chest, L.robe));
-    // 交领：两条斜搭的浅色边
-    for (const s of [-1, 1]) {
-      const band = new THREE.BoxGeometry(0.024, 0.36, 0.05);
-      const b = P(band, L.trim, { outline: 1.0, cast: false });
-      b.position.set(0.152, 0.26, s * 0.045);
-      b.rotation.x = s * 0.42;
-      b.rotation.z = -0.1;
-      torso.add(b);
-    }
-    // 腰带、带结和垂下来的带子
-    const sash = P(new THREE.TorusGeometry(0.176, 0.038, 8, 22), L.sash, { outline: 1.5 });
-    sash.rotation.x = Math.PI / 2;
-    sash.scale.set(0.8, 1, 1);
-    sash.position.y = 0.02;
-    torso.add(sash);
-    const knot = P(new THREE.SphereGeometry(0.042, 8, 6), L.sash, { outline: 1.2 });
-    knot.position.set(0.145, 0.02, 0.06);
-    torso.add(knot);
-    const tails = (j.sashTails = new THREE.Group());
-    tails.position.set(0.155, 0.0, 0.06);
-    torso.add(tails);
-    for (const s of [0, 1]) {
-      const len = 0.34 - s * 0.07;
-      const tail = new THREE.BoxGeometry(0.012, len, 0.05);
-      tail.translate(0, -len / 2, 0);
-      const t = P(tail, L.sash, { outline: 1.0, cast: false });
-      t.position.z = s * 0.05 - 0.02;
-      t.rotation.x = s ? 0.12 : -0.08;
-      tails.add(t);
-    }
-    if (L.pads) {
-      for (const s of [-1, 1]) {
-        const pad = P(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), L.pads, { outline: 1.5 });
-        pad.position.set(0, 0.365, s * 0.215);
-        pad.scale.set(1, 0.7, 1.05);
-        torso.add(pad);
-      }
-    }
-    if (L.cloak) {
-      // 披风：背后一片，从肩垂到小腿
-      const c = new THREE.LatheGeometry(
-        [[0.19, 0.42], [0.25, 0.2], [0.3, -0.25], [0.36, -0.66]].map(([r, y]) => new THREE.Vector2(r, y)), 12, Math.PI * 1.04, Math.PI * 0.92);
-      const cm = P(c, L.cloak, { outline: 1.5, side: THREE.DoubleSide });
-      cm.scale.set(0.8, 1, 1);
-      const holder = (j.cloak = new THREE.Group());
-      holder.position.y = 0.42;
-      cm.position.y = -0.42;
-      holder.add(cm);
-      torso.add(holder);
-    }
-    if (L.quiver) {
-      const qv = new THREE.Group();
-      qv.position.set(-0.16, 0.22, 0.05);
-      qv.rotation.set(0.55, 0, 0.3);
-      qv.add(P(new THREE.CylinderGeometry(0.055, 0.045, 0.42, 8), 0x4a3324, { outline: 1.5 }));
-      for (let i = 0; i < 4; i++) {
-        const f = P(new THREE.BoxGeometry(0.035, 0.12, 0.008), i % 2 ? 0xf4eedd : COLORS.cinnabar, { outline: 0, cast: false });
-        f.position.set((i % 2 - 0.5) * 0.04, 0.27, (i > 1 ? 1 : -1) * 0.02);
-        f.rotation.y = i * 0.8;
-        qv.add(f);
-      }
-      torso.add(qv);
-    }
-
-    // —— 头（比真人略大一点，远看才认得出人） ——
-    const head = (j.head = new THREE.Group());
-    head.position.y = RIG.neck;
-    head.scale.setScalar(1.16);
-    torso.add(head);
-    const neck = P(new THREE.CylinderGeometry(0.046, 0.054, 0.09, 8), COLORS.skin, { outline: 0, cast: false });
-    neck.position.y = 0.0;
-    head.add(neck);
-    const skull = P(new THREE.SphereGeometry(0.128, 18, 14), COLORS.skin);
-    skull.scale.set(0.96, 1.06, 0.94);
-    skull.position.y = 0.15;
-    head.add(skull);
-    const inkMat = new THREE.MeshBasicMaterial({ color: INK });
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), inkMat);
-      eye.scale.set(0.5, 1.3, 1);
-      eye.position.set(0.12, 0.138, s * 0.05);
-      head.add(eye);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.009, 0.05), inkMat);
-      brow.position.set(0.122, 0.176, s * 0.052);
-      brow.rotation.x = s * (L.beard || this.isMaster ? -0.38 : -0.14);
-      head.add(brow);
-    }
-    this._hair(head, L);
-    if (L.beard) {
-      const beard = P(new THREE.ConeGeometry(0.07, 0.17, 8), COLORS.hair, { outline: 1.2, cast: false });
-      beard.position.set(0.085, 0.035, 0);
-      beard.rotation.z = Math.PI + 0.25;
-      beard.scale.set(0.6, 1, 1);
-      head.add(beard);
-    }
-
-    // —— 手臂：上臂的袖子、越到手腕越宽的小臂袖、垂下来的袖摆、手 ——
-    for (const side of ['R', 'L']) {
-      const z = side === 'R' ? RIG.shoulderHalf : -RIG.shoulderHalf;
-      const shoulder = (j['shoulder' + side] = new THREE.Group());
-      shoulder.position.set(0, RIG.shoulderY, z);
-      torso.add(shoulder);
-      shoulder.add(P(new THREE.SphereGeometry(0.08, 10, 8), L.robe, { outline: 1.5 }));
-      shoulder.add(P(limb(0.076, 0.085, RIG.upper, 10), L.robe, { outline: 1.5 }));
-      const elbow = (j['elbow' + side] = new THREE.Group());
-      elbow.position.y = -RIG.upper;
-      shoulder.add(elbow);
-      elbow.add(P(new THREE.SphereGeometry(0.084, 10, 8), L.robe, { outline: 1.5 }));
-      const sleeve = new THREE.CylinderGeometry(0.084, 0.118, RIG.fore - 0.03, 12, 1, true);
-      sleeve.translate(0, -(RIG.fore - 0.03) / 2, 0);
-      elbow.add(P(sleeve, L.robe, { outline: 1.5, side: THREE.DoubleSide }));
-      const cuffGeo = new THREE.CylinderGeometry(0.114, 0.121, 0.04, 12, 1, true);
-      cuffGeo.translate(0, -(RIG.fore - 0.045), 0);
-      elbow.add(P(cuffGeo, L.trim, { outline: 0, cast: false, side: THREE.DoubleSide }));
-      elbow.add(P(limb(0.04, 0.034, RIG.fore, 8), COLORS.skin, { outline: 0, cast: false }));
-      // 袖摆：挂在袖口下面的一片，总是往下垂，身子一动往后飘
-      const drape = (j['drape' + side] = new THREE.Group());
-      drape.position.y = -(RIG.fore - 0.06);
-      elbow.add(drape);
-      const cloth = new THREE.CylinderGeometry(0.1, 0.035, 0.3, 10, 1, false);
-      cloth.translate(0, -0.15, 0);
-      cloth.scale(0.42, 1, 1);
-      drape.add(P(cloth, L.robe, { outline: 1.5 }));
-      const hand = (j['hand' + side] = new THREE.Group());
-      hand.position.y = -RIG.fore;
-      elbow.add(hand);
-      hand.add(P(new THREE.SphereGeometry(0.046, 10, 8), COLORS.skin, { outline: 1.5 }));
-    }
-
-    // —— 兵器 ——
-    if (this.style === 'sword') {
-      this.weapon = this._sword(this.isMaster ? 0.98 : 0.88);
-      j.handR.add(this.weapon);
-    } else if (this.style === 'spear') {
-      this.weapon = this._spear(this.isMaster ? 2.45 : 2.25);
-      j.handR.add(this.weapon);
-    } else {
-      this.weapon = this._bow();
-      j.handL.add(this.weapon);
-    }
-    this.root.traverse((o) => {
-      if (o.isMesh) o.userData.cast = o.castShadow;
-    });
-  }
-
-  _hair(head, L) {
-    const P = this._P;
-    const hairColor = COLORS.hair;
-    const top = 0.15;
-    const cap = P(new THREE.SphereGeometry(0.143, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairColor, { outline: 1.5 });
-    cap.scale.set(0.99, 1.06, 0.97);
-    cap.position.set(-0.008, top + 0.004, 0);
-    cap.rotation.z = 0.56;
-    head.add(cap);
-    if (L.hair === 'bun' || L.hair === 'long' || L.hair === 'tail') {
-      const bun = P(new THREE.SphereGeometry(0.06, 10, 8), hairColor, { outline: 1.5 });
-      bun.position.set(-0.035, top + 0.16, 0);
-      head.add(bun);
-      const tie = P(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 8), L.ribbon ?? L.band ?? COLORS.cinnabar, { outline: 1.0, cast: false });
-      tie.position.set(-0.03, top + 0.118, 0);
-      head.add(tie);
-      if (L.ribbon) {
-        const tails = (this.joints.ribbon = new THREE.Group());
-        tails.position.set(-0.06, top + 0.12, 0);
-        head.add(tails);
-        for (const s of [-1, 1]) {
-          const r = new THREE.BoxGeometry(0.34, 0.008, 0.034);
-          r.translate(-0.17, 0, 0);
-          const m = P(r, L.ribbon, { outline: 1.0, cast: false });
-          m.rotation.set(0, s * 0.22, 0.5);
-          tails.add(m);
-        }
-      }
-    }
-    if (L.hair === 'long' || L.hair === 'tail') {
-      const len = L.hair === 'long' ? 0.52 : 0.36;
-      const back = new THREE.CylinderGeometry(0.075, 0.03, len, 8);
-      back.translate(0, -len / 2, 0);
-      const holder = (this.joints.hairBack = new THREE.Group());
-      holder.position.set(-0.1, top + 0.03, 0);
-      const m = P(back, hairColor, { outline: 1.5 });
-      m.rotation.z = -0.2;
-      m.scale.set(0.6, 1, 1.25);
-      holder.add(m);
-      head.add(holder);
-    }
-    if (L.band) {
-      const band = P(new THREE.TorusGeometry(0.126, 0.015, 6, 18), L.band, { outline: 0, cast: false });
-      band.rotation.x = Math.PI / 2;
-      band.rotation.y = 0.18;
-      band.position.set(0, top + 0.045, 0);
-      band.scale.set(0.97, 0.95, 1);
-      head.add(band);
-    }
-    if (L.hair === 'hat') {
-      const hat = P(new THREE.ConeGeometry(0.33, 0.15, 20), 0xc9b178, { outline: 1.7 });
-      hat.position.set(0, top + 0.155, 0);
-      head.add(hat);
-      const rim = P(new THREE.TorusGeometry(0.325, 0.012, 6, 24), 0x8f7a4a, { outline: 0, cast: false });
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(0, top + 0.082, 0);
-      head.add(rim);
-      const tip = P(new THREE.SphereGeometry(0.03, 8, 6), 0x8f7a4a, { outline: 1.0, cast: false });
-      tip.position.set(0, top + 0.235, 0);
-      head.add(tip);
-    }
-  }
-
-  _sword(long) {
-    const P = this._P;
-    const g = new THREE.Group();
-    const shape = new THREE.Shape();
-    shape.moveTo(0, -0.03);
-    shape.lineTo(long * 0.86, -0.023);
-    shape.lineTo(long, 0);
-    shape.lineTo(long * 0.86, 0.023);
-    shape.lineTo(0, 0.03);
-    shape.closePath();
-    const blade = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 });
-    blade.translate(0.02, 0, -0.006);
-    blade.rotateX(Math.PI / 2);
-    g.add(P(blade, 0xe6ecec, { outline: 1.2 }));
-    g.add(P(new THREE.BoxGeometry(0.035, 0.032, 0.14), COLORS.gold, { outline: 1.2 }));
-    const grip = new THREE.CylinderGeometry(0.018, 0.018, 0.17, 8);
-    grip.rotateZ(Math.PI / 2);
-    grip.translate(-0.09, 0, 0);
-    g.add(P(grip, 0x3a2a22, { outline: 1.2 }));
-    const pommel = P(new THREE.SphereGeometry(0.026, 8, 6), COLORS.gold, { outline: 1.2 });
-    pommel.position.x = -0.185;
-    g.add(pommel);
-    const tassel = (this.joints.tassel = new THREE.Group());
-    tassel.position.set(-0.2, 0, 0);
-    tassel.add(P(limb(0.008, 0.024, 0.22, 6), this.look.sash === 0xb5382c ? COLORS.cinnabar : this.look.sash, { outline: 1.0, cast: false }));
-    g.add(tassel);
-    g.userData.tip = long + 0.02;
-    g.userData.base = 0.1;
-    return g;
-  }
-
-  _spear(length) {
-    const P = this._P;
-    const g = new THREE.Group();
-    const back = length * 0.36; // 后手握在杆的后三分之一处
-    const shaft = new THREE.CylinderGeometry(0.019, 0.021, length, 8);
-    shaft.rotateZ(Math.PI / 2);
-    shaft.translate(length / 2 - back, 0, 0);
-    g.add(P(shaft, 0x6b4a2f, { outline: 1.2 }));
-    const head = new THREE.ConeGeometry(0.048, 0.32, 4);
-    head.rotateZ(-Math.PI / 2);
-    head.scale(1, 0.45, 1);
-    head.translate(length - back + 0.15, 0, 0);
-    g.add(P(head, 0xe6ecec, { outline: 1.2 }));
-    const collar = P(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 8), COLORS.gold, { outline: 1.2 });
-    collar.rotation.z = Math.PI / 2;
-    collar.position.x = length - back - 0.02;
-    g.add(collar);
-    const tassel = new THREE.ConeGeometry(0.08, 0.2, 9, 1, true);
-    tassel.rotateZ(-Math.PI / 2);
-    tassel.translate(length - back - 0.13, 0, 0);
-    g.add(P(tassel, COLORS.cinnabar, { outline: 1.2, side: THREE.DoubleSide }));
-    const butt = P(new THREE.SphereGeometry(0.03, 8, 6), 0x3a2a22, { outline: 1.2 });
-    butt.position.x = -back;
-    g.add(butt);
-    g.userData.tip = length - back + 0.31;
-    g.userData.base = length - back - 0.5;
-    g.userData.back = back;
-    return g;
-  }
-
-  /** 搭在弦上的那支箭（颜色可以换）。 */
-  _arrow(tone = null) {
-    return buildArrow(this._P, tone);
-  }
-
-  /** 弓握在左手：箭飞出去的方向是本地 +X，弓臂沿 ±Y，弦在 -X 一侧。 */
-  _bow() {
-    const P = this._P;
-    const g = new THREE.Group();
-    const half = 0.68;
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.12, -half, 0), new THREE.Vector3(-0.02, -half * 0.82, 0), new THREE.Vector3(0.08, -half * 0.45, 0),
-      new THREE.Vector3(0.12, 0, 0),
-      new THREE.Vector3(0.08, half * 0.45, 0), new THREE.Vector3(-0.02, half * 0.82, 0), new THREE.Vector3(-0.12, half, 0),
-    ]);
-    g.add(P(new THREE.TubeGeometry(curve, 24, 0.021, 7), 0x5b3d27, { outline: 1.2 }));
-    const grip = P(new THREE.CylinderGeometry(0.03, 0.03, 0.17, 8), COLORS.cinnabar, { outline: 1.2 });
-    grip.position.x = 0.12;
-    g.add(grip);
-    const stringGeo = new THREE.BufferGeometry();
-    stringGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    const string = new THREE.Line(stringGeo, new THREE.LineBasicMaterial({ color: 0xfaf5e6 }));
-    string.frustumCulled = false;
-    g.add(string);
-    const arrow = buildArrow(P);
-    arrow.visible = false;
-    g.add(arrow);
-    g.position.x = -0.12; // 手握在弓把上
-    g.userData.setPull = (pull, nocked) => {
-      const p = stringGeo.attributes.position;
-      p.setXYZ(0, -0.12, -half, 0);
-      p.setXYZ(1, -0.12 - pull, 0, 0);
-      p.setXYZ(2, -0.12, half, 0);
-      p.needsUpdate = true;
-      arrow.visible = !!nocked;
-      arrow.position.set(-0.12 - pull, 0, 0);
-    };
-    g.userData.setPull(0, false);
-    g.userData.tip = 0.75;
-    g.userData.base = 0.12;
-    return g;
+  _arrow() {
+    return buildArrow();
   }
 
   /**

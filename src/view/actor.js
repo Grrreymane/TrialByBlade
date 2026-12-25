@@ -1,0 +1,430 @@
+// 棋盘上的一个人（或一件东西）：身子、动作、头上的体力牌、脚下的圈。
+import { THREE, matte, solid, weld, block } from './mat.js';
+import { make } from './cast.js';
+import { Animator } from './animator.js';
+import { STRUCK, DOWN, WINDUP } from './poses.js';
+import { Clay } from './heads.js';
+import { FOES } from '../game/foes.js';
+import { ease } from './clock.js';
+
+const TAU = Math.PI * 2;
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+
+// ---------- 体力牌 ----------
+
+const cache = new Map();
+/** 画一块牌：num 数字，mode：calm 围观 / mad 发怒 / ready 这一刀斩得倒 / dead 这一笔里会倒 / hurt 会伤到，ward 护体。 */
+function plate(num, mode, ward) {
+  const key = `${num}|${mode}|${ward}`;
+  if (cache.has(key)) return cache.get(key);
+  const S = 2;
+  const text = String(num);
+  const w = 34 + Math.max(0, text.length - 1) * 15, h = 40;
+  const c = document.createElement('canvas');
+  c.width = (w + 12) * S;
+  c.height = (h + 12) * S;
+  const x = c.getContext('2d');
+  x.scale(S, S);
+  x.translate(6, 6);
+  const look = {
+    calm: ['rgba(38,32,30,.86)', '#efe4d0', 'rgba(239,228,208,.28)'],
+    mad: ['#a8321f', '#fff1dc', 'rgba(255,214,170,.85)'],
+    ready: ['rgba(38,32,30,.92)', '#ffcf5c', '#e8b23c'],
+    readymad: ['#a8321f', '#ffdf7a', '#ffcf5c'],
+    dead: ['#f0c04a', '#3a2412', '#fff0c0'],
+    hurt: ['rgba(38,32,30,.92)', '#8fe0d8', 'rgba(143,224,216,.8)'],
+  }[mode];
+  const r = 9;
+  x.beginPath();
+  // 削掉四个角的牌子，和底下那条操作栏一个样
+  x.moveTo(r, 0); x.lineTo(w - r, 0); x.lineTo(w, r); x.lineTo(w, h - r); x.lineTo(w - r, h); x.lineTo(r, h); x.lineTo(0, h - r); x.lineTo(0, r);
+  x.closePath();
+  x.shadowColor = 'rgba(0,0,0,.45)';
+  x.shadowBlur = 5;
+  x.shadowOffsetY = 2;
+  x.fillStyle = look[0];
+  x.fill();
+  x.shadowColor = 'transparent';
+  x.lineWidth = mode === 'calm' ? 1.5 : 2.5;
+  x.strokeStyle = look[2];
+  x.stroke();
+  x.fillStyle = look[1];
+  x.font = `700 27px LjNum, "LjBody", system-ui, sans-serif`;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(text, w / 2, h / 2 + 1.5);
+  if (mode === 'dead') {
+    x.strokeStyle = 'rgba(150,40,24,.95)';
+    x.lineWidth = 4;
+    x.beginPath();
+    x.moveTo(-3, h - 7);
+    x.lineTo(w + 3, 7);
+    x.stroke();
+  }
+  if (ward) {
+    x.strokeStyle = '#9fe3f0';
+    x.lineWidth = 3;
+    x.beginPath();
+    x.arc(w / 2, h / 2, h * 0.62, -2.6, -0.54);
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const out = { t, w: w + 12, h: h + 12 };
+  cache.set(key, out);
+  return out;
+}
+
+class Badge {
+  constructor() {
+    this.s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    this.s.renderOrder = 12;
+    this.bump = 0;
+    this.k = 1;
+  }
+  set(num, mode, ward) {
+    const key = `${num}|${mode}|${ward}`;
+    if (key === this.key) return;
+    if (this.key) this.bump = 1;
+    this.key = key;
+    this.p = plate(num, mode, ward);
+    this.s.material.map = this.p.t;
+    this.s.material.needsUpdate = true;
+    this.k = mode === 'calm' ? 1 : mode === 'dead' ? 1.12 : 1.1;
+  }
+  update(dt) {
+    this.bump = Math.max(0, this.bump - dt * 5);
+    if (!this.p) return;
+    const h = 0.58 * this.k * (1 + this.bump * 0.35);
+    this.s.scale.set((h * this.p.w) / this.p.h, h, 1);
+  }
+}
+
+// ---------- 摆着的东西 ----------
+
+const things = {
+  tan() {
+    const c = new Clay(2);
+    c.loft([[0, 0, 0.24, 0.24], [0.12, 0, 0.36, 0.36], [0.42, 0, 0.42, 0.42], [0.68, 0, 0.32, 0.32], [0.78, 0, 0.18, 0.18], [0.86, 0, 0.2, 0.2]], (i, v) => (i === 4 ? 0x5a3626 : v > 0.2 ? 0x9a5b3a : 0x7d4630), { axis: 'y', n: 9 });
+    c.loft([[0.84, 0, 0.24, 0.24], [0.95, 0, 0.17, 0.17]], 0xb5382c, { axis: 'y', n: 8 });
+    c.box([0.41, 0.44, 0], [0.03, 0.32, 0.32], 0xc2442f, [0, 0, 0]);
+    c.box([0.43, 0.44, 0], [0.02, 0.18, 0.05], 0xe0c07a);
+    c.box([0.43, 0.44, 0], [0.02, 0.05, 0.18], 0xe0c07a);
+    c.tube([[0, 0.94, 0], [0.04, 1.04, 0.02], [0.0, 1.13, 0.03]], [0.014, 0.012, 0.01], 0xe0cf9c, 4);
+    return c.geo(1.15);
+  },
+  cao() {
+    const c = new Clay(6);
+    const straw = (i, v, s) => ([0xcdb074, 0xb99a5e, 0xd9bf86][Math.abs(Math.round(Math.atan2(s, v) * 3) + i) % 3]);
+    c.tube([[0, 0, 0], [0, 0.7, 0]], [0.06, 0.06], 0x6f4e3a, 6);
+    c.loft([[0.5, 0, 0.2, 0.2], [0.62, 0, 0.27, 0.25], [1.0, 0, 0.3, 0.26], [1.3, 0, 0.24, 0.2], [1.38, 0, 0.1, 0.1]], straw, { axis: 'y', n: 9 });
+    c.loft([[0.86, 0, 0.31, 0.275], [0.95, 0, 0.312, 0.275]], 0xa8382c, { axis: 'y', n: 9, caps: false });
+    c.tube([[0, 1.18, -0.62], [0, 1.2, 0], [0, 1.18, 0.62]], [0.075, 0.09, 0.075], 0xc2a468, 6);
+    for (const k of [1, -1]) c.loft([[1.1, 0, 0.09, 0.09], [1.26, 0, 0.09, 0.09]], 0xa8382c, { axis: 'y', z: k * 0.5, n: 6, caps: false });
+    c.loft([[1.4, 0, 0.12, 0.12], [1.5, 0, 0.18, 0.18], [1.66, 0, 0.18, 0.18], [1.76, 0, 0.08, 0.08]], straw, { axis: 'y', n: 8 });
+    c.loft([[1.7, 0, 0.34, 0.34], [1.74, 0, 0.32, 0.32], [1.92, 0, 0.03, 0.03]], 0x9c7c46, { axis: 'y', n: 9 });
+    c.box([0.175, 1.6, 0], [0.02, 0.02, 0.12], 0x3a2a20);
+    return c.geo(1.05);
+  },
+};
+const thingGeo = new Map();
+
+const ringGeo = (() => {
+  // 脚下的圈：两段弧，像设计稿里那样
+  let g = null;
+  return () => {
+    if (g) return g;
+    const parts = [new THREE.RingGeometry(0.62, 0.67, 24, 1, 0.35, 2.3), new THREE.RingGeometry(0.62, 0.67, 24, 1, 0.35 + Math.PI, 2.3)].map((r) => [r.rotateX(-Math.PI / 2), 0xffffff]);
+    return (g = weld(parts));
+  };
+})();
+const ringMat = new Map();
+const ringOf = (color) => {
+  if (!ringMat.has(color)) ringMat.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  return ringMat.get(color);
+};
+const blobMat = () => {
+  if (blobMat.m) return blobMat.m;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(30,18,20,.62)');
+  g.addColorStop(0.55, 'rgba(30,18,20,.3)');
+  g.addColorStop(1, 'rgba(30,18,20,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  return (blobMat.m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+};
+const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+/** 倒下时碎出来的颜色。 */
+const BITS = {
+  lou: [0x7d8a4e, 0xa8402f, 0xd9b48c], qiang: [0x44698a, 0xcdb074, 0x4a4f5e], gong: [0xa05a78, 0xd9d2c8, 0x6a5668], dun: [0xb08a3c, 0x55683f, 0x8d3a2c], huo: [0xd07a2a, 0xc2442f, 0x5a4a44],
+  chui: [0xa86a3a, 0x7a5238, 0x8b8e97], ci: [0x4b4366, 0x9a3038, 0x35323f], yi: [0x4f9a86, 0xd8ccb4, 0x87a157], jia: [0x5d5f68, 0x8a6a55, 0xc79a45], tou: [0x8c3428, 0x9c3529, 0x4a3d3a],
+  zhou: [0xa03828, 0xcf9a52, 0x8a4a24], lu: [0x4a5aa0, 0xb08a63, 0x505c8c], liu: [0xe9ece9, 0xaec2cc, 0xc23a2e], tan: [0x9a5b3a, 0xb5382c, 0x7d4630], cao: [0xcdb074, 0xb99a5e, 0xa8382c],
+};
+
+/** 刀客最多，衣服分三种颜色，免得一片都一样。 */
+const variant = (type, id) => (type === 'lou' && id % 3 ? `lou${id % 3}` : type);
+
+export class Actor {
+  constructor(view, type, id = 0) {
+    this.view = view;
+    this.type = type;
+    this.id = id;
+    this.def = FOES[type] ?? null;
+    this.root = new THREE.Group();
+    this.bits = BITS[type] ?? [0x2f4d75, 0xf2e8d2, 0xb5382c];
+    if (things[type]) {
+      if (!thingGeo.has(type)) thingGeo.set(type, things[type]());
+      this.mesh = solid(thingGeo.get(type), matte(0xffffff, { vc: true }));
+      this.root.add(this.mesh);
+      this.tall = type === 'cao' ? 2.0 : 1.15;
+    } else {
+      this.fig = make(variant(type, id));
+      this.root.add(this.fig.root);
+      this.anim = new Animator(this.fig);
+      this.tall = this.fig.tall * this.fig.size + (this.def?.chief ? 0.42 : type === 'gong' ? 0.34 : type === 'qiang' ? 0.08 : 0.12);
+    }
+    this.blob = new THREE.Mesh(blobGeo, blobMat());
+    this.blob.position.y = 0.022;
+    this.blob.scale.setScalar(1.25 * (this.fig?.size ?? 1));
+    this.blob.renderOrder = 3;
+    this.root.add(this.blob);
+    this.badge = null;
+    this.yaw = 0;
+    this.wantYaw = 0;
+    this.turning = 14;
+    this.flash = 0;
+    this.phase = Math.random();
+    this.tick = Math.floor(Math.random() * 3);
+    this.cell = -1;
+    this.gone = false;
+    if (this.def) {
+      this.badge = new Badge();
+      this.badge.s.position.y = this.tall + 0.24;
+      this.root.add(this.badge.s);
+      this.lowBadge = !!this.def.chief; // 头目、掌门个子高，牌子放脚前，不然顶到画面外面去
+    }
+  }
+
+  ring(color) {
+    if (!color) { if (this.hoop) this.hoop.visible = false; return; }
+    if (!this.hoop) {
+      this.hoop = new THREE.Mesh(ringGeo(), ringOf(color));
+      this.hoop.position.y = 0.035;
+      this.hoop.scale.setScalar(this.def?.chief ? 1.3 : 1);
+      this.hoop.renderOrder = 3;
+      this.root.add(this.hoop);
+    }
+    this.hoop.visible = true;
+    this.hoop.material = ringOf(color);
+  }
+
+  /** 照着局面更新：体力、发怒、定住、护体。 */
+  sync(f) {
+    this.hp = f.hp;
+    this.mad = f.mad;
+    this.stun = f.stun > 0;
+    this.poison = f.poison;
+    this.ward = f.ward > 0;
+    this.open = f.open;
+    if (this.anim) {
+      this.anim.calm(!f.mad);
+      this.anim.still = this.stun;
+      if (f.wind > 0) this.anim.hold(WINDUP[this.fig.style] ?? WINDUP.sword, 0.2);
+    }
+    this.ring(f.mad && !this.stun ? 0xd8452c : null);
+    this.show(f.hp, f.mad ? 'mad' : 'calm');
+    this.aura();
+    if (this.def?.chief) this.gap(f.open);
+  }
+  /** 破绽：脚下那一边亮着一道金色的口子，从这边进去伤害翻倍。 */
+  gap(d) {
+    if (d < 0) { if (this.slit) this.slit.visible = false; return; }
+    if (!this.slit) {
+      const g = new THREE.BufferGeometry();
+      // 一个朝里的箭头加一段弧
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0.56, 0, 0, 1.06, 0, -0.36, 1.06, 0, 0.36, 1.12, 0, -0.52, 1.25, 0, -0.56, 1.25, 0, 0.56, 1.12, 0, -0.52, 1.25, 0, 0.56, 1.12, 0, 0.52], 3));
+      this.slit = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffcf4a, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+      this.slit.position.y = 0.05;
+      this.slit.renderOrder = 6;
+      this.view.fx.root.add(this.slit);
+    }
+    this.slit.visible = true;
+    this.slitDir = (d * Math.PI) / 3;
+  }
+  show(num, mode) { this.badge?.set(num, mode, this.ward); }
+
+  /** 毒、定住、护体：身上一点颜色。 */
+  aura() {
+    const c = this.stun ? 0x7fb4e8 : this.poison > 0 ? 0x7fb04a : null;
+    if (!c) { if (this.halo) this.halo.visible = false; return; }
+    if (!this.halo) {
+      this.halo = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: this.view.fx.soft, transparent: true, depthWrite: false, opacity: 0.6, fog: false }));
+      this.halo.scale.setScalar(2);
+      this.halo.position.y = 0.03;
+      this.halo.renderOrder = 3;
+      this.root.add(this.halo);
+    }
+    this.halo.visible = true;
+    this.halo.material.color.set(c);
+  }
+
+  at(x, z, y = 0) { this.root.position.set(x, y, z); return this; }
+  place(cell) {
+    this.cell = cell;
+    const B = this.view.B;
+    return this.at(B.x[cell], B.z[cell]);
+  }
+  get pos() { return this.root.position; }
+  face(yaw, now = false) {
+    this.wantYaw = yaw;
+    if (now) { this.yaw = yaw; this.root.rotation.y = yaw; }
+  }
+  faceCell(cell, now) {
+    const B = this.view.B;
+    if (cell !== this.cell) this.face(Math.atan2(-(B.z[cell] - B.z[this.cell]), B.x[cell] - B.x[this.cell]), now);
+  }
+  faceDir(d, now) { this.face((d * Math.PI) / 3, now); }
+
+  /** 挪到一格。style: run 跑 / hop 跳 / slide 被顶过去 / blink 一闪。 */
+  async go(cell, { style = 'run', sec = 0.26 } = {}) {
+    const B = this.view.B, C = this.view.clock;
+    const x0 = this.pos.x, z0 = this.pos.z, x1 = B.x[cell], z1 = B.z[cell];
+    this.cell = cell;
+    const far = Math.hypot(x1 - x0, z1 - z0);
+    if (style === 'blink') {
+      this.view.fx.puff(this.pos, { n: 7, color: 0x4a4252, s: 0.22, a: 0.7 });
+      await C.run(0.09, (u) => this.root.scale.set(1 - u * 0.9, 1 + u * 0.4, 1 - u * 0.9));
+      this.at(x1, z1);
+      this.view.fx.puff(this.pos, { n: 7, color: 0x4a4252, s: 0.22, a: 0.7 });
+      await C.run(0.12, (u) => this.root.scale.set(0.1 + u * 0.9, 1.4 - u * 0.4, 0.1 + u * 0.9), ease.back);
+      this.root.scale.set(1, 1, 1);
+      return;
+    }
+    if (this.anim && style === 'run') this.anim.run();
+    let last = 0;
+    const lift = style === 'hop' ? 0.55 + far * 0.16 : 0;
+    await C.run(sec, (u) => {
+      this.at(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, Math.sin(u * Math.PI) * lift);
+      this.anim?.advance((u - last) * far);
+      last = u;
+    }, style === 'slide' ? ease.out : style === 'hop' ? ease.lin : ease.quad);
+    if (this.anim && style === 'run' && this.anim.state === 'run') this.anim.idle(0.12);
+  }
+
+  /** 登场：从高处翻下来。 */
+  async enter(delay = 0) {
+    const C = this.view.clock;
+    this.root.visible = false;
+    await C.wait(delay);
+    this.root.visible = true;
+    const { x, z } = this.pos;
+    if (!this.fig) {
+      await C.run(0.3, (u) => this.at(x, z, (1 - u) * 3), ease.bounce);
+      return;
+    }
+    const hx = (Math.random() - 0.5) * 2, hz = -2.4;
+    if (this.badge) this.badge.s.visible = false;
+    await C.run(0.34, (u) => {
+      this.at(x + hx * (1 - u), z + hz * (1 - u), 2.6 * (1 - u) * (1 + u * 1.2));
+    });
+    this.at(x, z);
+    if (this.badge) this.badge.s.visible = true;
+    this.view.fx.puff(this.pos, { n: 5, s: 0.13 });
+    this.squash(0.18);
+  }
+  squash(sec = 0.16) {
+    return this.view.clock.run(sec, (u) => { const k = Math.sin(u * Math.PI) * 0.16; this.root.scale.set(1 + k, 1 - k, 1 + k); });
+  }
+
+  struck() { this.anim?.hold(STRUCK[this.fig.style], 0.04); this.flash = 1; }
+  hit(dirYaw) {
+    this.flash = 1;
+    if (this.anim) {
+      const a = wrap(dirYaw - this.yaw);
+      this.anim.flinch(1, [Math.cos(a), -Math.sin(a)]);
+      if (this.anim.state === 'hold' && !(this.anim.held === this.anim.poses.get(WINDUP.sword))) this.anim.idle(0.2);
+    } else this.view.clock.run(0.3, (u) => { this.mesh.rotation.z = Math.sin(u * Math.PI * 3) * 0.2 * (1 - u); });
+  }
+
+  /** 倒下。dir：力道往哪去（弧度），k：多重。 */
+  async fall(dir, k = 1) {
+    if (this.gone) return;
+    this.gone = true;
+    const C = this.view.clock, fx = this.view.fx;
+    this.ring(null);
+    if (this.halo) this.halo.visible = false;
+    if (this.badge) this.badge.s.visible = false;
+    const d = { x: Math.cos(dir), z: -Math.sin(dir) };
+    fx.burst(this.pos, this.bits, d, k);
+    if (!this.fig) {
+      this.root.visible = false;
+      return;
+    }
+    this.flash = 1;
+    const x = this.pos.x, z = this.pos.z;
+    // 朝着力道来的方向往后仰：先转过去面对刀来的方向
+    this.face(dir + Math.PI);
+    this.turning = 30;
+    this.anim.hold(DOWN[this.fig.style], 0.16);
+    const far = 0.7 * k, up = 0.5 + 0.28 * k;
+    await C.run(0.34, (u) => this.at(x + d.x * far * u, z + d.z * far * u, Math.sin(u * Math.PI * 0.86) * up * (1 - u * 0.2)));
+    fx.puff(this.pos, { n: 4, s: 0.13 });
+    await C.run(0.3, (u) => this.fig.setOpacity(1 - u));
+    this.root.visible = false;
+  }
+
+  update(dt, real) {
+    if (!this.root.visible) return;
+    const t = this.view.stage.time;
+    const dy = wrap(this.wantYaw - this.yaw);
+    if (Math.abs(dy) > 0.001) {
+      this.yaw += dy * (1 - Math.exp(-this.turning * dt));
+      this.root.rotation.y = this.yaw;
+    }
+    if (this.hoop?.visible) this.hoop.rotation.y = t * 0.8 + this.phase * 6 - this.yaw;
+    if (this.slit?.visible) {
+      const k = 1 + Math.sin(t * 5) * 0.06;
+      this.slit.position.set(this.pos.x, 0.05, this.pos.z);
+      this.slit.rotation.y = this.slitDir;
+      this.slit.scale.set(k, 1, k);
+      this.slit.material.opacity = 0.75 + 0.25 * Math.sin(t * 5);
+      if (this.gone) this.slit.visible = false;
+    }
+    if (this.badge?.s.visible) {
+      this.badge.update(real);
+      if (this.lowBadge) {
+        // 永远在朝镜头的那一侧
+        const a = this.yaw + (this.view.stage.portrait ? Math.PI / 2 : 0);
+        this.badge.s.position.set(-Math.sin(a) * 0.92, 0.34, Math.cos(a) * 0.92);
+      }
+    }
+    if (this.flash > 0 || this.lit) {
+      this.flash = Math.max(0, this.flash - dt * 6);
+      const v = this.flash * 0.85;
+      if (this.fig) this.fig.setFlash(v, 0xffffff);
+      this.lit = this.flash > 0;
+    }
+    // 站着不动的人隔两帧才更新一次骨架，人多的时候省一半
+    if (this.anim) {
+      this.acc = (this.acc ?? 0) + dt;
+      const lazy = this.anim.state === 'idle' && this.anim._fade >= 1 && this.anim._flinch < 0.01 && !this.hero;
+      if (!lazy || ++this.tick % 3 === 0) {
+        this.anim.update(this.acc);
+        this.acc = 0;
+      }
+    }
+  }
+  dispose() {
+    this.root.removeFromParent();
+    if (this.slit) { this.slit.removeFromParent(); this.slit.geometry.dispose(); this.slit.material.dispose(); }
+    this.badge?.s.material.dispose();
+    this.fig?.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
+    if (this.fig) for (const m of this.fig._mats.values()) m.dispose();
+  }
+}
+void block;

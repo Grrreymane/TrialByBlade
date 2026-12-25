@@ -1,5 +1,5 @@
 // 让一个人物动起来：站架的呼吸、奔跑的步态、招式动作、挨打时的一震、认输。
-import { BASE, STANCE, RUN, GUARD, CLIPS, yieldClip, mixPose, fullPose, sampleClip, clipStart, clipEnd } from './poses.js';
+import { BASE, STANCE, RELAX, RUN, GUARD, CLIPS, yieldClip, mixPose, fullPose, sampleClip, clipStart, clipEnd } from './poses.js';
 
 const smooth = (u) => u * u * (3 - 2 * u);
 
@@ -8,6 +8,10 @@ export class Animator {
     this.figure = figure;
     this.style = figure.style;
     this.stance = fullPose(this.style);
+    this.ready = this.stance;
+    this.relax = fullPose(this.style, RELAX[this.style]);
+    this.poses = new Map();
+    this.still = false; // 定住：不呼吸
     this.runPose = fullPose(this.style, RUN[this.style]);
     this.guardPose = fullPose(this.style, GUARD[this.style]);
     this.state = 'idle';
@@ -41,6 +45,23 @@ export class Animator {
     if (this.state === 'yield') return;
     this.clip = null;
     this._switch('idle', fade);
+  }
+
+  /** 松松站着（没发怒），还是拉开架势。 */
+  calm(on, fade = 0.3) {
+    const next = on ? this.relax : this.ready;
+    if (next === this.stance) return;
+    this.stance = next;
+    if (this.state === 'idle') this._switch('idle', fade);
+  }
+
+  /** 摆一个姿势不动。partial 见 poses.js（同一个对象只算一次）。 */
+  hold(partial, fade = 0.12) {
+    if (this.state === 'yield') return;
+    if (!this.poses.has(partial)) this.poses.set(partial, fullPose(this.style, partial));
+    this.held = this.poses.get(partial);
+    this.clip = null;
+    this._switch('hold', fade);
   }
 
   /** 开始跑。之后每帧用 advance(走过的米数) 推步子。 */
@@ -101,13 +122,15 @@ export class Animator {
       }
     } else if (this.state === 'run') {
       this._gait(t);
+    } else if (this.state === 'hold') {
+      mixPose(this.held, this.held, 0, t);
     } else if (this.state === 'guard') {
       mixPose(this.guardPose, this.guardPose, 0, t);
       t.hips[1] += Math.sin(this.time * 2.2) * 0.006;
     } else {
       mixPose(this.stance, this.stance, 0, t);
       // 呼吸：胯微微起伏，手跟着浮动
-      const b = Math.sin(this.time * 1.9);
+      const b = this.still ? 0 : Math.sin(this.time * 1.9);
       t.hips[1] += b * 0.011;
       t.rh[1] += b * 0.012 + Math.sin(this.time * 1.1) * 0.006;
       t.lh[1] += b * 0.008;

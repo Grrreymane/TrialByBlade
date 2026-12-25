@@ -1,220 +1,239 @@
-// 舞台：渲染器、相机、灯光，以及“规则坐标 ↔ 画面”的换算。
-//
-// 规则坐标 [x, y]（米，0 度朝 +x，正角度朝 +y）映射到三维 (x, 0, -y)：
-// 相机在 +z 一侧俯看，于是 +x 在画面右边、+y 在画面远处，角度在画面上是逆时针——和纸上画图一致。
-import { setArtLight } from './beast_art.js';
-import * as THREE from 'three';
-import { PAPER, TIME, RES, PX } from './toon.js';
+// 台子：渲染器、镜头、灯、画质。棋盘放在 this.board 里（竖屏时整块转 90°，长边朝上）；场景的摆设跟着镜头，不跟棋盘。
+import { THREE, TIME, CLOUD } from './mat.js';
+import { Post } from './post.js';
+import { ART_SELF } from './beast_art.js';
 
-export const toWorld = (p, h = 0) => new THREE.Vector3(p[0], h, -p[1]);
-export const toRule = (v) => [v.x, -v.z];
-/** 规则朝向（度）对应的绕 Y 轴旋转。模型默认朝 +X。 */
-export const yawOf = (deg) => (deg * Math.PI) / 180;
+export const QUALITY = {
+  high: { name: '高', dpr: 2, shadow: 4096, msaa: 4, ao: true, post: true, dust: 1 },
+  mid: { name: '中', dpr: 1.6, shadow: 2048, msaa: 4, ao: false, post: true, dust: 0.6 },
+  low: { name: '低', dpr: 1.1, shadow: 1024, msaa: 0, ao: false, post: false, dust: 0.3 },
+};
+
+const HX = 6.93, HZ = 4; // 棋盘半长、半宽
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+/** 天：上深下浅的一片，底边和雾同色。 */
+function skyOf(m, k = 1) {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 128);
+  const css = (h) => '#' + new THREE.Color(h).multiplyScalar(k).getHexString();
+  g.addColorStop(0, css(m.top ?? m.back));
+  g.addColorStop(0.34, css(m.fog));
+  g.addColorStop(1, css(m.fog));
+  x.fillStyle = g;
+  x.fillRect(0, 0, 4, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 export class Stage {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    this.renderer.setClearColor(PAPER, 1);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+  constructor(host, quality = 'mid') {
+    this.host = host;
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'low', powerPreference: 'high-performance', alpha: false }));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.NoToneMapping;
+    r.domElement.className = 'gl';
+    host.appendChild(r.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(22, 1, 1, 200);
-    this.pitch = (44 * Math.PI) / 180;
-    this.radius = 6;
-    /** 镜头对准的圆：圆心（世界 x、z）和半径。goal 是要去的，cur 是现在的。 */
-    this.cur = { x: 0, z: 0, r: 6 };
-    this.goal = { x: 0, z: 0, r: 6 };
-    /** 画面上留给场地的区域（占整个画布的比例），界面压住的地方不算。 */
-    this.viewFrac = { x: 0.02, y: 0.2, w: 0.96, h: 0.62 };
-    this.updaters = new Set();
-    this._last = 0;
-    this._raf = 0;
-    this._shake = 0;
-    this._lights();
-    this.world = new THREE.Group(); // 场景、人物、标记都挂在这里
-    this.scene.add(this.world);
-    this._plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    this._ray = new THREE.Raycaster();
+    this.camera = new THREE.PerspectiveCamera(24, 1, 1, 200);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3);
+    this.sun.castShadow = true;
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.6);
+    this.scene.add(this.sun, this.sun.target, this.sky);
+    this.board = new THREE.Group();
+    this.scene.add(this.board);
+    this.post = new Post(r);
+    this.time = 0;
+    this.scale = 1; // 时间快慢
+    this.hold = 0; // 顿帧
+    this.trauma = 0;
+    this.focus = { on: 0, want: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), zoom: 1.3 };
+    this.fit = { dist: 30, target: new THREE.Vector3() };
+    this.pitch = 50;
+    this.updates = new Set();
+    this.setQuality(quality);
+  }
+
+  setQuality(name) {
+    this.quality = name;
+    this.q = QUALITY[name];
+    const m = this.sun.shadow;
+    if (m.mapSize.x !== this.q.shadow) {
+      m.mapSize.set(this.q.shadow, this.q.shadow);
+      m.map?.dispose();
+      m.map = null;
+    }
     this.resize();
   }
 
-  _lights() {
-    this.hemi = new THREE.HemisphereLight(0xfff6e4, 0x8a7f6c, 1.25);
-    this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.1);
-    this.sun.position.set(-7, 14, 8);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const c = this.sun.shadow.camera;
-    c.left = -13; c.right = 13; c.top = 13; c.bottom = -13; c.near = 1; c.far = 40;
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.radius = 5;
-    this.scene.add(this.sun);
-    this.scene.add(this.sun.target);
+  /** 场景的光：{sun, power, from:[x,y,z], sky, ground, fill, fog, near, far, back, cloud, grade…} */
+  setMood(m) {
+    this.mood = m;
+    this.sun.color.set(m.sun);
+    this.sun.intensity = m.power;
+    this.sun.position.set(...m.from).multiplyScalar(1.6);
+    this.sky.color.set(m.sky);
+    this.sky.groundColor.set(m.ground);
+    this.sky.intensity = m.fill;
+    this.scene.background = skyOf(m);
+    this.scene.fog = new THREE.Fog(m.fog, 1, 100);
+    CLOUD.power.value = m.cloud ?? 0;
+    const u = this.post.u;
+    u.uLow.value.set(...(m.low ?? [1, 1, 1]));
+    u.uHigh.value.set(...(m.high ?? [1, 1, 1]));
+    u.uBloom.value = m.bloom ?? 0.35;
+    u.uVig.value = m.vig ?? 0.34;
+    u.uSat.value = m.sat ?? 1.04;
+    u.uContrast.value = m.contrast ?? 1.05;
+    u.uExposure.value = m.exposure ?? 1;
+    this.resize();
   }
 
-  /** 每种场景的光色不一样（竹林偏青、山顶偏冷）。 */
-  setMood(m = {}) {
-    setArtLight(m);
-    this.hemi.color.set(m.sky ?? 0xfff6e4);
-    this.hemi.groundColor.set(m.ground ?? 0x8a7f6c);
-    this.hemi.intensity = m.ambient ?? 1.25;
-    this.sun.color.set(m.sun ?? 0xfff1d6);
-    this.sun.intensity = m.sunPower ?? 2.1;
-    const d = m.sunFrom ?? [-7, 14, 8];
-    this.sun.position.set(d[0], d[1], d[2]);
+  /** 天色暗下来（客栈里只剩火光）。k 1 是原样。 */
+  dim(k) {
+    if (!this.mood) return;
+    this.sun.intensity = this.mood.power * k * k;
+    this.sky.intensity = this.mood.fill * k;
+    ART_SELF.value = (this.mood.self ?? 0.5) * k;
+    this.scene.background = skyOf(this.mood, k);
+    this.scene.fog.color.set(this.mood.fog).multiplyScalar(k);
   }
+
+  get portrait() { return this.w / this.h < 0.95; }
 
   resize() {
-    const w = this.canvas.clientWidth || this.canvas.width || 1280;
-    const h = this.canvas.clientHeight || this.canvas.height || 720;
-    this.width = w;
-    this.height = h;
-    this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
-    this.renderer.setSize(w, h, false);
-    const dpr = this.renderer.getPixelRatio();
-    RES.value.set(w * dpr, h * dpr);
-    // 画面小的时候（手机竖屏）线也细一点，不然人物糊成一团
-    PX.value = dpr * Math.min(1.25, Math.max(0.75, Math.min(w, h) / 760));
+    const w = (this.w = this.host.clientWidth || 1280), h = (this.h = this.host.clientHeight || 720);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.q.dpr);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
-    this.fit();
+    this.board.rotation.y = this.portrait ? Math.PI / 2 : 0;
+    this.board.updateMatrixWorld(true);
+    if (this.q.post) this.post.resize(Math.round(w * dpr), Math.round(h * dpr), this.q);
+    else this.post.free();
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    this.frameBoard();
+    this.onLayout?.();
   }
 
-  /** 让镜头去对准圆心 (x, z)、半径 r 的一块地方。now：不做过渡，直接到位。 */
-  frameTo(x, z, r, now = false) {
-    this.goal = { x, z, r };
-    if (now) {
-      this.cur = { x, z, r };
-      this.fit(r);
-    }
-  }
+  /** 棋盘在画面里的半宽、半深（竖屏时对调）。 */
+  get half() { return this.portrait ? [HZ, HX] : [HX, HZ]; }
 
-  /** 灯光的影子要盖住多大一片（场地越大越要放开）。 */
-  setShadowRange(e) {
-    const c = this.sun.shadow.camera;
-    c.left = -e; c.right = e; c.top = e; c.bottom = -e;
-    c.far = 40 + e;
-    c.updateProjectionMatrix();
-  }
-
-  /** 把圆心在 cur、半径 radius 的圆（连同站在边上的人）放进 viewFrac 这块区域的正中。 */
-  fit(radius = this.cur.r) {
-    this.radius = radius;
-    this.cur.r = radius;
-    const cx = this.cur.x;
-    const cz = this.cur.z;
-    const center = new THREE.Vector3(cx, 0, cz);
+  /** 找一个镜头位置：整块棋盘（连同人的头顶）正好放进界面留出来的那块地方。 */
+  frameBoard() {
     const cam = this.camera;
-    cam.clearViewOffset();
-    const dir = new THREE.Vector3(0, Math.sin(this.pitch), Math.cos(this.pitch));
+    const [hx, hz] = this.half;
+    this.pitch = this.portrait ? 54 : 51;
+    const I = this.w / this.h < 0.95 ? { top: 74, bottom: 118, left: 6, right: 6 } : this.h < 480 ? { top: 44, bottom: 10, left: 56, right: 84 } : { top: 82, bottom: 96, left: 14, right: 14 };
+    const safe = { x0: (I.left / this.w) * 2 - 1, x1: 1 - (I.right / this.w) * 2, y0: (I.bottom / this.h) * 2 - 1, y1: 1 - (I.top / this.h) * 2 };
     const pts = [];
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      pts.push(new THREE.Vector3(cx + Math.cos(a) * radius, 0, cz + Math.sin(a) * radius));
-      pts.push(new THREE.Vector3(cx + Math.cos(a) * radius, 2.3, cz + Math.sin(a) * radius));
+    for (const [cx, cz] of this.cells ?? [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) {
+      const x = this.portrait ? cz : cx, z = this.portrait ? -cx : cz;
+      pts.push([x - 0.8, 0, z], [x + 0.8, 0, z], [x, 0, z + 0.85], [x, 2.1, z - 0.1]);
     }
-    const box = () => {
+    let dist = 30;
+    const t = new THREE.Vector3(0, 0, 0);
+    const v = new THREE.Vector3();
+    for (let k = 0; k < 24; k++) {
+      this.place(t, dist);
       let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
       for (const p of pts) {
-        const q = p.clone().project(cam);
-        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+        v.set(...p).project(cam);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
       }
-      return { x0, x1, y0, y1 };
-    };
-    const f = this.viewFrac;
-    let dist = 30;
-    for (let i = 0; i < 8; i++) {
-      cam.position.copy(dir).multiplyScalar(dist).add(center);
-      cam.lookAt(center);
-      cam.updateMatrixWorld(true);
-      cam.updateProjectionMatrix();
-      const b = box();
-      const scale = Math.max((b.x1 - b.x0) / (2 * f.w), (b.y1 - b.y0) / (2 * f.h));
-      dist *= scale;
+      const s = Math.max((x1 - x0) / (safe.x1 - safe.x0), (y1 - y0) / (safe.y1 - safe.y0));
+      const unit = Math.tan((cam.fov * Math.PI) / 360) * dist; // 画面上 1 个 NDC 有多少米
+      t.x += ((x0 + x1) / 2 - (safe.x0 + safe.x1) / 2) * unit * cam.aspect * 0.9;
+      t.z -= (((y0 + y1) / 2 - (safe.y0 + safe.y1) / 2) * unit * 0.9) / Math.sin((this.pitch * Math.PI) / 180);
+      dist *= 1 + (s - 1) * 0.8;
     }
-    cam.position.copy(dir).multiplyScalar(dist).add(center);
-    cam.lookAt(center);
-    cam.updateMatrixWorld(true);
-    cam.updateProjectionMatrix();
-    // 镜头平移：让圆场的中心落在留出来的那块区域的中心
-    const b = box();
-    const mx = (b.x0 + b.x1) / 2;
-    const my = (b.y0 + b.y1) / 2;
-    const tx = (f.x + f.w / 2) * 2 - 1;
-    const ty = 1 - (f.y + f.h / 2) * 2;
-    this._offset = { x: ((mx - tx) * this.width) / 2, y: (-(my - ty) * this.height) / 2 };
-    this._applyOffset(0, 0);
-    this.distance = dist;
+    this.fit = { dist, target: t.clone() };
+    this.place(t, dist);
+    // 太阳的影子范围盖住看得见的地方
+    const c = this.sun.shadow.camera;
+    const R = Math.max(hx, hz) + 3.2;
+    c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.near = 1; c.far = 70;
+    c.updateProjectionMatrix();
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 2.4;
+    this.jump = true;
   }
 
-  _applyOffset(sx, sy) {
-    this.camera.setViewOffset(this.width, this.height, this._offset.x + sx, this._offset.y + sy, this.width, this.height);
+  place(target, dist, roll = 0, pitch = this.pitch, yaw = 0) {
+    const a = (pitch * Math.PI) / 180, b = (yaw * Math.PI) / 180;
+    this.camera.position.set(target.x + Math.sin(b) * Math.cos(a) * dist, target.y + Math.sin(a) * dist, target.z + Math.cos(b) * Math.cos(a) * dist);
+    this.camera.up.set(Math.sin(roll), Math.cos(roll), 0);
+    this.camera.lookAt(target);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
   }
 
-  /** 画面上的点（CSS 像素，相对画布左上角）→ 规则坐标。 */
-  screenToRule(x, y) {
-    const ndc = new THREE.Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2);
-    this._ray.setFromCamera(ndc, this.camera);
-    const hit = new THREE.Vector3();
-    if (!this._ray.ray.intersectPlane(this._plane, hit)) return [0, 0];
-    return toRule(hit);
+  shake(k) { this.trauma = Math.min(1, this.trauma + k); }
+  /** 顿一下：sec 秒里时间几乎不走。 */
+  freeze(sec) { this.hold = Math.max(this.hold, sec); }
+  /** 镜头推近到 at（世界坐标）。 */
+  push(at, zoom = 1.3) { this.focus.to.copy(at); this.focus.zoom = zoom; if (this.focus.on < 0.05) this.focus.at.copy(at); this.focus.want = 1; }
+  pull() { this.focus.want = 0; }
+
+  toScreen(v, out = {}) {
+    const p = _v.copy(v).project(this.camera);
+    out.x = (p.x * 0.5 + 0.5) * this.w;
+    out.y = (0.5 - p.y * 0.5) * this.h;
+    return out;
   }
 
-  /** 规则坐标（可带高度）→ 画面上的点（CSS 像素）。 */
-  ruleToScreen(p, height = 0) {
-    return this.worldToScreen(toWorld(p, height));
+  /** 屏幕上一点落在地面的哪里（棋盘自己的坐标）。 */
+  ground(px, py, y = 0) {
+    _v.set((px / this.w) * 2 - 1, 1 - (py / this.h) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    const k = (y - this.camera.position.y) / _v.y;
+    _v.multiplyScalar(k).add(this.camera.position);
+    return this.board.worldToLocal(_v.clone());
   }
 
-  worldToScreen(v) {
-    const q = v.clone().project(this.camera);
-    return { x: ((q.x + 1) / 2) * this.width, y: ((1 - q.y) / 2) * this.height };
-  }
-
-  shake(amount = 6) {
-    this._shake = Math.max(this._shake, amount);
-  }
-
-  onUpdate(fn) {
-    this.updaters.add(fn);
-    return () => this.updaters.delete(fn);
-  }
-
-  frame(now) {
-    const dt = Math.min(0.05, this._last ? (now - this._last) / 1000 : 0.016);
-    this._last = now;
-    TIME.value += dt;
-    // 镜头向目标靠过去
-    const g = this.goal;
-    const c = this.cur;
-    if (Math.abs(g.x - c.x) + Math.abs(g.z - c.z) + Math.abs(g.r - c.r) > 0.004) {
-      const k = 1 - Math.exp(-dt * 4.5);
-      c.x += (g.x - c.x) * k;
-      c.z += (g.z - c.z) * k;
-      this.fit(c.r + (g.r - c.r) * k);
+  tick(real) {
+    real = Math.min(real, 0.05);
+    let dt = real * this.scale;
+    if (this.hold > 0) { this.hold -= real; dt = real * 0.02; }
+    this.time += dt;
+    TIME.value = this.time;
+    this.dt = dt;
+    for (const f of this.updates) f(dt, real);
+    const F = this.focus;
+    F.on = damp(F.on, F.want, F.want ? 5.5 : 3.6, real);
+    F.at.lerp(F.to, 1 - Math.exp(-7 * real));
+    const z = 1 + (F.zoom - 1) * F.on;
+    // 平时框住整块棋盘；过场（首页、客栈、奇遇）用 cine 给的机位，两者之间滑过去
+    const G = this.cine ?? { target: this.fit.target, dist: this.fit.dist, pitch: this.pitch, yaw: 0 };
+    const K = this.cur ?? (this.cur = { target: G.target.clone(), dist: G.dist, pitch: G.pitch, yaw: G.yaw ?? 0 });
+    const g = this.jump ? 1 : 1 - Math.exp(-real * 5);
+    this.jump = false;
+    K.target.lerp(G.target, g);
+    K.dist += (G.dist - K.dist) * g;
+    K.pitch += (G.pitch - K.pitch) * g;
+    K.yaw += ((G.yaw ?? 0) - K.yaw) * g;
+    if (this.scene.fog && this.mood) {
+      this.scene.fog.near = K.dist + (this.mood.near ?? 6);
+      this.scene.fog.far = K.dist + (this.mood.far ?? 40);
     }
-    for (const fn of this.updaters) fn(dt, TIME.value);
-    if (this._shake > 0.05) {
-      this._applyOffset((Math.random() - 0.5) * this._shake, (Math.random() - 0.5) * this._shake);
-      this._shake *= Math.pow(0.0015, dt);
-    } else if (this._shake !== 0) {
-      this._shake = 0;
-      this._applyOffset(0, 0);
-    }
-    this.renderer.render(this.scene, this.camera);
+    const t = _t.copy(K.target).lerp(F.at, F.on * 0.62);
+    this.trauma = Math.max(0, this.trauma - real * 2.1);
+    const k = this.trauma * this.trauma;
+    const n = this.shakeT = (this.shakeT ?? 0) + real * 38;
+    t.x += (Math.sin(n * 1.1) + Math.sin(n * 2.3)) * 0.14 * k;
+    t.z += (Math.cos(n * 1.4) + Math.sin(n * 1.9)) * 0.14 * k;
+    this.place(t, K.dist / z, Math.sin(n * 0.9) * 0.012 * k, K.pitch, K.yaw);
+    return dt;
   }
 
-  start() {
-    const loop = (now) => {
-      this.frame(now);
-      this._raf = requestAnimationFrame(loop);
-    };
-    this._raf = requestAnimationFrame(loop);
-  }
-
-  stop() {
-    cancelAnimationFrame(this._raf);
+  render() {
+    if (this.q.post) this.post.render(this.scene, this.camera, this.time);
+    else this.renderer.render(this.scene, this.camera);
   }
 }
+const _v = new THREE.Vector3(), _t = new THREE.Vector3();

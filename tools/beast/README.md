@@ -33,28 +33,11 @@ python3 export.py tiger wolf fox                 # 写出 src/view/beast_art/mod
   筒可以有斜着的一圈（`slant`，短袖）、外面给的第一圈可以按实际位置取贴图（`ring0_true`）；尖耳朵前后的位置照侧面图（`ear.profile`）；
   枪、弓搭成封闭的（`extras_clean.clean_spear` / `clean_bow`），狐狸背上的箭袋是 `extras_clean.build_quiver`；
   握法：每只握东西的手各有一份（`beast_art.js` 的 `bindSkin` 里的 `palm.R / palm.L`），枪的两只手、弓的两只手和握剑的手走同一套解法（`figure.js` 的 `arm`）。
-  检查：`python3 tools/beast/check_mesh.py <tiger|wolf|fox>`（每件封闭、绕向一致、没有退化面）、`node tools/model_views.mjs <B_…>` + `model_sheet.py`（线框、破面）、
-  `node tools/skin_check.mjs [--weapon=W_SPEAR|W_BOW]`（各个姿势下有没有捏扁、手心离它握的东西多远）、`node tools/compare_views.mjs` + `compare_views.py`（和三张设计稿并排）。
-  改了头和身子相接的地方，要从正面和设计稿并排看一眼（`tools/compare_views.mjs` 拍三张设计稿的角度）。
-做法和取舍见 `docs/DECISIONS.md`。
+  检查：`python3 tools/beast/check_mesh.py <tiger|wolf|fox>`（每件封闭、绕向一致、没有退化面）。
 
 检查模型本身（做模型时先过这一关，再去和设计稿比）：
 ```
 python3 tools/beast/check_mesh.py tiger          # 读 models.json，逐个部件查：封闭没有、绕向、退化 / 细长 / 重复的面、面数（不过就以 1 退出）
 python3 tools/beast/build_clean.py tiger         # 离线：一圈角度 + 俯视 + 仰视，各出 着色 / 线框 / 破面检查（背面涂红）→ /tmp/ref/tiger_v6_body.png
-node tools/build.mjs --dev
-node tools/model_views.mjs B_TIGER /tmp/model_views && python3 tools/beast/model_sheet.py /tmp/model_views    # 游戏的渲染里拍同样三种，拼图并数红色像素
-node tools/skin_check.mjs                         # 摆进站架、防御、奔跑、认输和每一招：胳膊有没有塌、手握的方向和兵器差多少（--selftest 先验脚本自己）
 ```
-实验页里也可以直接看：`lab.html?view=beasts&who=B_TIGER&pose=rest&wire=1`（叠线框；`wire=2` 只看线框）、`&inside=1`（背面涂红——看到红色就是破面）。
-
-和设计稿对照（出的是游戏里实时渲染的画面）：
-```
-node tools/build.mjs --dev
-node tools/compare_views.mjs /tmp/lj-views                              # 每个角色拍三张：正面图的站姿、站直的侧面（拍空着的手那一侧）、站直的背面（长焦）
-python3 tools/beast/compare_views.py /tmp/lj-views /tmp/lj-views/out    # 和三张设计稿对齐着拼：上排设计稿，下排游戏
-node tools/compare_beasts.mjs /tmp/lj-compare && python3 tools/beast/compare_sheet.py /tmp/lj-compare /tmp/lj-compare-out   # 只比正面图，另出兵器特写
-```
-实验页：`lab.html?view=beasts&pose=art`（正面图的站姿）、`pose=rest`（站直，侧面图和背面图的站法；`&arms=0` 藏起兵器）、`pose=stance`；
-可加 `&face=0`（朝画面右，看右侧身）/ `90`（背对）/ `270`（正对）、`&fov=3` 用长焦、`&flash=0.6`、`&fade=0.5`。
-`view=states&cast=beast&w=W_SPEAR`（各种状态）、`view=clip&cast=beast&w=W_BOW&clip=shoot`（一招的几个定格）、`view=heads`。
+在游戏里看：`node tools/build.mjs --dev`，打开 `dist/lab.html?who=tiger,wolf,fox`，可加 `&a=300`（朝向，度）、`&zoom=2`、`&pitch=28`、`&clip=slash&t=0`（一招里的某一刻）。

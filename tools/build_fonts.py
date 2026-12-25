@@ -27,10 +27,10 @@ OUT = ROOT / "assets" / "fonts"
 PUNCT = "　、。·—～…‘’“”《》「」『』【】（）！，：；？×÷→←↑↓▸▶◀✓•–％＋－"
 
 
-def project_chars(with_tools=True):
+def project_chars(with_tools=False):
     """with_tools：把 tools/*.mjs 里的字也算上（裁剪时多带一些无妨；检查时只看游戏里真会显示的 src 和 data）。"""
     found = set()
-    for d, exts in (("src", {".js", ".css"}), ("data", {".json"})) + ((("tools", {".mjs"}),) if with_tools else ()):
+    for d, exts in (("src", {".js", ".css"}),) + ((("tools", {".mjs"}),) if with_tools else ()):
         for p in (ROOT / d).rglob("*"):
             if p.suffix in exts:
                 text = p.read_text(encoding="utf-8")
