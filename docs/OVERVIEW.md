@@ -1,0 +1,71 @@
+# 项目总览
+
+浏览器游戏，Three.js 画 3D，界面是 HTML/CSS，esbuild 打包。没有后端，进度存在玩家自己的浏览器里。
+
+- 试玩：<https://grrreymane.github.io/TrialByBlade/>（推到 `main` 自动更新）
+- 玩法：[GDD.md](GDD.md)
+
+## 代码怎么分
+
+| 目录 | 管什么 | 碰不碰画面 |
+|---|---|---|
+| `src/game/` | 全部规则和数值。纯数据进、纯数据出 | 不碰，Node 里直接跑 |
+| `src/view/` | 3D：台子、场地、人、特效、演出 | |
+| `src/ui/` | 界面：战斗里的 HUD、各个页面、图标、样式 | |
+| `src/audio/` | 合成器、音效、配乐 | |
+| `src/app/` | 把上面几样串起来：首页到结局的流程、接手指、存档、教学 | |
+| `tests/` | 规则测试、自动玩家、量难度 | |
+| `tools/` | 打包、裁字体、浏览器检查、兽人模型的生成脚本 | |
+
+### 一笔是怎么走的
+
+`app/fight.js` 接手指 → `game/battle.js` 的 `begin` / `step` / `finish` 算出新局面和一串事件 → `view/battle_view.js` 把事件一件件演出来 → `enemyPhase` 算敌人 → 再演。
+预览和真打是同一个函数，所以预览一定准。演完会对一遍账（`settle`），画面上的人和局面不一致时以局面为准。
+
+随机数都有种子，状态就存在局面里：同一个种子每次一样，悔棋、存档、每日论剑都靠它。
+
+### 主要文件
+
+| 文件 | |
+|---|---|
+| `game/battle.js` | 战斗规则和常数（势上限、绝学要几个、势到几能劈盾、几回合力竭） |
+| `game/foes.js` `heroes.js` `arts.js` `plans.js` | 敌人、主角、心法、每一场怎么摆（体力、人数、发怒、掌门、重天） |
+| `game/run.js` | 一局：路线图、奖励、商铺、客栈、奇遇 |
+| `game/search.js` | 把能画的笔都试一遍：掌门猜你、教学示范、自动玩家都用它 |
+| `view/stage.js` `post.js` | 渲染器、镜头、三档画质、后期（泛光、虚化、调色、环境光遮蔽） |
+| `view/ground.js` | 石板地（泰森多边形）和标格子的那一层 |
+| `view/scenes.js` `props.js` | 三个场地和摆设 |
+| `view/cast.js` `heads.js` | 谁长什么样：三个身子，换头、换色、换兵器、加披挂 |
+| `view/figure.js` `poses.js` `animator.js` | 骨架、姿势、动作 |
+| `view/vignette.js` | 首页、客栈、商铺、奇遇的小场面 |
+
+## 加东西
+
+- **加一个心法**：`arts.js` 加一行（字不能重），效果用现成的 `mods`；要新效果就在 `battle.js` 的 `cut` / `fell` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
+- **加一个敌人**：`foes.js` 加一行，`plans.js` 的 `FOLK` 里排进去，`cast.js` 给个长相，`hud.js` 的 `FOE_LINE` 写一句话。
+- **加一个场地**：`scenes.js` 照着写一份光、石板颜色和四边的摆设。
+- **改了界面上的字**：`FONT_SRC=放源字体的文件夹 python3 tools/build_fonts.py` 重新裁一次字体；`--check` 只检查缺不缺字。
+
+## 检查
+
+```
+npm test                                              # 规则：四十来条，几秒钟，推上去也会跑
+node tests/balance.mjs 60                             # 自动玩家量难度：几局 主角 玩家 重天，都可以省
+node tools/build.mjs --dev && node tools/smoke.mjs    # 开一个真浏览器，把主要操作点一遍（要 Playwright 和 Chrome）
+```
+
+`--dev` 打包多两页：`dev.html?hero=wolf&ch=1&kind=boss&seed=5` 直接开一场，`lab.html?who=tou,zhou` 看人物。
+
+## 画质
+
+| | 分辨率 | 影子 | 后期 |
+|---|---|---|---|
+| 高 | 2 倍 | 4096 | 全开 |
+| 中 | 1.6 倍 | 2048 | 没有环境光遮蔽 |
+| 低 | 1.1 倍 | 1024 | 关 |
+
+“自动”：电脑从高起、手机从中起，帧数上不去就降一档，记在本机。一场战斗大约两百次绘制、十来万个三角形。
+
+## 发布
+
+`.github/workflows/pages.yml`：推到 `main` → `npm ci` → 测试 → 打包 → 发到 GitHub Pages。测试没过就不发。

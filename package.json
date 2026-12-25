@@ -1,7 +1,7 @@
 {
   "name": "trial-by-blade",
-  "version": "0.9.0",
-  "description": "论剑（Trial by Blade）：一回合只做一件事的武侠单挑肉鸽（浏览器版）",
+  "version": "1.0.0",
+  "description": "论剑（Trial by Blade）：画一笔，斩一路。浏览器里的武侠棋盘肉鸽",
   "scripts": {
     "test": "node tests/run.mjs",
     "build": "node tools/build.mjs"

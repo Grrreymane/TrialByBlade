@@ -1,8 +1,8 @@
 // 打一场：接手指，管规则和画面之间的来回。画一笔 → 演出来 → 敌人动 → 又到你。
-import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, boardOf, foeAt, chiefOf, ULT_COST } from '../game/battle.js';
+import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, foeAt, chiefOf, ULT_COST } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
+import { HEROES } from '../game/heroes.js';
 import { plot, strokes } from '../game/search.js';
-import { THREE } from '../view/mat.js';
 
 export class Fight {
   /** o: {view, hud, stage, sound, el 接手指的那一层} */
@@ -45,6 +45,19 @@ export class Fight {
     this.view.clock.rate = 1;
     this.drop();
     this.opts.guide?.turn(this);
+    if (!this.opts.guide) this.introduce();
+  }
+  /** 头一回碰到的敌人：在他头上写一句他会干什么，过一会儿自己收掉。 */
+  introduce() {
+    clearTimeout(this.introT);
+    const f = this.s.foes.find((x) => this.opts.isNew?.(x.type));
+    if (!f) return;
+    this.opts.met(f.type);
+    this.introT = setTimeout(() => {
+      if (this.mode !== 'plan' || this.cmd.length) return;
+      this.peek(f.at);
+      this.introT = setTimeout(() => this.hud.foe(null), 3600);
+    }, 500);
   }
   hint() { return { c: this.c, undo: this.undoLeft && this.past.length ? this.undoLeft : 0, ult: this.ultOn, play: this.mode !== 'plan' }; }
   sync() { if (this.s) this.hud.sync(this.s, this.hint()); }
@@ -77,6 +90,8 @@ export class Fight {
     if (this.mode === 'play') { this.view.clock.rate = 3.2; this.hud.el.classList.add('hurry'); return; }
     if (this.mode !== 'plan' || (e.button ?? 0) > 0) return;
     this.sound.wake();
+    clearTimeout(this.introT);
+    this.hud.foe(null);
     this.el.setPointerCapture?.(e.pointerId);
     const cell = this.cellAt(e);
     this.down = { cell, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, t: performance.now(), had: this.cmd.length };
@@ -193,7 +208,7 @@ export class Fight {
     this.badWhy = why;
     this.badT = performance.now();
     if (why === 'qi') { this.hud.kick(this.hud.qi); this.sound.no(); }
-    else if (why === 'shield') { this.sound.clang(); this.hud.tell('正面是盾'); }
+    else if (why === 'shield') { this.sound.clang(); this.hud.tell('正面是盾，势到 3 才劈得开'); }
   }
 
   /** 画了一段：路线、头上的数、停下来会怎样，全部刷新。 */
@@ -236,7 +251,11 @@ export class Fight {
     this.ultOn = !this.ultOn;
     this.sound.ult(this.ultOn);
     this.drop();
-    if (this.ultOn) this.view.fx.ring(this.view.hero.pos, { color: 0xffb84a, r: 1.8, sec: 0.5 });
+    if (this.ultOn) {
+      const h = HEROES[this.s.hero.kind];
+      this.view.fx.ring(this.view.hero.pos, { color: 0xffb84a, r: 1.8, sec: 0.5 });
+      this.hud.tell(`${h.ult}：${h.ultText(this.s.hero.ultLv)}`, 2.6);
+    }
   }
   guard() {
     if (this.mode !== 'plan') return;
@@ -255,6 +274,7 @@ export class Fight {
     this.view.load(this.s, this.opts.scene, this.opts.seed);
     this.sound.undo();
     this.hud.last = {};
+    this.opts.onTurn?.(this.s);
     this.ready();
   }
 
@@ -333,4 +353,3 @@ export class Fight {
     return true;
   }
 }
-void boardOf; void THREE;

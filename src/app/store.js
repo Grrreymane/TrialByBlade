@@ -1,6 +1,6 @@
 // 存在这台设备上的东西：打到一半的局、设置、见过的心法、开到几重天、每日的最好成绩。
 const KEY = 'trial-by-blade.2';
-const fresh = () => ({ v: 1, run: null, guide: false, seen: {}, wins: {}, heat: 0, daily: {}, last: 'tiger', set: { music: 0.55, sfx: 0.8, quality: 'auto', speed: 1 } });
+const fresh = () => ({ v: 1, run: null, guide: false, seen: {}, met: {}, wins: {}, heat: 0, daily: {}, last: 'tiger', set: { music: 0.55, sfx: 0.8, quality: 'auto', speed: 1 } });
 
 export function load() {
   try {

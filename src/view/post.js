@@ -51,7 +51,7 @@ void main() {
     vec2 uv = vUv + vec2(cos(a) * uSize.y / uSize.x, sin(a)) * rad * sqrt(k);
     vec3 D = viewAt(uv) - P;
     float l2 = dot(D, D);
-    float nd = dot(D, N) - 0.02;
+    float nd = dot(D, N) - 0.035;
     occ += max(nd, 0.0) / (sqrt(l2) + 0.02) * (1.0 - smoothstep(0.0, R * R * 2.2, l2));
   }
   gl_FragColor = vec4(vec3(clamp(1.0 - occ / 12.0 * 2.6, 0.0, 1.0)), 1.0);

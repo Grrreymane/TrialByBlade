@@ -310,7 +310,9 @@ export function drift(rng, n, { box = [22, 7, 18], size = 0.09, color = 0xffffff
         gl_Position = projectionMatrix * viewMatrix * vec4(p + v, 1.0);
       }`,
     fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uAlpha; varying float vA; varying float vS;
-      void main() { gl_FragColor = vec4(uColor * vS${glow ? ' * 3.0' : ''}, vA * uAlpha); }`,
+      void main() { gl_FragColor = vec4(uColor * vS${glow ? ' * 3.0' : ''}, vA * uAlpha);
+        #include <colorspace_fragment>
+      }`,
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
@@ -420,6 +422,7 @@ export function cloudSea(rng, { low = 0x9fb4cf, high = 0xfff0e2, peak = 0x7f93ad
         float l = fbm(p + vec2(0.12, -0.16) + fbm(p * 1.4 - uTime * 0.02) * 0.9);
         float lit = smoothstep(-0.12, 0.16, a - l) * 0.6 + smoothstep(0.3, 0.7, a) * 0.5;
         gl_FragColor = vec4(mix(uLow, uHigh, clamp(lit, 0.0, 1.0)), 1.0);
+        #include <colorspace_fragment>
       }`,
   });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 60).rotateX(-Math.PI / 2), m);
@@ -466,7 +469,7 @@ export function mist(rng, n, { color = 0x9fc4c4, a = 0.16, box = [24, 14], y = 0
       void main() { vUv = uv; float x = fract(aSeed.x + uTime * 0.012 * (0.5 + aSeed.w)); vA = smoothstep(0.0, 0.2, x) * smoothstep(1.0, 0.8, x);
         vec3 p = vec3((x - 0.5) * uBox.x, uY + aSeed.z * 0.7, (aSeed.y - 0.5) * uBox.y) + position * vec3(9.0 + aSeed.z * 6.0, 1.0, 4.0 + aSeed.w * 3.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: 'varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main() { gl_FragColor = vec4(uC, texture2D(map, vUv).a * vA * uA * 4.0); }',
+    fragmentShader: 'varying vec2 vUv; varying float vA; uniform sampler2D map; uniform vec3 uC; uniform float uA; void main() { gl_FragColor = vec4(uC, texture2D(map, vUv).a * vA * uA * 4.0);\n#include <colorspace_fragment>\n}',
   }));
   m.frustumCulled = false;
   m.renderOrder = 5;

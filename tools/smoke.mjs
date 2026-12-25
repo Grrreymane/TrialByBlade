@@ -1,0 +1,220 @@
+// 真的开一个浏览器，用手指（鼠标）把主要的操作走一遍：node tools/build.mjs --dev && node tools/smoke.mjs [种子]
+import assert from 'node:assert/strict';
+import { serve, launch } from './shot.mjs';
+
+const seed = Number(process.argv[2] ?? 1); // 换个数就换一批棋盘
+const server = await serve();
+const browser = await launch();
+const url = `http://127.0.0.1:${server.address().port}/index.html?manual=1`;
+const errors = [];
+const results = [];
+async function open(size, touch = false, state = null) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, isMobile: touch, storageState: state ?? undefined });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(`${e.message}\n${String(e.stack).split('\n').slice(1, 4).join('\n')}`));
+  await p.goto(url);
+  await p.waitForFunction(() => window.__ready, null, { timeout: 60000 });
+  await p.evaluate((n) => {
+    const a = window.__app;
+    a.stage.setQuality('low');
+    a.stage.render = () => {};
+    let x = n * 7919 + 13; // 随机数定死，出了问题能重来
+    Math.random = () => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return x / 4294967296; };
+  }, seed);
+  await p.waitForTimeout(800);
+  return { ctx, p };
+}
+const check = async (name, fn) => {
+  try { await fn(); results.push(true); console.log('✓ ' + name); } catch (e) { results.push(false); console.log(`✗ ${name}\n    ${String(e.message).split('\n').slice(0, 6).join('\n    ')}`); }
+};
+const step = (p, sec) => p.evaluate((s) => window.__step(s, false), sec);
+/** 等场景切完（墨色一盖一掀）。 */
+const calm = async (p) => { await p.waitForTimeout(80); await p.waitForFunction(() => !window.__app.veiling, null, { timeout: 30000 }); await p.waitForTimeout(60); };
+const mode = (p) => p.evaluate(() => window.__app.fight.mode);
+const settle = async (p) => { for (let i = 0; i < 90 && (await mode(p)) === 'play'; i++) await step(p, 0.15); await step(p, 0.3); };
+const at = (p, c, y = 0.5) => p.evaluate(([cell, h]) => { const a = window.__app, V = a.view, q = a.stage.toScreen(V.world(V.pt(cell), h)); return [q.x, q.y]; }, [c, y]);
+const drag = async (p, cells, up = true) => {
+  const pts = [];
+  for (const c of cells) pts.push(await at(p, c));
+  await p.mouse.move(...pts[0]);
+  await p.mouse.down();
+  for (const q of pts.slice(1)) await p.mouse.move(...q, { steps: 5 });
+  if (up) await p.mouse.up();
+};
+const state = (p, f = '') => p.evaluate((k) => { const s = window.__app.fight.s; return JSON.parse(JSON.stringify(k ? s[k] : s)); }, f);
+const plan = (p) => p.evaluate(() => window.__best(window.__app.fight.s, 1200));
+
+let { ctx, p } = await open([1280, 720]);
+await check('首页：点出发，第一次玩先进教学', async () => {
+  await p.click('.title .go');
+  await calm(p);
+  await step(p, 0.4);
+  assert.equal(await p.evaluate(() => window.__app.page), 'battle');
+  assert.match(await p.textContent('.words'), /1、2、3/);
+});
+await check('教学：照着手指拖过三个草人，一笔全倒', async () => {
+  const m = await plan(p);
+  await drag(p, m.path);
+  await settle(p);
+  assert.equal((await state(p)).kills, 3);
+  assert.equal((await state(p)).foes.filter((f) => f.type === 'cao').length, 0);
+});
+await check('教学打完，回到路线图', async () => {
+  for (let i = 0; i < 12 && (await mode(p)) === 'plan'; i++) { const m = await plan(p); if (m.path.length > 1) await drag(p, m.path); else await p.click('.keys .key:nth-child(2)'); await settle(p); }
+  await step(p, 1.5);
+  await calm(p);
+  assert.equal(await p.evaluate(() => window.__app.page), 'map');
+});
+await check('路线图：点一个能走的节点，开打', async () => {
+  await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
+  await calm(p);
+  await step(p, 0.6);
+  assert.equal(await mode(p), 'plan');
+  assert.equal(await p.evaluate(() => window.__app.view.fx.live.size), 0, '上一场的特效还留在场上');
+});
+await check('往回拖会收短；拖回自己身上、松手，什么也不发生', async () => {
+  const before = JSON.stringify(await state(p));
+  const m = await plan(p);
+  await drag(p, [...m.path.slice(0, 3), ...m.path.slice(0, 2).reverse()]);
+  assert.equal(await mode(p), 'plan');
+  assert.equal(JSON.stringify(await state(p)), before);
+});
+await check('在还站着的人身上松手：不出招，路线留着', async () => {
+  const cells = await p.evaluate(() => {
+    // 找一个紧挨着、一刀砍不倒的人；没有就摆一个
+    const a = window.__app, F = a.fight, s = F.s, B = a.view.B;
+    const c = [0, 1, 2, 3, 4, 5].map((d) => B.next(s.hero.at, d)).find((x) => x >= 0 && s.terr[x] === 0);
+    let f = s.foes.find((x) => x.at === c);
+    if (!f) { f = s.foes.find((x) => x.type === 'lou') ?? s.foes[0]; f.at = c; }
+    f.hp = 40;
+    a.view.settle(s);
+    F.drop();
+    return [s.hero.at, c];
+  });
+  await drag(p, cells);
+  assert.equal(await mode(p), 'plan');
+  assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 1);
+  assert.match(await p.textContent('.tag'), /停不住/);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 0);
+});
+await check('点一个空格：替你连好路，再点一下就走', async () => {
+  const cell = await p.evaluate(() => { const a = window.__app, s = a.fight.s, B = a.view.B; return B.ring(s.hero.at, 1).concat(B.ring(s.hero.at, 2)).find((c) => s.terr[c] === 0 && !s.foes.some((f) => f.at === c)); });
+  await p.mouse.click(...(await at(p, cell)));
+  assert.ok((await p.evaluate(() => window.__app.fight.cmd.length)) > 0);
+  await p.mouse.click(...(await at(p, cell)));
+  assert.equal(await mode(p), 'play');
+  await settle(p);
+});
+await check('悔棋：回到上一手，次数用掉', async () => {
+  const past = await p.evaluate(() => JSON.stringify(window.__app.fight.past.at(-1)));
+  await p.click('.keys .key:nth-child(3)');
+  await step(p, 0.3);
+  assert.equal(JSON.stringify(await state(p)), past);
+  assert.equal(await p.evaluate(() => window.__app.run.undo), 0);
+  assert.equal(await p.isDisabled('.keys .key:nth-child(3)'), true);
+});
+await check('守：原地得一层格挡', async () => {
+  await p.click('.keys .key:nth-child(2)');
+  await step(p, 0.2);
+  assert.equal(await mode(p), 'play');
+  await settle(p);
+});
+await check('绝学：攒满亮起来，按下去这一笔气变多', async () => {
+  await p.evaluate(() => { const F = window.__app.fight; F.s.hero.ult = 12; F.s.hero.hp = 5; F.drop(); });
+  const before = await p.locator('.qi .ic').count();
+  await p.click('.key.ult');
+  assert.equal(await p.evaluate(() => window.__app.fight.ultOn), true);
+  const m = await plan(p);
+  await drag(p, m.path.slice(0, 2), false);
+  assert.ok((await p.locator('.qi .ic').count()) > before);
+  await p.keyboard.press('Escape');
+  await p.mouse.up();
+});
+await check('转屏、改窗口大小：棋盘重新摆正，局面不变', async () => {
+  await p.evaluate(() => window.__app.fight.drop());
+  const s = JSON.stringify(await state(p));
+  await p.setViewportSize({ width: 420, height: 860 });
+  await p.waitForTimeout(200);
+  await step(p, 0.4);
+  const [x, y] = await at(p, 16);
+  assert.ok(x > 0 && x < 420 && y > 0 && y < 860);
+  await p.setViewportSize({ width: 1280, height: 720 });
+  await p.waitForTimeout(200);
+  await step(p, 0.4);
+  assert.equal(JSON.stringify(await state(p)), s);
+});
+await check('关掉再打开：接着打，还是那一局那一手', async () => {
+  const saved = await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('trial-by-blade.2')).run.battle)); // 只认真正存下来的
+  const st = await ctx.storageState();
+  await ctx.close();
+  ({ ctx, p } = await open([1280, 720], false, st));
+  assert.match(await p.textContent('.title .side'), /接着打/);
+  await p.click('.title .go');
+  await calm(p);
+  await step(p, 0.4);
+  assert.equal(JSON.stringify(await state(p)), saved);
+});
+await check('倒下：还有悔棋就能悔这一步，接着打', async () => {
+  await p.evaluate(() => { const a = window.__app; a.run.undo = 1; a.fight.undoLeft = 1; const s = a.fight.s; s.hero.hp = 1; s.hero.guard = 0; s.foes.forEach((f) => { f.stun = 0; }); s.marks = [{ cell: s.hero.at, dmg: 9, by: 0, kind: 'arrow' }]; a.fight.drop(); a.view.fight = null; });
+  // 站着不动会有一层格挡，得让两处都打到：再标一下
+  await p.evaluate(() => { const s = window.__app.fight.s; s.mods = {}; const B = window.__app.view.B; const c = B.ring(s.hero.at, 1).find((x) => s.terr[x] === 0); const f = s.foes.find((x) => x.type === 'lou') ?? s.foes[0]; if (!s.foes.some((x) => x !== f && x.at === c)) f.at = c; f.type = 'lou'; f.mad = true; f.hp = 30; window.__app.view.settle(s); });
+  await p.click('.keys .key:nth-child(2)');
+  await settle(p);
+  await step(p, 1.2);
+  await p.waitForTimeout(500);
+  assert.equal(await p.evaluate(() => window.__app.page), 'end');
+  await p.click('.end .go');
+  await step(p, 0.4);
+  assert.equal(await mode(p), 'plan');
+  assert.equal(await p.evaluate(() => window.__app.fight.s.hero.hp), 1);
+  // 只剩一点体力时，那一排心还得在左上角
+  const box = await p.locator('.hearts').boundingBox();
+  assert.ok(box.x < 40 && box.y < 60, JSON.stringify(box));
+});
+await check('菜单：暂停、设置、图鉴都打得开关得上，认输回到结局', async () => {
+  await p.click('.hud .top .key');
+  await p.click('.pause .go.ghost >> nth=0');
+  await p.click('.settings .seg button >> text=低');
+  await p.click('.settings header .nav');
+  await p.click('.hud .top .key');
+  await p.click('.pause .go.ghost >> nth=1');
+  await p.click('.codex .tab >> nth=1');
+  assert.equal(await p.locator('.foe').count(), 13);
+  await p.click('.codex header .nav');
+  await p.click('.hud .top .key');
+  await p.click('.pause .danger');
+  await p.click('.pause .danger');
+  await calm(p);
+  assert.equal(await p.evaluate(() => window.__app.page), 'end');
+  await p.click('.end .sub >> text=回首页');
+  await calm(p);
+  assert.equal(await p.evaluate(() => window.__app.page), 'title');
+});
+await ctx.close();
+
+({ ctx, p } = await open([390, 844], true));
+await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出一箭', async () => {
+  await p.evaluate(() => { const a = window.__app; a.store.guide = true; a.pickHero('fox'); });
+  await p.click('.title .go');
+  await calm(p);
+  await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
+  await calm(p);
+  await step(p, 0.6);
+  const cell = await p.evaluate(() => { const a = window.__app, s = a.fight.s, B = a.view.B; return B.ring(s.hero.at, 1).find((c) => s.terr[c] === 0 && !s.foes.some((f) => f.at === c)); });
+  await p.touchscreen.tap(...(await at(p, cell)));
+  await settle(p);
+  assert.equal((await state(p, 'hero')).at, cell);
+  const m = await p.evaluate(() => window.__best({ ...window.__app.fight.s }, 1500));
+  await drag(p, m.path);
+  assert.equal(await mode(p), 'play');
+  await settle(p);
+  assert.equal((await state(p, 'hero')).at, cell);
+});
+await ctx.close();
+await browser.close();
+server.close();
+if (errors.length) console.log('页面报错：\n' + [...new Set(errors)].join('\n'));
+const ok = results.filter(Boolean).length;
+console.log(`${ok}/${results.length} 通过${errors.length ? `，${errors.length} 个报错` : ''}`);
+process.exit(ok === results.length && !errors.length ? 0 : 1);

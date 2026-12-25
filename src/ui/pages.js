@@ -220,6 +220,17 @@ export function codexPage(app, tab = 'arts') {
   return page;
 }
 
+/** 每日论剑：同一天，所有人同一个主角、同一张图。 */
+export function dailyPage(app, day, hero) {
+  const best = app.store.daily[day];
+  return h('div.modal', h('div.box.daily',
+    h('header', h('h2', '每日论剑'), btn('nav', () => app.close(), icon('close'))),
+    h('div.who', h('img', { src: snap(app.stage, hero, { w: 200, h: 200, zoom: 0.8 }), alt: '' }), h('div', h('b', HEROES[hero].name), h('p', day), h('p.dim', best ? `今天最多斩了 ${best}` : '今天所有人都是这一局'))),
+    app.store.run ? h('p.dim', '打到一半的那局会丢掉') : null,
+    btn('go', () => app.playDaily(), '开打'),
+  ));
+}
+
 export function settingsPage(app) {
   const s = app.store.set;
   const slide = (k, name) => h('label', h('span', name), h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s[k], oninput: (e) => app.setVol(k, Number(e.target.value)) }));

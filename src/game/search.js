@@ -17,7 +17,7 @@ export function worth(r, before) {
   v += (a - b) * 1.6;
   v -= dmg * (s.hero.hp <= dmg ? 1000 : 14 + (5 - Math.min(5, s.hero.hp)) * 5);
   v -= (before.hero.hp - s.hero.hp) * 18;
-  v += s.hero.shi * 1.6;
+  v += s.hero.shi * 1.6 + (s.loot - before.loot) * 0.9;
   return v;
 }
 

@@ -81,6 +81,6 @@ def check():
 if "--check" in sys.argv:
     sys.exit(1 if check() else 0)
 chars = "".join(sorted(project_chars() | set(PUNCT))) + "".join(chr(i) for i in range(0x20, 0x7F))
-build("LXGWWenKai-Regular.ttf", "body.woff2", chars, "Wm Body")
-build("MaShanZheng-Regular.ttf", "title.woff2", chars, "Wm Title")
+build("LXGWWenKai-Regular.ttf", "body.woff2", chars, "Lj Body")
+build("MaShanZheng-Regular.ttf", "title.woff2", chars, "Lj Title")
 check()

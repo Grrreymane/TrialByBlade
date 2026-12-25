@@ -33,7 +33,7 @@ function skyOf(m, k = 1) {
 export class Stage {
   constructor(host, quality = 'mid') {
     this.host = host;
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'low', powerPreference: 'high-performance', alpha: false }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: quality !== 'high', powerPreference: 'high-performance', alpha: false }));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.NoToneMapping;

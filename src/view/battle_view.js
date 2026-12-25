@@ -2,7 +2,7 @@
 import { THREE, mulberry, solid, matte } from './mat.js';
 import { Clock, ease } from './clock.js';
 import { Fx } from './fx.js';
-import { Actor } from './actor.js';
+import { Actor, lootMesh } from './actor.js';
 import { Trail, heat } from './trail.js';
 import { buildGround, Marks } from './ground.js';
 import { buildScene } from './scenes.js';
@@ -27,6 +27,7 @@ export class BattleView {
     this.trail = new Trail();
     stage.board.add(this.trail.group);
     this.actors = new Map();
+    this.items = new Map();
     this.hero = null;
     this.env = null;
     this.busy = false;
@@ -96,6 +97,7 @@ export class BattleView {
       return { f, m, t: 0 };
     });
     for (const f of s.foes) this.spawn(f, false);
+    for (const it of s.items) this.item(it);
     this.s = s;
     this.idle(s);
   }
@@ -111,8 +113,14 @@ export class BattleView {
   clear() {
     this.clock.clear();
     this.clock.rate = 1;
+    this.aims = [];
+    for (const m of this.jars?.values() ?? []) m.removeFromParent();
+    this.jars?.clear();
+    this.fx.clear();
+    this.stage.hold = 0;
     for (const a of this.actors.values()) a.dispose();
     this.actors.clear();
+    for (const k of [...this.items.keys()]) this.unitem(k);
     this.hero?.dispose();
     this.hero = null;
     for (const g of this.ghosts ?? []) { g.f.root.removeFromParent(); g.m.dispose(); }
@@ -123,6 +131,45 @@ export class BattleView {
     this.stage.pull();
     this.stage.scale = 1;
     this.stage.post.u.uDrain.value = 0;
+    this.stage.renderer.domElement.style.filter = '';
+  }
+
+  /** 地上的一样东西：摆在格子靠镜头的那一角，人站在上面也看得见。 */
+  item(it, drop = false) {
+    const g = new THREE.Group();
+    const m = lootMesh(it.kind);
+    g.add(m);
+    const ring = new THREE.Mesh(this.fx.geo.ring, new THREE.MeshBasicMaterial({ color: { qian: 0xf0c95c, sui: 0xff7a5a, qi: 0x9ff2ea, yao: 0xb7e07a }[it.kind], transparent: true, depthWrite: false, fog: false }));
+    ring.scale.setScalar(0.34);
+    ring.position.y = 0.04;
+    ring.renderOrder = 4;
+    g.add(ring);
+    const p = this.pt(it.at);
+    g.position.set(p.x, 0, p.z);
+    this.stage.board.add(g);
+    const o = { g, m, ring, kind: it.kind, at: it.at, t: Math.random() * 6 };
+    this.items.set(it.at, o);
+    if (drop) this.clock.run(0.35, (u) => { m.scale.setScalar(u); g.userData.up = (1 - u) * 2.4; }, ease.bounce);
+  }
+  unitem(at) {
+    const o = this.items.get(at);
+    if (!o) return null;
+    this.items.delete(at);
+    o.g.removeFromParent();
+    o.ring.material.dispose();
+    return o;
+  }
+  /** 捡起来：东西往上一蹦，化成一个数。 */
+  take(e) {
+    const o = this.unitem(e.at);
+    if (!o) return;
+    const p = this.pt(e.at);
+    this.fx.sparks(p, { n: 9, color: o.ring.material.color.getHex(), speed: 4, y: 0.4 });
+    this.fx.ring(p, { color: o.ring.material.color.getHex(), r: 0.9, sec: 0.35 });
+    this.fx.pop(p, { qian: `+${e.n}`, sui: `势 +${e.n}`, qi: `气 +${e.n}`, yao: `体力 +${e.n}` }[e.kind], { k: 0.85, y: 1.2, color: { qian: '#ffd86a', sui: '#ff9a7a', qi: '#b8fff8', yao: '#c8f09a' }[e.kind], sec: 1 });
+    if (e.kind === 'qian') this.sound.coin();
+    else this.sound.pick();
+    if (e.kind === 'yao') this.hooks.heal?.();
   }
 
   spawn(f, drop = true, delay = 0) {
@@ -151,6 +198,16 @@ export class BattleView {
       g.m.opacity = Math.max(0, g.t / 0.26) * 0.42;
       if (g.t <= 0) g.f.root.visible = false;
     }
+    const side = this.stage.portrait;
+    for (const o of this.items.values()) {
+      o.t += dt;
+      o.m.position.set(side ? -0.42 : 0.44, 0.14 + Math.sin(o.t * 2.4) * 0.05 + (o.g.userData.up ?? 0), side ? 0.44 : 0.42);
+      o.m.rotation.y = o.t * 1.2;
+      o.ring.position.set(o.m.position.x, 0.04, o.m.position.z);
+      const k = o.lit ? 1.35 : 1;
+      o.g.userData.up = o.g.userData.up > 0.01 ? o.g.userData.up : 0;
+      o.m.scale.setScalar(o.m.scale.x + (k - o.m.scale.x) * Math.min(1, dt * 12));
+    }
     this.marks?.update(real, this.stage.time);
     for (const a of this.aims) a.material.opacity = 0.55 + 0.3 * Math.sin(this.stage.time * 9);
   }
@@ -162,6 +219,7 @@ export class BattleView {
     this.s = s;
     this.trail.clear();
     this.aim([]);
+    for (const o of this.items.values()) o.lit = false;
     this.paint(s, [], hops);
     for (const f of s.foes) {
       const a = this.actors.get(f.id);
@@ -237,6 +295,7 @@ export class BattleView {
     const dmg = Math.max(0, inc.hits - after.hero.guard) > 0 ? this.lossAt(after, end) : 0;
     this.paint(after, fox ? c.path.slice(1) : c.path, [], end, dmg);
     this.aim(after.over ? [] : after.foes.filter((f) => threatens(after, f, end)).map((f) => [f.at, end]));
+    for (const o of this.items.values()) o.lit = !after.items.some((i) => i.at === o.at);
     for (const f of before.foes) {
       const a = this.actors.get(f.id);
       if (!a || a.gone) continue;
@@ -271,7 +330,12 @@ export class BattleView {
   drain(to, sec = 0.1) {
     const u = this.stage.post.u.uDrain;
     const from = u.value;
-    return this.clock.run(sec, (t) => { u.value = lerp(from, to, t); });
+    const el = this.stage.renderer.domElement;
+    return this.clock.run(sec, (t) => {
+      u.value = lerp(from, to, t);
+      // 低画质没有后期，用浏览器自己的滤镜褪色
+      el.style.filter = !this.stage.q.post && u.value > 0.02 ? `grayscale(${u.value.toFixed(2)})` : '';
+    });
   }
   world(p, y = 0.9) { return this.stage.board.localToWorld(new THREE.Vector3(p.x, y, p.z)); }
 
@@ -281,6 +345,7 @@ export class BattleView {
     this.busy = true;
     this.aim([]);
     this.idleMarks();
+    for (const a of this.actors.values()) if (!a.gone) a.show(a.hp, a.mad ? 'mad' : 'calm'); // 预告的记号收起来，还没打呢
     this.n = 0;
     const i0 = ev.findIndex((e) => e.t === 'rest');
     const run = ev.slice(0, i0), after = ev.slice(i0 + 1), rest = ev[i0];
@@ -354,6 +419,7 @@ export class BattleView {
       H.anim.run(0.05);
       this.sound.dash();
       for (const e of run) {
+        if (e.t === 'take') { this.take(e); continue; }
         if (e.t !== 'step') { pend.push(e); continue; }
         const a = this.pt(e.from), b = this.pt(e.to), yaw = this.yawOf(e.dir);
         const foe = e.foe ? this.actors.get(e.foe) : null;
@@ -394,6 +460,7 @@ export class BattleView {
         } else if (e.t === 'shove' && !e.pit) {
           this.actors.get(e.foe)?.go(e.to, { style: 'slide', sec: 0.14 });
         } else if (e.t === 'clang') this.clang(e);
+        else if (e.t === 'take') this.take(e);
         else pend.push(e);
       }
       if (this.lean && (H.pos.x !== this.pt(H.cell).x || H.pos.z !== this.pt(H.cell).z)) {
@@ -447,6 +514,7 @@ export class BattleView {
       if (e.t !== 'fly') {
         if (e.t === 'cut' && e.main) { const foe = this.actors.get(e.foe); if (foe && !foe.gone) this.touch(foe, this.yawOf(e.dir)); }
         if (e.t === 'clang') this.clang(e);
+        else if (e.t === 'take') this.take(e);
         else pend.push(e);
         continue;
       }
@@ -646,6 +714,7 @@ export class BattleView {
           this.spawn(f, true, spawns++ * 0.05);
           break;
         }
+        case 'item': this.item(e, true); break;
         case 'mad':
           if (spawns) { await C.wait(0.3 + spawns * 0.05); spawns = 0; }
           if (this.actors.get(e.foe)) {
@@ -682,6 +751,8 @@ export class BattleView {
       a.sync(f);
     }
     for (const [id, a] of this.actors) if (!foeById(s, id) && !a.gone) this.drop(a);
+    for (const at of [...this.items.keys()]) if (!s.items.some((i) => i.at === at)) this.unitem(at);
+    for (const it of s.items) if (!this.items.has(it.at)) this.item(it);
     const H = this.hero;
     if (H.cell !== s.hero.at) H.place(s.hero.at);
   }

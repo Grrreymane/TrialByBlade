@@ -43,7 +43,7 @@ export class App {
     this.layer = h('div.layer');
     this.over = h('div.layer.top-layer');
     this.root.append(this.touch, this.ui);
-    await Promise.all([artReady, document.fonts.load('40px LjTitle', '论剑'), document.fonts.load('20px LjBody', '论剑')]);
+    await Promise.all([artReady, ...['40px LjTitle', '20px LjBody'].map((f) => document.fonts.load(f, '论剑').catch(() => {}))]);
     const act = { ult: () => this.fight.ult(), guard: () => this.fight.guard(), undo: () => this.fight.undo(), menu: () => this.pause(), art: (id, el) => this.artInfo(id, el) };
     this.hud = new Hud(this.ui, act);
     this.ui.append(this.hud.el, this.layer, this.over);
@@ -58,11 +58,19 @@ export class App {
     this.fight = new Fight({ view: this.view, hud: this.hud, stage: this.stage, sound: this.sound, el: this.touch });
     this.sound.d.vol = { sfx: this.store.set.sfx, music: this.store.set.music };
     this.touch.addEventListener('pointerdown', (e) => this.tapStage(e));
-    for (const k of ['pointerdown', 'keydown']) window.addEventListener(k, () => this.sound.wake(), { once: true, capture: true });
+    // 手机浏览器要等玩家碰一下才让出声，而且各家认的事件不一样：几种都听着，响了为止
+    const kinds = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+    const wake = () => { this.sound.wake(); if (this.sound.d.ctx?.state === 'running') kinds.forEach((k) => window.removeEventListener(k, wake, true)); };
+    kinds.forEach((k) => window.addEventListener(k, wake, true));
+    // 显存被系统收走：局面每回合都存着，重新打开接着打
+    this.stage.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(() => location.reload(), 600); });
     this.ui.addEventListener('click', (e) => { if (e.target.closest('button:not(.key)')) this.sound.tap(); }, true);
     let rs = 0;
     window.addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => this.resized()); });
     this.home();
+    this.view.fx.warm();
+    this.stage.tick(0.016);
+    this.stage.render();
     hold.classList.add('gone');
     setTimeout(() => hold.remove(), 700);
   }
@@ -168,9 +176,10 @@ export class App {
     const seed = (Math.random() * 4294967295) >>> 0;
     this.begin(Run.newRun(this.hero, seed, this.heat));
   }
-  daily() {
-    const d = today();
-    const seed = seedOf('论剑' + d);
+  daily() { const d = today(); this.modal(Page.dailyPage(this, d, HERO_IDS[seedOf('论剑' + d) % 3])); }
+  playDaily() {
+    const d = today(), seed = seedOf('论剑' + d);
+    this.close();
     this.begin(Run.newRun(HERO_IDS[seed % 3], seed, 0, d));
   }
   begin(run) {
@@ -236,6 +245,7 @@ export class App {
         onUndo: (left) => { run.undo = left; this.keep(); },
         onTurn: (s) => { run.battle = s; this.keep(); },
         onEnd: (s) => this.settle(s),
+        isNew: (t) => !this.store.met[t], met: (t) => { this.store.met[t] = 1; this.save(); },
       });
       if (n.kind === 'boss') this.hud.tell(BOSS[run.ch].title, 2.6);
     });
@@ -394,7 +404,10 @@ export class App {
 if (typeof document !== 'undefined' && document.getElementById('app') && !window.__noboot) {
   const app = (window.__app = new App(document.getElementById('app')));
   const manual = new URLSearchParams(location.search).has('manual');
-  await app.boot();
+  try { await app.boot(); } catch (e) {
+    document.getElementById('app').append(h('div.boot', h('b', '论剑'), h('p', '这个浏览器打不开 3D 画面，换一个试试')));
+    throw e;
+  }
   let last = performance.now();
   const frame = (t) => {
     const real = (t - last) / 1000;

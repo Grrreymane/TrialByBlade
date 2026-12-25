@@ -92,7 +92,7 @@ export function planFor(kind, ch, depth, heat, rng) {
   const m = MEAN[lv] * (1 + hot.hp);
   const terr = terrain(R, ch, kind === 'boss');
   const mad = MAD[lv].map((x) => x + hot.mad);
-  const plan = { goal: 'count', target: TARGET[lv] + hot.target, crowd: CROWD[lv], flow: 5 + ch, table: FOLK[lv], hp: hpTable(m), mad };
+  const plan = { items: true, goal: 'count', target: TARGET[lv] + hot.target, crowd: CROWD[lv], flow: 5 + ch, table: FOLK[lv], hp: hpTable(m), mad };
   const free = () => {
     const c = R.int(terr.length);
     return terr[c] === FLOOR && board(W, H).dist(c, START) >= 2 ? c : -1;

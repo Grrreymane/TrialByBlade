@@ -140,6 +140,7 @@ const slashMat = () => new THREE.ShaderMaterial({
       float y = clamp(vUv.y, 0.0, 1.0);
       a *= y * sqrt(y) * (0.65 + 0.35 * step(0.82, y)) * (1.0 - uT * 0.5);
       gl_FragColor = vec4(uColor * uPower, clamp(a, 0.0, 1.0));
+      #include <colorspace_fragment>
     }`,
 });
 
@@ -167,6 +168,7 @@ export class Fx {
     for (const m of this.bits.meshes) this.root.add(m);
     this.soft = dot();
     this.pools = new Map();
+    this.live = new Set(); // 正在场上的
     this.geo = { arc: arcGeo(), wide: arcGeo(1, 0.42, -2.6, 2.6, 40), cut: cutGeo(), ring: new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), disc: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), ball: new THREE.IcosahedronGeometry(1, 1), plane: new THREE.PlaneGeometry(1, 1) };
     this.nums = new Map();
     this.light = new THREE.PointLight(0xffa050, 0, 9, 1.6);
@@ -180,14 +182,35 @@ export class Fx {
     if (this.light.intensity > 0.01) this.light.intensity *= Math.exp(-dt * 9);
     else this.light.intensity = 0;
   }
+  /** 开场前把各种特效的着色器先编译好，第一次放的时候不卡一下。 */
+  warm() {
+    const keep = [];
+    const at = V(0, -40, 0);
+    for (const f of [() => this.slash(at, 0), () => this.slash(at, 0, { wide: true }), () => this.cut(at, 0), () => this.ring(at), () => this.boom(at, 0.01), () => this.bolt(at), () => this.shoot(at, V(1, -40, 0)), () => this.lob(at, V(1, -40, 0)), () => this.pop(at, '一', { y: -40 })]) keep.push(f());
+    this.chips(at); this.sparks(at); this.puff(at);
+    this.light.intensity = 0;
+    return Promise.all(keep);
+  }
   take(key, make) {
     if (!this.pools.has(key)) this.pools.set(key, []);
     const o = this.pools.get(key).pop() ?? make();
     o.visible = true;
+    o.userData.pool = key;
+    this.live.add(o);
     this.root.add(o);
     return o;
   }
+  /** 换场：演到一半的特效全收掉，不然会留在新的一场里。 */
+  clear() {
+    for (const o of [...this.live]) {
+      if (o.userData.pool) this.give(o.userData.pool, o);
+      else { o.removeFromParent(); o.material?.dispose(); this.live.delete(o); }
+    }
+    this.bits.list = [];
+    this.light.intensity = 0;
+  }
   give(key, o) {
+    if (!this.live.delete(o)) return; // 换场时已经收过了
     o.visible = false;
     this.root.remove(o);
     this.pools.get(key).push(o);
@@ -311,8 +334,10 @@ export class Fx {
     m.material.color.set(color).multiplyScalar(3);
     m.renderOrder = 9;
     this.root.add(m);
+    this.live.add(m);
     await this.clock.run(0.26, (t) => { m.material.opacity = (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65) * (Math.floor(t * 9) % 3 === 1 ? 0.35 : 1); });
     this.root.remove(m);
+    this.live.delete(m);
     g.dispose();
     m.material.dispose();
   }
@@ -410,6 +435,7 @@ export class Fx {
     const h = 0.66 * k, w = (h * g.w) / g.h;
     const dx = (Math.random() - 0.5) * 0.24;
     this.root.add(s);
+    this.live.add(s);
     await this.clock.run(sec, (t) => {
       const p = t < 0.16 ? 0.4 + (t / 0.16) * 1.0 : t < 0.32 ? 1.4 - ((t - 0.16) / 0.16) * 0.4 : 1;
       s.scale.set(w * p, h * p, 1);
@@ -417,6 +443,7 @@ export class Fx {
       s.material.opacity = clamp01((1 - t) / 0.35);
     });
     this.root.remove(s);
+    this.live.delete(s);
     s.material.dispose();
   }
 }

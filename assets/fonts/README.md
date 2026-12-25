@@ -1,6 +1,6 @@
 # 界面字体
 
-两个文件都是按“界面上实际出现的字”裁剪过的子集（`python3 tools/build_fonts.py`），内部的字体名改成了 Wm Body / Wm Title。
+两个文件都是按“界面上实际出现的字”裁剪过的子集（`python3 tools/build_fonts.py`），内部的字体名改成了 Lj Body / Lj Title。
 
 | 文件 | 来源 | 授权 |
 |---|---|---|

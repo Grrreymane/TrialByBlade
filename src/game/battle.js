@@ -8,12 +8,20 @@ import { FOES } from './foes.js';
 
 export const FLOOR = 0, ROCK = 1, PIT = 2;
 export const SHI_CAP = 3; // 收笔时剩下的气，最多存成几点势
+/** 地上捡得到的：一笔经过那一格就归你。 */
+export const ITEMS = {
+  qian: { name: '钱袋', w: 4 }, // 银子，越往后越多
+  sui: { name: '剑穗', w: 3, shi: 2 }, // 势立刻涨
+  qi: { name: '真气', w: 3, qi: 2 }, // 气立刻回
+  yao: { name: '药葫芦', w: 1.2, hp: 1 }, // 掉了血才会出
+};
 export const LADDER = 3; // 场上至少留几个能从小砍到大的
-export const TIRED = 12; // 头目、掌门打到第几回合力竭，往后每一下都翻倍（拖不死人）
+export const BREAK = 3; // 势到几点能正面劈开盾
+export const TIRED = 12; // 头目、掌门打到第几回合力竭：往后伤害翻倍，每再过六回合又多一倍（拖不死人）
 export const ULT_COST = 12; // 斩倒几个攒满绝学
 
 export function clone(s) {
-  return { ...s, hero: { ...s.hero }, foes: s.foes.map((f) => ({ ...f })), marks: s.marks.slice() };
+  return { ...s, hero: { ...s.hero }, foes: s.foes.map((f) => ({ ...f })), marks: s.marks.slice(), items: s.items.slice() };
 }
 
 export const boardOf = (s) => board(s.w, s.h);
@@ -39,7 +47,7 @@ export function newBattle(setup) {
     w: setup.w, h: setup.h, terr: setup.terr ?? new Array(B.n).fill(FLOOR),
     act: setup.act ?? 0, rng: setup.seed, turn: 1, over: '', plan: setup.plan, mods: setup.mods ?? {},
     hero: { kind: 'tiger', hp: 5, max: 5, edge: 1, qiMax: 3, shi: 0, guard: 0, dir: 0, hopped: false, ult: 0, ultLv: 1, ...setup.hero },
-    foes: [], nextId: 1, marks: [], kills: 0, best: 0, hurt: 0, loot: 0, thunder: 0, drunk: 0, phase: 1,
+    foes: [], nextId: 1, marks: [], items: [], kills: 0, best: 0, hurt: 0, loot: 0, thunder: 0, drunk: 0, phase: 1,
   };
   s.hero.qi = s.hero.qiMax + (s.mods.qi ?? 0) + (s.mods.opening ?? 0);
   s.hero.guard += s.mods.guard ?? 0;
@@ -55,7 +63,36 @@ export function newBattle(setup) {
   enrage(s, ev);
   const boss = chiefOf(s);
   if (boss) openUp(s, boss);
+  if (s.plan.items) for (let k = 0; k < 2; k++) litter(s, ev, 1);
   return s;
+}
+
+/** 地上又冒出一样东西（场上最多两样）：离你远一点，得绕一绕才拿得到。 */
+export function litter(s, ev, chance) {
+  const R = stream(s);
+  if (s.items.length >= 2 || !R.chance(chance)) return;
+  const B = boardOf(s);
+  const cells = [];
+  for (let c = 0; c < B.n; c++) if (walkable(s, c) && c !== s.hero.at && B.dist(c, s.hero.at) >= 3 && !s.items.some((i) => B.dist(i.at, c) < 3)) cells.push(c);
+  if (!cells.length) return;
+  const kinds = Object.keys(ITEMS).filter((k) => k !== 'yao' || s.hero.hp < s.hero.max);
+  const it = { kind: R.weighted(kinds.map((k) => [k, ITEMS[k].w])), at: R.pick(cells) };
+  s.items.push(it);
+  ev.push({ t: 'item', ...it });
+}
+/** 这一笔经过 cell：地上有东西就捡起来。 */
+function take(c, cell) {
+  const { s } = c;
+  const i = s.items.findIndex((x) => x.at === cell);
+  if (i < 0) return;
+  const it = s.items[i], d = ITEMS[it.kind];
+  s.items.splice(i, 1);
+  let n = d.shi ?? d.qi ?? d.hp ?? 5 + s.act * 3;
+  if (d.shi) c.shi += d.shi;
+  if (d.qi) c.qi += d.qi;
+  if (d.hp) { n = Math.min(d.hp, s.hero.max - s.hero.hp); s.hero.hp += n; }
+  if (it.kind === 'qian') s.loot += n;
+  c.ev.push({ t: 'take', kind: it.kind, at: cell, n });
 }
 
 /** 补人：补到 crowd 个，一回合最多来 flow 个。挑离你两三格、挨着别人的空格（好让人能一笔串起来）。 */
@@ -215,17 +252,19 @@ function pay(c, d) {
   return true;
 }
 
-const blocked = (f, d) => FOES[f.type].shield && f.stun <= 0 && turn(f.dir, opposite(d)) <= 1;
+/** 正面砍在盾上：势不到 BREAK 就进不去，到了一刀劈开。（不然被盾堵在墙角就动不了了） */
+const blocked = (c, f, d) => FOES[f.type].shield && f.stun <= 0 && c.shi < BREAK && turn(f.dir, opposite(d)) <= 1;
 
 /** 剑：穿身而过。 */
 function stepBlade(c, cell, d) {
   const { s } = c;
   const foe = foeAt(s, cell);
-  if (foe && blocked(foe, d)) return 'shield';
+  if (foe && blocked(c, foe, d)) return 'shield';
   if (!pay(c, d)) return 'qi';
   c.ev.push({ t: 'step', from: c.at, to: cell, dir: d, qi: c.qi, foe: foe?.id ?? 0 });
   c.at = cell;
   c.path.push(cell);
+  take(c, cell);
   if (foe) cut(c, foe, d);
   return '';
 }
@@ -245,7 +284,7 @@ function stepSpear(c, cell, d) {
   let any = false;
   for (const f of hits) {
     if (!s.foes.includes(f)) continue;
-    if (f.at === cell && blocked(f, d)) {
+    if (f.at === cell && blocked(c, f, d)) {
       c.ev.push({ t: 'clang', foe: f.id });
       continue;
     }
@@ -263,6 +302,7 @@ function stepSpear(c, cell, d) {
   c.ev.push({ t: 'follow', from, to: cell, dir: d });
   c.at = cell;
   c.path.push(cell);
+  take(c, cell);
   return '';
 }
 
@@ -277,8 +317,9 @@ function stepArrow(c, cell, d) {
   c.ev.push({ t: 'fly', from: c.at, to: cell, dir: d, qi: c.qi });
   c.at = cell;
   c.path.push(cell);
+  take(c, cell);
   if (foe) {
-    if (blocked(foe, d)) {
+    if (blocked(c, foe, d)) {
       c.ev.push({ t: 'clang', foe: foe.id });
       c.done = true;
     } else cut(c, foe, d);
@@ -297,7 +338,8 @@ function cut(c, f, d) {
   const back = turn(f.dir, d) === 0;
   const weak = f.open >= 0 && f.open === opposite(d);
   if (back && m.back) dmg *= 1 + m.back;
-  if (weak || (def.chief && s.turn > TIRED)) dmg *= 2;
+  if (weak) dmg *= 2;
+  if (def.chief && s.turn > TIRED) dmg *= 1 + Math.ceil((s.turn - TIRED) / 6);
   if (m.last && s.hero.hp <= m.last) dmg *= 2;
   if (f.stun > 0 && m.press) dmg *= 1 + m.press;
   if (def.chief && weak) f.open = -1; // 破绽一笔里只管一下，他立刻护住
@@ -598,6 +640,7 @@ export function enemyPhase(s0, plot = null) {
   }
   s.turn++;
   refill(s, ev, s.plan.flow ?? 0);
+  if (s.plan.items) litter(s, ev, 0.45);
   if (!awed) enrage(s, ev);
   const boss = chiefOf(s);
   if (boss) {

@@ -75,7 +75,7 @@ export class Hud {
       clear(this.hearts);
       for (let i = 0; i < H.max; i++) this.hearts.append(icon('heart', i < H.hp ? 'on' : 'off'));
       for (let i = 0; i < H.guard; i++) this.hearts.append(icon('shield', 'gd'));
-      this.hearts.classList.toggle('low', H.hp <= 1);
+      this.hearts.classList.toggle('dying', H.hp <= 1);
       if (drop) this.kick(this.hearts);
     }
     this.progress(s);
@@ -178,7 +178,10 @@ export class Hud {
     const d = FOES[f.type];
     clear(this.tip).append(h('b', d.name), h('p', FOE_LINE[f.type]), ...extra.map((x) => h('p.x', x)));
     const w = this.root.clientWidth;
-    this.tip.style.transform = `translate(${Math.round(Math.max(100, Math.min(w - 100, at.x)))}px, ${Math.round(at.y)}px)`;
+    // 站在最上面一排的，牌子放到他脚下去
+    const low = at.y < 150;
+    this.tip.classList.toggle('below', low);
+    this.tip.style.transform = `translate(${Math.round(Math.max(100, Math.min(w - 100, at.x)))}px, ${Math.round(at.y + (low ? 150 : 0))}px)`;
     this.tip.classList.add('on');
   }
   /** 屏幕中间一句短话。 */
@@ -193,7 +196,7 @@ export class Hud {
 /** 每种敌人一句话。 */
 export const FOE_LINE = {
   cao: '不会还手', tan: '碰倒就炸，四周一圈', lou: '打身边一圈', qiang: '枪能扎两格远', gong: '隔着两格以上，直线射来，会被人挡住',
-  dun: '正面砍不进去，绕到背后', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '一闪就到你身边',
+  dun: '正面是盾：绕到背后，或者势到 3 一刀劈开', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '一闪就到你身边',
   yi: '给同伴套护体，挡一下', jia: '每一下少受 2 点', tou: '斩了他就赢。从破绽那边进去，伤害翻倍', zhou: '沿直线划过全场', lu: '箭落在你最想停的地方', liu: '和你一样，一笔划过来',
 };
 export { HEROES, SCHOOLS };

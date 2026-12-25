@@ -72,6 +72,7 @@ export class Sound {
   hurt(d = 1) { if (!this.on) return; this.d.drum(62, { v: 0.9, sec: 0.4, skin: 0.8 }); this.d.tone(330, { v: 0.16, sec: 0.35, to: 120, type: 'sawtooth' }); this.d.hiss({ v: 0.3 + d * 0.06, sec: 0.14, f: 1500, to: 400, q: 0.6 }); }
   guard() { if (this.skip('guard')) return; this.d.tone(260, { v: 0.2, sec: 0.12, to: 190, type: 'triangle' }); this.d.metal(720, { v: 0.09, sec: 0.6, wet: 0.4 }); }
   clang() { if (this.skip('clang', 0.03)) return; this.d.metal(980, { v: 0.32, sec: 0.55, wet: 0.35 }); this.d.hiss({ v: 0.28, sec: 0.04, f: 5200, q: 0.8 }); }
+  pick() { if (!this.on) return; [6, 8].forEach((n, i) => this.d.pluck(note(n), { t: this.d.now + i * 0.05, v: 0.3, sec: 1, bright: 0.7, wet: 0.4 })); }
   heal() { if (!this.on) return; [4, 6, 9].forEach((n, i) => this.d.pluck(note(n), { t: this.d.now + i * 0.07, v: 0.22, bright: 0.45, wet: 0.5 })); }
   ult(on) { if (!this.on) return; if (on) { this.d.drum(48, { v: 0.8, sec: 0.9, wet: 0.5 }); [0, 2, 5].forEach((n, i) => this.d.pluck(note(n), { t: this.d.now + i * 0.035, v: 0.3, bright: 0.75, wet: 0.5 })); } else this.back(0); }
   undo() { if (!this.on) return; [7, 5, 3, 1].forEach((n, i) => this.d.pluck(note(n), { t: this.d.now + i * 0.05, v: 0.17, sec: 0.8, bright: 0.35, wet: 0.3 })); }
