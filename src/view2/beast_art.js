@@ -41,8 +41,12 @@ const srgb = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const unpack = (b, lo, hi) => Float32Array.from(u16(b), (v, i) => lo[i % 3] + (v / 65535) * (hi[i % 3] - lo[i % 3]));
 const unit = (b) => Float32Array.from(u16(b), (v) => v / 65535);
 
+/** 角色有几成照原画的颜色直接出来，不受光。夜里的场景调低。 */
+export const ART_SELF = { value: 0.5 };
+
 const DYE = /* glsl */ `
-uniform vec3 uDyeFrom; uniform vec3 uDyeTo; uniform vec3 uFur; uniform float uFurSat; uniform vec3 uFlash; uniform float uFlashAmt;
+flat varying float vPart; uniform vec3 uPants;
+uniform vec3 uDyeFrom; uniform vec3 uDyeTo; uniform vec3 uFur; uniform float uFurSat; uniform vec3 uFlash; uniform float uFlashAmt; uniform float uSelf;
 vec3 ljHsv(vec3 c) {
   vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
   vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
@@ -60,18 +64,19 @@ vec3 ljDye(vec3 c) {
   float k = (1.0 - smoothstep(uDyeFrom.y * 0.8, uDyeFrom.y, dh)) * smoothstep(uDyeFrom.z * 0.7, uDyeFrom.z, h.y);
   vec3 cloth = ljRgb(vec3(uDyeTo.x, clamp(h.y * uDyeTo.y, 0.0, 1.0), h.z * uDyeTo.z));
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 fur = mix(vec3(l), c, uFurSat) * uFur;
-  return mix(fur, cloth, k);
+  if (vPart > 1.5) return mix(c, cloth, k);           // 上衣：只换衣料，领口腰带照旧
+  if (vPart > 0.5) return mix(vec3(l), c, 0.4) * uPants; // 裤子
+  return mix(mix(vec3(l), c, uFurSat) * uFur, cloth, k * 0.999); // 毛
 }`;
 
 /** 每个物种衣服的颜色在哪一段：[色相, 宽度, 最低的浓淡]。换色时只换这一段，别的当毛色。 */
-const CLOTH = { tiger: [0.655, 0.09, 0.2], wolf: [0.03, 0.06, 0.42], fox: [0.24, 0.12, 0.16] };
+const CLOTH = { tiger: [0.68, 0.09, 0.2], wolf: [0.03, 0.06, 0.68], fox: [0.135, 0.055, 0.3] };
 
 /**
  * 贴原画的材质（每个人物一份，闪白、淡出是各人各的）。
  * dye: {hue, sat, val} 衣服换成什么颜色（hue 0～1，sat、val 是倍数）；fur: 毛色乘什么；furSat: 毛色留几成浓淡。
  */
-export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1 } = {}) {
+export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1, pants = 1 } = {}) {
   const m = new THREE.MeshLambertMaterial({ map: textures.get(species), vertexColors: true, flatShading: true });
   const from = CLOTH[species];
   const u = {
@@ -79,15 +84,21 @@ export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1 } 
     uDyeTo: { value: new THREE.Vector3(dye?.hue ?? 0, dye?.sat ?? 1, dye?.val ?? 1) },
     uFur: { value: new THREE.Color(fur) },
     uFurSat: { value: furSat },
+    uPants: { value: typeof pants === 'number' && pants <= 8 ? new THREE.Vector3(pants, pants, pants) : new THREE.Vector3(...pants) },
     uFlash: { value: new THREE.Color(0, 0, 0) },
     uFlashAmt: { value: 0 },
+    uSelf: ART_SELF,
   };
   const extra = (sh) => {
     Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aPart;\nflat varying float vPart;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPart = aPart;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + DYE)
       .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = ljDye(diffuseColor.rgb);')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFlash, uFlashAmt);');
+      // 贴图里已经画了明暗，光只管一半，另一半照原画的样子出来
+      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * (1.0 - uSelf) + diffuseColor.rgb * uSelf * 1.12;\n#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFlash, uFlashAmt);');
   };
   extra.key = 'art';
   dress(m, { extra });
@@ -182,8 +193,6 @@ export function sheetPose(species) {
   };
 }
 
-/** 设计稿里箭的颜色（和 cast.js 的 BEAST_ARROW 一样；这里不能反过来引用 cast.js）。 */
-const ARROW = { shaft: 0x956f5a, head: 0xd0bcb4, fletch: 0xdbc1ac };
 
 function packed(g, d) {
   const pos = unpack(d.pos, d.lo, d.hi);
@@ -191,10 +200,6 @@ function packed(g, d) {
   const uv = unit(d.uv);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('uvB', new THREE.BufferAttribute(uv, 2));
-  const aux = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) aux[i * 3] = aux[i * 3 + 1] = 1;
-  g.setAttribute('aux', new THREE.BufferAttribute(aux, 3));
   g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(bytes(d.col), (v) => srgb(v / 255)), 3));
   g.setIndex(new THREE.BufferAttribute(u16(d.idx), 1));
   g.computeVertexNormals();
@@ -297,6 +302,32 @@ function buildArms(fig, species) {
   fig.joints[a.kind === 'bow' ? 'handL' : 'handR'].add(g);
 }
 
+const variants = new Map();
+/** 换头、去尾巴：同一份顶点，少画几个三角形。 */
+function variant(species, geometry, look) {
+  if (!look.head && !look.bob) return geometry;
+  const key = `${species}|${look.head ? 1 : 0}|${look.bob ? 1 : 0}`;
+  if (variants.has(key)) return variants.get(key);
+  const k = MODELS[species].skin;
+  const src = geometry.index.array;
+  const bone = geometry.attributes.skinIndex.array, w = geometry.attributes.skinWeight.array;
+  const head = k.bones.indexOf('head'), tail = k.bones.indexOf('tail');
+  const main = (v) => (w[v * 4 + 1] > 0.5 ? bone[v * 4 + 1] : bone[v * 4]);
+  const out = [];
+  for (let i = 0; i < src.length; i += 3) {
+    const b = [main(src[i]), main(src[i + 1]), main(src[i + 2])];
+    if (look.head && b.some((x) => x === head)) continue;
+    if (look.bob && b.some((x) => x === tail)) continue;
+    out.push(src[i], src[i + 1], src[i + 2]);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const name in geometry.attributes) g.setAttribute(name, geometry.attributes[name]);
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(out), 1));
+  g.boundingSphere = geometry.boundingSphere;
+  variants.set(key, g);
+  return g;
+}
+
 const partCache = new Map();
 
 /**
@@ -312,8 +343,6 @@ function bindSkin(fig, species, handRest) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('uvB', new THREE.BufferAttribute(uv, 2));
-  const aux = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
   const shade = bytes(k.shade);
   const bi = bytes(k.bi);
@@ -321,15 +350,25 @@ function bindSkin(fig, species, handRest) {
   const skinIndex = new Uint16Array(n * 4);
   const skinWeight = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
-    aux[i * 3] = aux[i * 3 + 1] = 1;
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = srgb(shade[i] / 255);
     skinIndex[i * 4] = bi[i * 2];
     skinIndex[i * 4 + 1] = bi[i * 2 + 1];
     skinWeight[i * 4 + 1] = bw[i] / 255;
     skinWeight[i * 4] = 1 - bw[i] / 255;
   }
-  g.setAttribute('aux', new THREE.BufferAttribute(aux, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // 每个顶点属于哪一类：0 毛，1 裤子，2 上衣。换色时分开换
+  const part = new Float32Array(n);
+  const idx = u16(k.idx);
+  const names = k.bones;
+  for (const q of k.parts) for (let i = q.start; i < q.start + q.count; i++) {
+    const v = idx[i];
+    const b = names[bw[v] > 127 ? bi[v * 2 + 1] : bi[v * 2]];
+    if (q.name === 'legs') part[v] = /oot/.test(b) ? 0 : 1;
+    else if (q.name === 'jacket') part[v] = b === 'head' ? 0 : 2;
+    else if (q.name === 'sashEnds' || q.name === 'quiver') part[v] = 2;
+  }
+  g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   g.setIndex(new THREE.BufferAttribute(u16(k.idx), 1));
@@ -459,8 +498,8 @@ export function buildArtBeast(fig) {
     // 脖子也一样：头接在上衣上，领口往上那一圈跟“头转一半”
     fig.halfJoints.push({ node: (j.halfHead = group(j.head.parent, j.head.position.x, j.head.position.y, j.head.position.z)), of: j.head });
   }
-  // 兵器（照设计稿做的）
-  buildArms(fig, species);
+  if (L.arms) L.arms(fig, new THREE.Vector3().fromArray(d.arms.at));
+  else buildArms(fig, species);
 
   // 摆成设计稿（正面图）的站姿，把还在那个站姿下的部件换算到各自的骨头上（同一个物种只算一次）。
   // 第五版里大部分部件（放样的身体、脚、尾巴、空着的拳头）本来就在骨头自己的坐标里，不用换；只有握兵器的手还要。
@@ -505,11 +544,7 @@ export function buildArtBeast(fig) {
       g.setAttribute('position', new THREE.BufferAttribute(pos.slice(lo * 3, (hi + 1) * 3), 3));
       const u = uv.slice(lo * 2, (hi + 1) * 2);
       g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
-      g.setAttribute('uvB', new THREE.BufferAttribute(u, 2));
-      const aux = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) aux[i * 3] = aux[i * 3 + 1] = 1;
-      g.setAttribute('aux', new THREE.BufferAttribute(aux, 3));
-      const col = new Float32Array(n * 3).fill(1);
+          const col = new Float32Array(n * 3).fill(1);
       if (shade) for (let i = 0; i < n; i++) col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = srgb(shade[lo + i] / 255);
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(new THREE.BufferAttribute(Uint16Array.from(slice, (i) => i - lo), 1));
@@ -540,7 +575,7 @@ export function buildArtBeast(fig) {
   }
   if (cached.skin) {
     // 整个身体是一个蒙皮的网格，挂在身架上；骨头就是这个人物自己的那些关节
-    const mesh = new THREE.SkinnedMesh(cached.skin.geometry, material);
+    const mesh = new THREE.SkinnedMesh(variant(species, cached.skin.geometry, L), material);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // 包围球是站直时算的，动作一大就不准；一场戏里就几个人，不裁了
     fig.rig.add(mesh);

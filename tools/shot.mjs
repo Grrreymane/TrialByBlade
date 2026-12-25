@@ -31,7 +31,7 @@ export function serve() {
 export async function launch() {
   return chromium.launch({
     executablePath: '/usr/bin/google-chrome',
-    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars'],
+    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars', '--disable-background-networking', '--disable-sync', '--no-first-run', '--disable-component-update', '--disable-features=IdentityConsistency,AccountConsistency,OptimizationHints'],
   });
 }
 

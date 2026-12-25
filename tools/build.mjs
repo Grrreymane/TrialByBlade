@@ -13,6 +13,8 @@ mkdirSync(out, { recursive: true });
 const entries = {};
 if (existsSync(join(root, 'src/main.js'))) entries.index = join(root, 'src/main.js');
 if (dev && existsSync(join(root, 'src/lab.js'))) entries.lab = join(root, 'src/lab.js');
+if (dev && existsSync(join(root, 'src/lab2.js'))) entries.lab2 = join(root, 'src/lab2.js');
+if (dev && existsSync(join(root, 'src/lab3.js'))) entries.lab3 = join(root, 'src/lab3.js');
 if (dev && existsSync(join(root, 'src/dev.js'))) entries.dev = join(root, 'src/dev.js');
 
 await build({
@@ -50,6 +52,8 @@ ${extra}
 
 if (entries.index) writeFileSync(join(out, 'index.html'), page('论剑', 'index.js'));
 if (entries.lab) writeFileSync(join(out, 'lab.html'), page('论剑 · 美术实验', 'lab.js'));
+if (entries.lab2) writeFileSync(join(out, 'lab2.html'), page('论剑 · 试', 'lab2.js'));
+if (entries.lab3) writeFileSync(join(out, 'lab3.html'), page('论剑 · 人物', 'lab3.js'));
 if (entries.dev) writeFileSync(join(out, 'dev.html'), page('论剑 · 开发', 'dev.js'));
 
 const fonts = join(root, 'assets/fonts');

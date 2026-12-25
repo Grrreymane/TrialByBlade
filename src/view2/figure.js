@@ -85,10 +85,10 @@ export class Figure {
   /** look: {beast: 'tiger'|'wolf'|'fox', arms: 'sword'|'spear'|'bow'…, scale, dye…}，见 cast.js。 */
   constructor(look) {
     this.look = look;
-    this.style = look.beast === 'wolf' ? 'spear' : look.beast === 'fox' ? 'bow' : 'sword';
+    this.style = look.style ?? (look.beast === 'wolf' ? 'spear' : look.beast === 'fox' ? 'bow' : 'sword');
     this.size = look.scale ?? 1;
     this.root = new THREE.Group();
-    this.root.scale.setScalar(this.size);
+    this.root.scale.set(this.size * (look.wide ?? 1), this.size, this.size * (look.wide ?? 1));
     this.rig = new THREE.Group();
     this.root.add(this.rig);
     this.joints = {};
@@ -99,6 +99,8 @@ export class Figure {
     this._swayVel = new THREE.Vector3();
     this._lastPos = null;
     buildArtBeast(this);
+    look.wear?.(this);
+    this.root.traverse((o) => { if (o.isMesh) o.userData.cast ??= o.castShadow; });
     this.tipLocal = new THREE.Vector3(this.weapon.userData.tip, 0, 0);
     this.baseLocal = new THREE.Vector3(this.weapon.userData.base ?? 0.05, 0, 0);
   }
