@@ -1,9 +1,12 @@
 // 表面的纹理：开场时在显卡上现画一套（石、木、布、铁、毛、岩、雪、泥），能无缝平铺，不用下载。
 // 一层一种材料，都装在一张贴图数组里：rg 凹凸的朝向，b 粗糙度的深浅，a 颜色的深浅（0.5 是不变）。
+// 最后一层是现成的噪声（r 一层，g 两层叠起来），云影、树影、青苔这些要用噪声的地方取它，比当场算省得多。
 import * as THREE from 'three';
 
-export const LAYER = { stone: 0, wood: 1, cloth: 2, metal: 3, fur: 4, rock: 5, snow: 6, soil: 7 };
-const COUNT = 8;
+export const LAYER = { stone: 0, wood: 1, cloth: 2, metal: 3, fur: 4, rock: 5, snow: 6, soil: 7, noise: 8 };
+/** 噪声那一层，一整张有几格。 */
+export const NOISE_CELLS = 32;
+const COUNT = 9;
 
 const FRAG = /* glsl */ `
 precision highp float;
@@ -113,6 +116,11 @@ vec3 surf(vec2 u) {
   return vec3(d * 0.8 + lump * 0.3, 0.5 + (d - 0.5) * 0.7 + (c.y - 0.5) * 0.25 + (lump - 0.5) * 0.2, 0.75);
 }
 void main() {
+  if (uLayer > 7.5) {
+    float a = vn(vUv * 32.0, vec2(32.0)), b = vn(vUv * 32.0 + 11.0, vec2(32.0)), c = vn(vUv * 64.0 + 5.0, vec2(64.0));
+    gl_FragColor = vec4(a, b * 0.6 + c * 0.4, b, c);
+    return;
+  }
   float e = uTexel;
   vec3 s = surf(vUv);
   float hx = surf(fract(vUv + vec2(e, 0.0))).x - surf(fract(vUv - vec2(e, 0.0))).x;

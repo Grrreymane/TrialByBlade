@@ -110,9 +110,10 @@ export const cutInk = () => ink({ uT: { value: 0 }, uColor: { value: new THREE.C
     float head = mix(-1.3, 1.25, clamp(uT * 4.5, 0.0, 1.0));
     float on = smoothstep(head, head - 0.3, x);
     float st = n(vec2(x * 2.6 + uSeed, y0 * 9.0 + uSeed)) * 0.65 + n(vec2(x * 6.0 + uSeed, y0 * 26.0)) * 0.35;
-    float w = pow(max(0.0, 1.0 - pow(abs(x), 1.8)), 0.8) * (1.0 - 0.94 * smoothstep(0.22, 1.0, uT));
-    float y = abs(y0 + (x * x - 0.4) * 0.1);
-    float body = smoothstep(w, w * 0.55, y + (st - 0.5) * 0.5 * w) * on;
+    // 起笔重、收笔轻，尾巴上飞白
+    float w = pow(max(0.0, 1.0 - pow(abs(x), 1.8)), 0.8) * mix(1.0, 0.42, vUv.x) * (1.0 - 0.94 * smoothstep(0.22, 1.0, uT));
+    float y = abs(y0 + (x * x - 0.4) * 0.16);
+    float body = smoothstep(w, w * 0.55, y + (st - 0.5) * 0.6 * w) * on * smoothstep(0.2, 0.62, st + 0.62 - vUv.x * 0.55);
     float core = smoothstep(w * 0.42, w * 0.06, y) * on * (1.0 - smoothstep(0.45, 1.0, uT));
     float a = body * (1.0 - smoothstep(0.6, 1.0, uT));
     vec3 c = mix(uColor, vec3(1.0), uWhite) * core * uPower + uColor * a * 0.75;

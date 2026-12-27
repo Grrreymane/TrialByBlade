@@ -125,7 +125,7 @@ function slabMaterial(pal) {
         diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.75 + 0.6 * n3), mo);
         roughnessFactor = mix(roughnessFactor, 0.98, mo);
         #if LJ_LEVEL > 0
-        float wet = uWear.x * smoothstep(0.5, 0.68, ljNoise(w * 0.37 + 11.0) * 0.72 + ljNoise(w * 1.3) * 0.28 - brk) * (1.0 - mo) * smoothstep(0.75, 0.95, abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y));
+        float wet = uWear.x * smoothstep(0.5, 0.68, ljCloud(w * 0.42 + 11.0) - brk) * (1.0 - mo) * smoothstep(0.75, 0.95, abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y));
         diffuseColor.rgb *= 1.0 - 0.45 * wet;
         roughnessFactor = mix(roughnessFactor, 0.09, wet);
         normal = normalize(mix(normal, nonPerturbedNormal, wet * 0.8));

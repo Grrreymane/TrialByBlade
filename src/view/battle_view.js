@@ -403,7 +403,7 @@ export class BattleView {
       if (n >= 1 && H.anim) {
         // 收势：停住，静半拍，兵器一振——身后的人才倒
         H.anim.hold(FINISH[H.fig.style], 0.07);
-        if (before.hero.kind !== 'fox') fx.puff(H.pos, { n: 6, s: 0.15, speed: 2.2 });
+        if (before.hero.kind !== 'fox') fx.puff(H.pos, { n: 6, s: 0.1, speed: 3.4, a: 0.36, life: 0.45 });
         const big = n >= 3;
         if (big) {
           // 狐狸人在远处：镜头往中箭的那群人那边让
@@ -433,11 +433,14 @@ export class BattleView {
     const S = this.stage, p = this.world(at, 0);
     if (n < 5) { S.push(this.world(at), far ? 1.25 : 1.3); return; }
     S.pull();
-    // 人在左边就从右边看过去，画面里留得下身后那群人
-    const side = p.x > 0 ? -1 : 1, port = S.portrait;
-    const shot = { target: p.setY(far ? 0.7 : 0.95), dist: (far ? 17 : 11.5) * (port ? 1.5 : 1), pitch: far ? 26 : 17, yaw: side * 26, fov: 30, rate: 11 };
+    // 让主角在前、倒霉的那群在后：镜头落在“从那群人指向主角”的方向上，但不绕到场子背面去（那边没有景）
+    const hit = [...this.actors.values()].filter((a) => a.unbrand && !a.gone), mid = p.clone();
+    if (hit.length) { mid.set(0, 0, 0); for (const a of hit) mid.add(this.world(a.pos, 0)); mid.divideScalar(hit.length); }
+    const ang = Math.atan2(p.x - mid.x, p.z - mid.z), back = Math.cos(ang) < 0, side = ang < 0 ? -1 : 1;
+    const yaw = Math.max(-42, Math.min(42, ang * 40)), pitch = far ? 26 : back ? 30 : 16;
+    const shot = { target: p.lerp(mid, far ? 0.3 : S.portrait ? 0.1 : 0.24).setY(far ? 0.7 : 0.95), dist: (far ? 17 : 11.5) * (S.portrait ? 1.45 : 1), pitch, yaw: yaw + side * 7, fov: 30, rate: 11 };
     S.act(shot);
-    this.clock.run(0.9, (u) => { shot.yaw = side * (26 - 13 * u); shot.pitch = (far ? 26 : 17) - 4 * u; });
+    this.clock.run(0.9, (u) => { shot.yaw = yaw + side * (7 - 13 * u); shot.pitch = pitch - 3 * u; });
   }
   part(foe) {
     const H = this.hero, c = this.pt(H.cell), k = H.wantYaw;

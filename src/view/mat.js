@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LAYER, SURF } from './bake.js';
+import { LAYER, NOISE_CELLS, SURF } from './bake.js';
 
 export { THREE, mergeGeometries, mergeVertices };
 
@@ -41,12 +41,11 @@ export const surfOf = (kind) => {
 
 // ---------- 着色器里加的几段 ----------
 
+// 噪声不当场算，取开场画好的那一层：ljNoise 一层，ljCloud 两层叠起来
 const NOISE_GLSL = /* glsl */ `
-float ljHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float ljNoise(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(ljHash(i), ljHash(i + vec2(1.0, 0.0)), f.x), mix(ljHash(i + vec2(0.0, 1.0)), ljHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}`;
+precision highp sampler2DArray; uniform sampler2DArray tSurf;
+float ljNoise(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)).r; }
+float ljCloud(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)).g; }`;
 const PARS_GLSL = /* glsl */ `
 uniform float uTime; uniform float uCloudPower; uniform float uCloudScale; uniform vec2 uCloudSpeed; uniform float uLeaf;
 uniform vec3 uRim; uniform vec3 uPen; uniform vec3 uSunDir; uniform vec3 uLook; uniform vec4 uSunFog; uniform vec2 uMist; uniform vec3 uGrade;
@@ -56,7 +55,7 @@ ${NOISE_GLSL}
 vec3 ljSun(float s, vec3 w) {
   if (uCloudPower > 0.0) {
     vec2 p = (w.xz + uTime * uCloudSpeed) * uCloudScale;
-    s *= 1.0 - uCloudPower * smoothstep(0.4, 0.75, ljNoise(p) * 0.62 + ljNoise(p * 2.3 + 7.1) * 0.38);
+    s *= 1.0 - uCloudPower * smoothstep(0.4, 0.75, ljCloud(p));
   }
   #if LJ_LEVEL > 0
   if (uLeaf > 0.0) {
@@ -65,7 +64,7 @@ vec3 ljSun(float s, vec3 w) {
     vec2 sway = vec2(sin(uTime * 0.7 + g.y * 0.35), cos(uTime * 0.53 + g.x * 0.3)) * 0.16 + vec2(sin(uTime * 1.9 + g.x), 0.0) * 0.03;
     float big = smoothstep(0.42, 0.62, ljNoise(g * 0.27 + 3.1));
     vec2 q = (g + sway) * 1.9;
-    float l = smoothstep(0.36, 0.6, ljNoise(q) * 0.6 + ljNoise(q * 2.7 + 5.0) * 0.4);
+    float l = smoothstep(0.36, 0.6, ljCloud(q));
     s *= 1.0 - uLeaf * big * (0.35 + 0.65 * l);
   }
   #endif
@@ -167,8 +166,7 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
       .replace('#include <common>', `#include <common>
         #define LJ_LEVEL ${LEVEL.value}
         ${PARS_GLSL}
-        ${surf ? `precision highp sampler2DArray; uniform sampler2DArray tSurf;
-          #define LJ_UV ${uv}
+        ${surf ? `#define LJ_UV ${uv}
           #define LJ_BUMP ${bump.toFixed(3)}
           #define LJ_SURF ${one ? `vec4(${one.map((x) => (x / 255).toFixed(5)).join(', ')})` : 'vSurf'}` : ''}
         ${surf === 'attr' ? 'flat varying vec4 vSurf;' : ''} ${own ? 'varying vec2 vSurfUv;' : ''}`)
