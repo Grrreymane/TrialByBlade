@@ -1,7 +1,8 @@
-"""对稿：把捏好的东西按原画的镜头画出来（正、侧、背），和原画并排、叠着看。只管形状和颜色，不管好不好看。"""
+"""对稿：把捏好的主角按原画的镜头画出来（正、侧、背），和原画并排、叠着看：python3 proof.py wolf。存成 /tmp/sculpt/wolf-头.png、wolf-身.png。"""
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, kit
 from PIL import Image
-ART = '/home/claude/trialbyblade/assets/design/'
+ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/design/')
 def raster(V2, Z, F, C, N, W, H, light):
     """V2 屏幕坐标，Z 越大越近。"""
     img = np.zeros((H, W, 3)); img[:] = (.64, .575, .54); zb = np.full((H, W), -1e9); edge = np.zeros((H, W), int) - 1
@@ -27,3 +28,14 @@ def compare(parts, pal, views, out, k=4):
         im = Image.open(ART + art + '.png').convert('RGB').crop(box).resize((int((box[2] - box[0]) * k), int((box[3] - box[1]) * k)), Image.LANCZOS); g, e = view(parts, pal, cam, box, k, light); a = np.asarray(im) / 255.
         ed = np.zeros(e.shape, bool); ed[:, 1:] |= e[:, 1:] != e[:, :-1]; ed[1:] |= e[1:] != e[:-1]; o = a.copy(); o[ed] = (1, .1, .1); rows.append(np.hstack([a, g, o]))
     W = max(r.shape[1] for r in rows); rows = [np.pad(r, ((0, 6), (0, W - r.shape[1]), (0, 0)), constant_values=1) for r in rows]; Image.fromarray((np.vstack(rows) * 255).astype('u1')).save(out)
+# 每个人的头和身子在三张原画里各是哪一块
+BOX = dict(tiger=(dict(sheet=(335, 68, 530, 220), side=(312, 32, 540, 184), back=(245, 50, 435, 200)), dict(sheet=(130, 60, 680, 500), side=(80, 20, 540, 870), back=(70, 40, 620, 480))),
+           wolf=(dict(sheet=(840, 25, 1010, 225), side=(832, 2, 1052, 237), back=(800, 15, 985, 215)), dict(sheet=(740, 20, 1130, 560), side=(690, 0, 1090, 870), back=(690, 10, 1090, 560))),
+           fox=(dict(sheet=(1395, 130, 1560, 300), side=(1365, 78, 1570, 250), back=(1375, 110, 1530, 275)), dict(sheet=(1290, 130, 1700, 640), side=(1150, 60, 1640, 870), back=(1270, 100, 1690, 640))))
+LIGHT = dict(sheet=(.5, .8, .6), side=(.3, .8, .7), back=(-.5, .8, .3))
+if __name__ == '__main__':
+    import importlib, look; look.reset(); os.makedirs('/tmp/sculpt', exist_ok=True)
+    for who in sys.argv[1:] or BOX:
+        m, h = importlib.import_module(who), importlib.import_module(who + '_head'); head = kit.Mesh(); h.build(head)
+        for parts, frame, box, name, k in ((head.parts, h.P, BOX[who][0], '头', 3), (m.build().parts, m.F, BOX[who][1], '身', 1.4)):
+            compare(parts, m.PAL, [(a, {'sheet': frame.front, 'side': frame.side, 'back': frame.back}[a], b, LIGHT[a]) for a, b in box.items()], f'/tmp/sculpt/{who}-{name}.png', k); print(f'/tmp/sculpt/{who}-{name}.png')

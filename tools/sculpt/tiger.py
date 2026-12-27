@@ -5,7 +5,7 @@ J = {k: np.array(v) for k, v in dict(neck=[0.0302, 1.5731, 0.0], torso=[0.0, 0.8
 PAL = dict(fur=0xd9c1b3, fur2=0xb09b8f, dark=0x5d5150, line=0x1f1a1c, nose=0x80504a, iris=0xdca458, white=0xffffff, ear=0x9c8279, claw=0x3a3234,
            cloth=0x4a475e, cloth2=0x403d50, hollow=0x201f29, trim=0xd6bfb1, sash=0x7d413d, sash2=0x6b3532, pants=0x3b494a, pants2=0x323f40, wrap=0xcfb7a7, wrap2=0x9d877b, steel=0xd3cdcb, steel2=0xaaa19f, gold=0xb08c56, grip=0x46332f)
 TAIL = [(-.20, .86, 0, .050), (-.285, .76, 0, .052), (-.375, .62, 0, .057), (-.50, .545, 0, .060), (-.62, .50, 0, .061), (-.695, .41, 0, .062), (-.685, .31, 0, .060), (-.63, .255, 0, .048), (-.60, .24, 0, .02)]
-P = tiger_head.P
+P = F = tiger_head.P  # 头和身子在三张原画里是同一个镜头
 def torso(M):
     """短打的身子：原画正面、背面有几块面就几块面。"""
     c = Cage(P).at(

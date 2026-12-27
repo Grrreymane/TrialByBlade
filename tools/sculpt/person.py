@@ -93,7 +93,6 @@ def left_hand(J, reach, diag=10):
     put = b.frame(J['wristL'], J['wristL'] - J['elbowL'], (1, 0, 0)); c = np.array([0, -reach, 0]); a = np.radians(diag); ax = np.array([np.cos(a), -np.sin(a), 0]); up = np.array([0, 0, 1.]); sd = np.cross(ax, up); return lambda t, u=0, v=0: put(c + ax * t + up * u + sd * v)
 def skirt(M, belt, y1, r, back=None, flare=1.3, front=(-10, 20), color='cloth', n=4, split=178, lift=.01, wave=1., edge=None):
     d.flap(M, 'flapFR', front[0], 92, belt - .028, y1, r, 'skFR', color, n=n, flare=flare, lift=lift, back=back, wave=wave); d.flap(M, 'flapFL', front[1], -92, belt - .028, y1 - .01, r, 'skFL', color, n=n, flare=flare, back=back, wave=wave); d.flap(M, 'flapBR', 88, split, belt - .028, y1 - .015, r, 'skBR', color, n=n, flare=flare, back=back, mirror=True, wave=wave)
-def plate(M, name, pts, thick, color, bone='torso', mirror=True): return M.add(name, *kit.flat_poly(pts, thick), color, bone, mirror=mirror)
 def rows_panel(M, name, rows, thick, color, bone='torso', mirror=False): V, F = b.panel(rows, thick); return M.add(name, V, F, color if isinstance(color, str) else np.array([color[(k // 2) % len(color)] for k in range(len(F))], object), b.rigid(bone) if isinstance(bone, str) else bone, mirror=mirror)
 def pads(M, J, R=.13, color='iron', rim='gold', y=.045, out=.05, tiers=3):
     """披膊：一片压一片的护肩。"""

@@ -16,12 +16,6 @@ def _box(pts, r):
 
 def ball(c, r): c = np.asarray(c, F); return S(lambda P: np.linalg.norm(P - c, axis=1) - F(r), c - r, c + r)
 
-def rot(rx=0, ry=0, rz=0):
-    a, b, c = np.radians([rx, ry, rz])
-    X = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
-    Y = np.array([[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]])
-    Z = np.array([[np.cos(c), -np.sin(c), 0], [np.sin(c), np.cos(c), 0], [0, 0, 1]])
-    return Y @ X @ Z
 
 def ell(c, r, R=None):
     c = np.asarray(c, F); r = np.asarray(r, F); R = np.eye(3) if R is None else R; Ri = R.astype(F)
@@ -94,21 +88,7 @@ def column(rows, seg=None):
         return np.maximum(dr * 0.9, np.maximum(ys[0] - y, y - ys[-1]))
     return S(f, [R[:, 2].min(), ys[0], -R[:, 3].max()], [R[:, 1].max(), ys[-1], R[:, 3].max()])
 
-def prism(poly, o, ex, ey, half, r=0.0):
-    """平面多边形（ex、ey 张成的面里的坐标）往两边各长出 half。"""
-    poly = np.asarray(poly, F); o = np.asarray(o, F); ex = np.asarray(ex, F); ex = ex / np.linalg.norm(ex); ey = np.asarray(ey, F); ey = ey - (ey @ ex) * ex; ey /= np.linalg.norm(ey); ez = np.cross(ex, ey)
-    def f(P):
-        q = P - o; x, y, z = q @ ex, q @ ey, q @ ez
-        d = np.full(len(P), 1e9, F); s = np.ones(len(P), F); n = len(poly); j = n - 1
-        for i in range(n):
-            e = poly[j] - poly[i]; wx, wy = x - poly[i][0], y - poly[i][1]
-            t = np.clip((wx * e[0] + wy * e[1]) / (e @ e), 0, 1); d = np.minimum(d, (wx - e[0] * t) ** 2 + (wy - e[1] * t) ** 2)
-            c1 = y >= poly[i][1]; c2 = y < poly[j][1]; c3 = e[0] * wy > e[1] * wx; s = np.where((c1 & c2 & c3) | (~c1 & ~c2 & ~c3), -s, s); j = i
-        d2 = s * np.sqrt(d) + r; dz = np.abs(z) - half + r
-        return np.minimum(np.maximum(d2, dz), 0) + np.hypot(np.maximum(d2, 0), np.maximum(dz, 0)) - r
-    W = o + poly @ np.stack([ex, ey]); lo, hi = _box(W, half + 0.001); return S(f, lo, hi)
 
-def _lohi(a, b): return np.minimum(a.lo, b.lo), np.maximum(a.hi, b.hi)
 def smin(a, b, k): h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
 def union(*s, k=0.0):
     lo = np.min([x.lo for x in s], 0); hi = np.max([x.hi for x in s], 0)
@@ -121,11 +101,9 @@ def cut(a, b, k=0.0):
     return S(lambda P: -smin(-a(P), b(P), k) if k else np.maximum(a(P), -b(P)), a.lo, a.hi)
 def both(a, b, k=0.0):
     return S(lambda P: -smin(-a(P), -b(P), k) if k else np.maximum(a(P), b(P)), np.maximum(a.lo, b.lo), np.minimum(a.hi, b.hi))
-def grow(a, r): return S(lambda P: a(P) - r, a.lo - r, a.hi + r)
 def bump(a, g, m=0.03):
     """g(P) 是往外鼓多少米。"""
     return S(lambda P: a(P) - g(P), a.lo - m, a.hi + m)
-def warp(a, w, m=0.1): return S(lambda P: a(w(P)), a.lo - m, a.hi + m)
 def half(n, d):
     """平面 n·p<=d 那一半。"""
     n = np.asarray(n, F); n = n / np.linalg.norm(n); return S(lambda P: P @ n - F(d), [-9] * 3, [9] * 3)

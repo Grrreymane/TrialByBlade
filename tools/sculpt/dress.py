@@ -21,41 +21,12 @@ def loft(C, R, n=10, jit=0., seed=1, up=(1, 0, 0), power=2., spin=.5, phase=0., 
             a = 2 * np.pi * (k + phase + (i % 2) * spin) / n; ca, sa = np.cos(a), np.sin(a); q = (abs(ca) ** power + abs(sa) ** power) ** (-1 / power) * (1 + g.uniform(-jit, jit)); o.append(c + ca * q * ru * u + sa * q * rv * v)
         out.append(o)
     V, F, L = rings(out, *caps); return (V, F, L) if full else (V, F)
-def shell(rows, n=10, jit=.02, seed=1, full=False):
-    """大块面的身子：rows 从上到下 [高, 前面到哪, 后面到哪, 半宽, 方不方]，一圈只有 n 个点，相邻两圈错开半格。"""
-    g = np.random.default_rng(seed); R = []
-    for i, (y, xf, xb, w, p) in enumerate(rows):
-        c, r = (xf + xb) / 2, (xf - xb) / 2; o = []
-        for k in range(n): a = 2 * np.pi * (k + .5 * (i % 2)) / n; ca, sa = np.cos(a), np.sin(a); f = (abs(ca) ** p + abs(sa) ** p) ** (-1 / p) * (1 + g.uniform(-jit, jit)); o.append((c + ca * f * r, y + g.uniform(-jit, jit) * .25, sa * f * w))
-        R.append(o)
-    V, F, L = rings(R); return (V, F, L) if full else (V, F)
-def lay(V, F, cam, uv, lift):
-    """原画上画的点落到衣服上：顺着镜头 cam 看过去碰到的那一点，再往外抬 lift 米。cam: (看过来的方向, 从 (u, v) 到方向线上一点)。"""
-    from mathutils import Vector; from mathutils.bvhtree import BVHTree
-    t = BVHTree.FromPolygons(np.asarray(V).tolist(), np.asarray(F).tolist()); D, put = cam; o = []
-    for q in uv:
-        p = put(*q[:2]) - D * 3; h = t.ray_cast(Vector(p), Vector(D)); k = lift if len(q) < 3 else q[2]
-        if h[0] is None: h = t.find_nearest(Vector(put(*q[:2])))
-        n = np.array(h[1]); n = n if n @ D < 0 else -n; o.append(np.array(h[0]) + n * k)
-    return np.array(o)
-def ribbon(M, name, V, F, cam, L, R, color, lift=.012, thick=.02, bone='torso', edge=None):
-    """领子、带子：原画上左右两条边（点数一样多），铺在衣服上，一段一片平的。"""
-    A, B = lay(V, F, cam, L, lift), lay(V, F, cam, R, lift); up = -cam[0]; rows = [[a - up * thick, a, c, c - up * thick] for a, c in zip(A, B)]; W, G, _ = rings(rows); return M.add(name, W, G, color, bone)
 def on(J, t, limb='arm', sd='R'):
     """胳膊、腿上的一点：0 肩（胯），1 肘（膝），2 腕（踝）。"""
     A, B, C = (J[k + sd] for k in (('shoulder', 'elbow', 'wrist') if limb == 'arm' else ('hip', 'knee', 'ankle'))); return A + (B - A) * t if t <= 1 else B + (C - B) * (t - 1)
 def limb(J, rows, limb='arm', sd='R', **k):
     """沿胳膊（腿）的筒。rows：[(t, 朝前的半径, 横的半径, (前, 上, 外) 偏多少)…]。"""
     C = [on(J, r[0], limb, sd) + (np.array(r[3]) if len(r) > 3 else 0) for r in rows]; return loft(C, [r[1:3] for r in rows], **k)
-def ridged(s, lines, amp=.014, w=.05):
-    """衣服上的折痕：一道道尖脊，从线的头上往尾上越来越浅。"""
-    L = [(np.asarray(a, sdf.F), np.asarray(c, sdf.F)) for a, c in lines]
-    def g(P):
-        o = np.zeros(len(P), sdf.F)
-        for a, c in L:
-            d = c - a; t = (P - a) @ d / float(d @ d); q = np.clip(t, 0, 1); r = np.linalg.norm(P - a - q[:, None] * d, axis=1); o = np.maximum(o, amp * np.maximum(0, 1 - r / w) * np.clip(1.15 - q, 0, 1))
-        return o
-    return sdf.bump(s, g, .03)
 def shape(rows, *more, k=.05): return union(column(rows), *more, k=k) if more else column(rows)
 
 def cut_v(p, top, bottom, w, color='fur', facing=(1, .25, 0), mid=None):
@@ -191,13 +162,3 @@ def show(M, pal, path, yaws=(0, 90, 180, -38), size=(1800, 740), center=.95, hei
             c = p['V']; V.append(np.stack([c[:, 0] * np.cos(a) + c[:, 2] * np.sin(a), c[:, 1], -c[:, 0] * np.sin(a) + c[:, 2] * np.cos(a)], 1) + [0, 0, gap * ((len(yaws) - 1) / 2 - i)]); F.append(p['F'] + n); n += len(c); C += [rgb[k] for k in p['C']]
         look.add('t%d' % i, np.vstack(V), np.vstack(F), C)
     look.shoot(path, *size, 0, pitch, (0, center, 0), height)
-def brush(M, rows, base, tufts, n=8, seg=10, jit=.04, seed=5, tipc=None, tipat=.72):
-    """蓬松的大尾巴：一根筒，外面一撮撮顺着往尖上盖的长毛。tufts: [(沿尾巴 0～1, 绕着转多少度, 多长, 宽, 颜色)…]；角度 0 是上（后）面，90 是右边。"""
-    import canid
-    p = tail(M, rows, lambda s, l, k, u: tipc if tipc and s > tipat else base, n=n, seg=seg, jit=jit, seed=seed); w = p['bone']
-    R = np.array([r if len(r) > 4 else (*r, r[3]) for r in rows], float); Q = sdf.catmull(R, 40); C = Q[:, :3]; T = np.gradient(C, axis=0)
-    for i, (s, a, L, wd, c) in enumerate(tufts):
-        k = int(round(s * (len(C) - 1))); t = unit(T[k]); v = np.array([0, 0, 1.]); u = unit(np.cross(t, v)); u = -u if u @ [-.6, 1, 0] < 0 else u; r = np.radians(a); o = np.cos(r) * u + np.sin(r) * v
-        ru, rv = Q[k, 3], Q[k, 4]; base_ = C[k] + (np.cos(r) * u * ru + np.sin(r) * v * rv) * .62; d = unit(unit(T[min(len(T) - 1, k + 6)]) + o * .28); tip = base_ + d * L
-        M.add(f'tailtuft{i}', *canid.tuft(base_, tip, wd, min(ru, rv) * .62, up=o), c, w)
-    return p
