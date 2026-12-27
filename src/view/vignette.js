@@ -174,9 +174,17 @@ export class Vignette {
     this.frameTitle();
     if (pick) this.choose(pick, true);
   }
+  /** 三个人都要露出来：横屏时右下角那张牌占掉的地方不站人，竖屏时脚要在牌子上面。 */
   frameTitle() {
-    const p = this.stage.portrait;
-    this.stage.cine = p ? { target: V(0, 2.6, 0.2), dist: 20, pitch: 4, yaw: 0, fov: 34, sway: 1.6 } : { target: V(1.35, 2.1, 0.2), dist: 11.6, pitch: 2.5, yaw: 4, fov: 34, sway: 1.8 };
+    const S = this.stage, fov = 34, T = Math.tan((fov * Math.PI) / 360), wide = S.w / S.h;
+    if (S.portrait) {
+      const dist = Math.min(20.5, Math.max(14, 2.85 / (T * wide)));
+      S.cine = { target: V(0, Math.min(2.6, 2 * T * dist * (0.48 - 205 / S.h)), 0.2), dist, pitch: 4, yaw: 0, fov, sway: 1.6 };
+      return;
+    }
+    const free = 0.95 - (2 * (S.h < 480 ? 262 : 300 + S.w * 0.06)) / S.w; // 牌子左边沿在画面上的横坐标（-1～1）
+    const dist = Math.max(11.6, 5.7 / (free + 0.84) / (T * wide));
+    S.cine = { target: V(Math.max(1.35, 2.75 - free * dist * T * wide), 2.1, 0.2), dist, pitch: 2.5, yaw: 4, fov, sway: 1.8 };
   }
   choose(k, quiet = false) {
     for (const [id, a] of Object.entries(this.heroes)) {

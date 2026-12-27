@@ -146,7 +146,7 @@ export class Fx {
     this.soft = dot();
     this.pools = new Map();
     this.live = new Set(); // 正在场上的
-    this.geo = { arc: arcGeo(), wide: arcGeo(1, 0.42, -2.6, 2.6, 40), cut: new THREE.PlaneGeometry(2, 1), ring: new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), disc: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), plane: new THREE.PlaneGeometry(1, 1) };
+    this.geo = { arc: arcGeo(), wide: arcGeo(1, 0.42, -2.6, 2.6, 40), cut: new THREE.PlaneGeometry(2, 1), ring: new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), plane: new THREE.PlaneGeometry(1, 1) };
     this.nums = new Map();
     this.light = new THREE.PointLight(0xffa050, 0, 9, 1.6);
     this.light.position.y = 1.4;

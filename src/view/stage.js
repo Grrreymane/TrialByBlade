@@ -287,6 +287,15 @@ export class Stage {
     return dt;
   }
 
+  /** 开场前把看得见的材质一起编译：驱动能并着编，第一帧就不用一份份等。最多等六秒，等不到就照常开始。 */
+  async prepare() {
+    const r = this.renderer;
+    r.setRenderTarget(this.q.post ? this.post.main : null); // 画到哪里，编出来的不一样
+    const done = r.compileAsync(this.scene, this.camera);
+    r.setRenderTarget(null);
+    await Promise.race([done, new Promise((ok) => setTimeout(ok, 6000))]);
+  }
+
   render() {
     this.sky.mesh.position.copy(this.camera.position);
     if (this.q.post) this.post.render(this.scene, this.camera, this.time);

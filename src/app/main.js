@@ -69,6 +69,7 @@ export class App {
     let rs = 0;
     window.addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => this.resized()); });
     this.home();
+    await this.stage.prepare();
     this.stage.tick(0.016);
     this.view.fx.warm(() => this.stage.render());
     this.stage.render();
