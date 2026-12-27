@@ -101,11 +101,15 @@ await check('教学：照着手指拖过三个草人，一笔全倒', async () =
   assert.equal((await state(p)).kills, 3);
   assert.equal((await state(p)).foes.filter((f) => f.type === 'cao').length, 0);
 });
-await check('教学打完，回到路线图', async () => {
+await check('教学打完，三招里带走一招，再到路线图', async () => {
   for (let i = 0; i < 12 && (await mode(p)) === 'plan'; i++) { const m = await plan(p); if (m.path.length > 1) await drag(p, m.path); else await p.click('.keys .key:nth-child(2)'); await settle(p); }
   await step(p, 1.5);
   await calm(p);
+  assert.equal(await p.locator('.card').count(), 3);
+  await p.click('.card >> nth=1');
+  await calm(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'map');
+  assert.equal(await p.locator('.bag .seal').count(), 1);
 });
 await check('路线图：点一个能走的节点，开打', async () => {
   await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
@@ -122,6 +126,9 @@ await check('路线图：点一个能走的节点，开打', async () => {
   await step(p, 0.3);
   assert.equal(await p.evaluate(() => window.__app.stage.flying), 0);
   await step(p, 0.3);
+  // 落定以后报一声这是什么场面；赏格挂在左上角
+  assert.equal(await p.locator('.banner.on b').count(), 1);
+  assert.equal(await p.locator('.bounty span').count(), 2);
 });
 await check('敌人的说明牌：不压住自己，不跑出画面', async () => {
   const r = await tips(p);
@@ -193,6 +200,34 @@ await check('演到一半画面出错：不卡死，摆成演完的样子接着�
   await p.waitForTimeout(100);
   assert.ok(errors.length > from && errors.splice(from).every((e) => e.includes('故意的'))); // 错照样报出来
 });
+await check('对头：跳进来报上名字，亮出两招；花一点气看破，虚的那招就没了', async () => {
+  await p.evaluate(() => {
+    const F = window.__app.fight, s = F.s;
+    s.hero.hp = s.hero.max = 60; // 这一项只看他，别半路倒了
+    s.plan.target = 999;
+    s.foes = s.foes.filter((f) => !f.rival);
+    s.rival = null;
+    s.plan.rival = { type: 'tu', hp: 26, max: 26, turn: s.turn + 1, part: 9 };
+    window.__app.view.load(s, F.opts.scene, F.opts.seed);
+    F.drop();
+  });
+  await p.click('.keys .key:nth-child(2)');
+  await settle(p);
+  assert.match(await p.textContent('.namecard'), /屠三刀/);
+  assert.equal(await p.locator('.rival.on').count(), 1);
+  for (let i = 0; i < 3 && !(await p.locator('.read.on').count()); i++) { await p.click('.keys .key:nth-child(2)'); await settle(p); }
+  const before = await state(p);
+  assert.ok(new Set(before.marks.filter((m) => m.o !== undefined).map((m) => m.o)).size === 2);
+  await p.click('.read.on');
+  await step(p, 0.4);
+  const after = await state(p);
+  assert.equal(after.hero.qi, before.hero.qi - 1);
+  assert.equal(new Set(after.marks.filter((m) => m.o !== undefined).map((m) => m.o)).size, 1);
+  assert.equal(await p.locator('.read.on').count(), 0);
+  // 自动存档里的局面还是上一回合的，后面要比对：补存一次
+  await p.keyboard.press(' ');
+  await settle(p);
+});
 await check('绝学：攒满亮起来，按下去这一笔气变多', async () => {
   await p.evaluate(() => { const F = window.__app.fight; F.s.hero.ult = 12; F.s.hero.hp = 5; F.drop(); });
   const before = await p.locator('.qi .ic').count();
@@ -253,7 +288,7 @@ await check('菜单：暂停、设置、图鉴都打得开关得上，认输回�
   await p.click('.hud .top .key');
   await p.click('.pause .go.ghost >> nth=1');
   await p.click('.codex .tab >> nth=1');
-  assert.equal(await p.locator('.foe').count(), 13);
+  assert.equal(await p.locator('.foe').count(), 17);
   await p.click('.codex header .nav');
   await p.click('.hud .top .key');
   await p.click('.pause .danger');
@@ -270,6 +305,8 @@ await ctx.close();
 await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出一箭', async () => {
   await p.evaluate(() => { const a = window.__app; a.store.guide = true; a.pickHero('fox'); });
   await p.click('.title .go');
+  await calm(p);
+  await p.click('.card >> nth=0');
   await calm(p);
   assert.equal(await p.textContent('.purse .num'), '0'); // 没钱也要写着 0
   await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
@@ -313,15 +350,17 @@ await check('三个主角：规则里有的每一种事，画面都演得完，�
         const seed = first * 100 + n, ch = n % 3, kind = ['battle', 'elite', 'boss'][Math.floor(n / 3) % 3];
         // 每场换一小把心法：全带上反而互相盖住
         const arts = Object.fromEntries(Object.keys(R.ARTS).filter((_, i) => (i * 7 + n * 5) % 6 === 0).map((k) => [k, 1 + (n % 3)]));
-        const p = R.planFor(kind, ch, 3, 0, { rng: seed });
-        let s = R.newBattle({ ...p, act: ch, seed: seed * 7 + 3, mods: R.compile(arts).mods, hero: { kind: hero, at: R.START, hp: 60, max: 60, edge: 1 + ch, qiMax: R.HEROES[hero].qi, ult: 99 } });
+        const scenes = Object.keys(R.SCENES), foe = { hp: 20 + ch * 30, max: 20 + ch * 30 }; // 场面轮着来，对头每场都来
+        const p = R.planFor(kind, ch, 3, 0, { rng: seed }, { scene: scenes[n % scenes.length], rival: kind === 'elite' ? null : foe });
+        p.plan.target = 60;
+        let s = R.newBattle({ ...p, act: ch, seed: seed * 7 + 3, mods: R.compile(arts).mods, hero: { kind: hero, at: p.start, hp: 60, max: 60, edge: 1 + ch, qiMax: R.HEROES[hero].qi, ult: 99 } });
         for (let t = 0; t < 9 && !s.over; t++) {
           const mine = t % 3 ? R.finish(R.draw(s, best(s, 160))) : R.finish(R.begin(s, false)); // 隔两手守一下，让人打着
           const from = s, a = fresh(mine.ev);
           if (a.length) { V.load(from, 'yard', 7); const why = await watch(() => V.stroke(mine.ev, from)); if (why) bad.push(`${hero} ${a.join('、')}：${why}`); }
           s = mine.s;
           if (s.over) break;
-          const theirs = R.enemyPhase(s, kind === 'boss' ? R.plot : null), b = fresh(theirs.ev);
+          const theirs = R.enemyPhase(s, R.guesses(s) ? R.plot : null), b = fresh(theirs.ev);
           if (b.length) { V.load(s, 'yard', 7); const why = await watch(() => V.enemy(theirs.ev, theirs.s)); if (why) bad.push(`${hero} ${b.join('、')}：${why}`); }
           s = theirs.s;
         }
@@ -332,7 +371,7 @@ await check('三个主角：规则里有的每一种事，画面都演得完，�
   }, seed);
   await c.close();
   assert.deepEqual(r.bad, []);
-  assert.ok(Math.min(...Object.values(r.kinds)) > 40, JSON.stringify(r.kinds)); // 见过的花样够多，才算查过
+  assert.ok(Math.min(...Object.values(r.kinds)) > 60, JSON.stringify(r.kinds)); // 见过的花样够多，才算查过
 });
 await check('掌门战：谁站在哪一格，体力牌都看得见，不被顶栏盖住', async () => {
   for (const size of [[1280, 720], [390, 844], [844, 390]]) {

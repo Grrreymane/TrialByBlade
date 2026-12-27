@@ -1,11 +1,11 @@
 // 战斗以外的界面。每个函数搭一页 DOM，按钮按下去调 act 里的事。字尽量少。
 import { h, svg } from './dom.js';
 import { icon } from './icons.js';
-import { seal, NUM, FOE_LINE, shoutOf } from './hud.js';
+import { seal, NUM, FOE_LINE, BOUNTY_ICON, SCENE_ICON } from './hud.js';
 import { ARTS, SCHOOLS, compile } from '../game/arts.js';
 import { HEROES } from '../game/heroes.js';
 import { FOES } from '../game/foes.js';
-import { BOSS, HEAT } from '../game/plans.js';
+import { BOSS, RIVAL, SCENES, HEAT, EASY } from '../game/plans.js';
 import { EVENTS, options, node, canRaise } from '../game/run.js';
 import { snap } from './snap.js';
 
@@ -34,7 +34,7 @@ export function titlePage(app) {
         h('p', H.line),
         s.wins?.[k] ? h('p.dim', `通关 ${s.wins[k]} 次`) : null,
       ),
-      top > 0 ? h('div.heat', btn('mini', () => app.setHeat(heat - 1), '◀'), h('span', h('b', heat ? `${NUM[heat]}重天` : '不加难'), h('em', heat ? HEAT[heat].text : '')), btn('mini', () => app.setHeat(heat + 1), '▶')) : null,
+      h('div.heat', btn('mini', () => app.setHeat(heat - 1), { disabled: heat <= -1 }, '◀'), h('span', h('b', heat > 0 ? `${NUM[heat]}重天` : heat < 0 ? '入门' : '江湖'), h('em', heat > 0 ? HEAT[heat].text : heat < 0 ? EASY.text : top ? '' : '通关一次，再往上走')), btn('mini', () => app.setHeat(heat + 1), { disabled: heat >= top }, '▶')),
       run ? btn('go', () => app.resume(), icon('fast'), '接着打') : null,
       btn(run ? 'go.ghost' : 'go', () => app.newGame(), run ? '重新开始' : '出发'),
     ),
@@ -80,11 +80,12 @@ export function mapPage(app) {
     svg(`<svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><g class="road">${lines}</g></svg>`),
     run.map.map((n) => {
       const [x, y] = pos(n);
-      const [ic, name] = KIND[n.kind];
+      const scene = n.kind === 'battle' ? n.scene : '', foe = n.kind === 'elite' && run.rival.hp > 0; // 强敌那一站：对头守着
+      const ic = scene ? SCENE_ICON[scene] : KIND[n.kind][0], name = scene ? SCENES[scene].name : foe ? RIVAL[run.ch].name : KIND[n.kind][1];
       const st = n.id === run.at ? 'here' : walked.has(n.id) ? 'past' : can.includes(n.id) ? 'can' : n.layer < (run.at ? node(run, run.at).layer : 0) ? 'gone' : '';
       const boss = n.kind === 'boss';
-      return h('button.node.k-' + n.kind, { class: st, style: { left: `${(x / W) * 100}%`, top: `${(y / Hh) * 100}%` }, disabled: st !== 'can', onclick: () => app.enter(n.id), 'aria-label': name },
-        boss ? h('img', { src: snap(app.stage, BOSS[run.ch].type, { zoom: 0.8, lift: -0.02 }), alt: BOSS[run.ch].name }) : icon(ic),
+      return h('button.node.k-' + n.kind, { class: st + (foe ? ' foe' : ''), style: { left: `${(x / W) * 100}%`, top: `${(y / Hh) * 100}%` }, disabled: st !== 'can', onclick: () => app.enter(n.id), 'aria-label': name },
+        boss || foe ? h('img', { src: snap(app.stage, (boss ? BOSS : RIVAL)[run.ch].type, { zoom: 0.8, lift: -0.02 }), alt: '' }) : icon(ic),
         h('em', boss ? BOSS[run.ch].name : name),
       );
     }),
@@ -134,15 +135,24 @@ export function artSheet(app, id) {
   );
 }
 
-// ---------- 奖励 ----------
+// ---------- 出师、奖励 ----------
+
+/** 开局：三招里带走一招。 */
+export function startPage(app) {
+  const run = app.run;
+  return h('div.page.reward',
+    h('h2', '带一招下山'),
+    h('div.cards', run.offer.picks.map((id) => artCard(id, 0, { on: () => app.setOut(id) }))),
+  );
+}
 
 export function rewardPage(app) {
   const run = app.run, o = run.offer;
   const { count } = compile(run.arts);
   return h('div.page.reward',
-    h('h2', o.kind === 'boss' ? '胜过掌门' : '学一个'),
-    h('div.gain', purse('+' + o.silver), o.pay.best ? h('span', `${shoutOf(app.lastBest)}　+${o.pay.best}`) : null, o.pay.clean ? h('span', `没掉血　+${o.pay.clean}`) : null, o.kind === 'boss' ? h('span', icon(WEAPON[run.hero]), '剑锋 +1　', icon('heart', 'r'), '+3') : null),
-    h('div.cards', o.picks.map((id) => artCard(id, run.arts[id] ?? 0, { on: () => app.pick(id), count: count[ARTS[id].school] ?? 0 }))),
+    h('h2', o.kind === 'boss' ? '胜过掌门' : o.slain ? `斩了${RIVAL[run.ch].name}` : '学一个'),
+    h('div.gain', purse('+' + o.silver), o.pay.won.map((k) => h('span.won', icon(BOUNTY_ICON[k]), { lian: '多看一张', kuai: '打得快', wu: '没挨打' }[k])), o.kind === 'boss' ? h('span', icon(WEAPON[run.hero]), '剑锋 +1　', icon('heart', 'r'), '+3') : h('span', icon('heart', 'r'), '+1')),
+    h('div.cards', { class: o.picks.length > 3 ? 'four' : '' }, o.picks.map((id) => artCard(id, run.arts[id] ?? 0, { on: () => app.pick(id), count: count[ARTS[id].school] ?? 0 }))),
     h('div.row', btn('sub', () => app.reroll(), { disabled: run.silver < o.reroll }, '换一批', icon('coin'), o.reroll), btn('sub', () => app.skip(), '不要', icon('coin'), '+8')),
   );
 }
@@ -190,7 +200,7 @@ export function endPage(app, r) {
   const win = r.result === 'win';
   return h('div.page.end', { class: win ? 'win' : 'lose' },
     h('h1', win ? '天下第一' : '惜败'),
-    h('p.where', r.daily ? `每日论剑 ${r.daily}　` : '', win ? `${HEROES[r.hero].name}通关${r.heat ? `　${NUM[r.heat]}重天` : ''}` : `${HEROES[r.hero].name}止步于${CHAPTERS[r.ch][1]}`),
+    h('p.where', r.daily ? `每日论剑 ${r.daily}　` : '', win ? `${HEROES[r.hero].name}通关${r.heat > 0 ? `　${NUM[r.heat]}重天` : r.heat < 0 ? '　入门' : ''}` : `${HEROES[r.hero].name}止步于${CHAPTERS[r.ch][1]}`),
     h('div.stats',
       h('div', h('b', st.kills), h('em', '斩')), h('div', h('b', st.best), h('em', '最长一笔')), h('div', h('b', st.turns), h('em', '笔')), h('div', h('b', st.clean), h('em', '无伤')),
     ),

@@ -1,5 +1,5 @@
 // 打一场：接手指，管规则和画面之间的来回。画一笔 → 演出来 → 敌人动 → 又到你。
-import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, foeAt, chiefOf, ULT_COST } from '../game/battle.js';
+import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, foeAt, guesses, canRead, read, unsure, ULT_COST } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
 import { HEROES } from '../game/heroes.js';
 import { plot, strokes } from '../game/search.js';
@@ -32,7 +32,7 @@ export class Fight {
     this.hud.setup(s, opts.arts ?? {}, opts.boss);
     this.hud.show(true);
     this.hud.el.classList.toggle('away', this.stage.flying > 0);
-    this.stage.onLand = () => this.hud.el.classList.remove('away');
+    this.stage.onLand = () => { this.hud.el.classList.remove('away'); if (s.turn === 1) this.hud.banner(s.plan.scene); };
     this.ready();
   }
   stop() {
@@ -50,6 +50,8 @@ export class Fight {
     this.drop();
     this.opts.guide?.turn(this);
     if (!this.opts.guide) this.introduce();
+    // 头一回碰上虚实：说一声
+    if (this.opts.isNew?.('feint') && this.s.marks.some((m) => unsure(this.s, m))) { this.opts.met('feint'); this.hud.tell('一橙一紫，只有一招是真的', 3.4); }
   }
   /** 头一回碰到的敌人：在他头上写一句他会干什么，过一会儿自己收掉。 */
   introduce() {
@@ -57,14 +59,32 @@ export class Fight {
     const f = this.s.foes.find((x) => this.opts.isNew?.(x.type));
     if (!f) return;
     this.opts.met(f.type);
+    const late = this.s.turn === 1 && this.s.plan.scene ? 2600 : 0; // 先让报场面的那块牌子说完
     this.introT = setTimeout(() => {
       if (this.mode !== 'plan' || this.cmd.length) return;
       this.peek(f.at);
       this.introT = setTimeout(() => this.hud.foe(null), 3600);
-    }, 500 + this.stage.flying * 1000);
+    }, 500 + late + this.stage.flying * 1000);
   }
   hint() { return { c: this.c, undo: this.undoLeft && this.past.length ? this.undoLeft : 0, ult: this.ultOn, play: this.mode !== 'plan' }; }
-  sync() { if (this.s) this.hud.sync(this.s, this.hint()); }
+  sync() { if (this.s) { this.hud.sync(this.s, this.hint()); this.reading(); } }
+  /** 谁的招还没看破：键挂在他身边。 */
+  target() { return this.mode === 'plan' && !this.cmd.length ? this.s.foes.find((f) => canRead(this.s, f)) ?? null : null; }
+  reading() {
+    const f = this.target(), a = f && this.view.actors.get(f.id);
+    if (!a) { this.hud.reading(null); return; }
+    const p = this.stage.toScreen(this.view.world(a.pos, 0));
+    this.hud.reading({ x: p.x, y: p.y + 14 });
+  }
+  async read() {
+    const f = this.target(), r = f && read(this.s, f.id);
+    if (!r) return;
+    this.past.push(this.s);
+    this.s = r.s;
+    this.hud.reading(null);
+    await this.view.read(f.id, r.s);
+    this.drop();
+  }
 
   /** 这一笔不要了。 */
   drop() {
@@ -105,6 +125,7 @@ export class Fight {
     this.sound.wake();
     clearTimeout(this.introT);
     this.hud.foe(null);
+    this.hud.scene.classList.remove('on');
     this.el.setPointerCapture?.(e.pointerId);
     const cell = this.cellAt(e);
     this.down = { cell, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, t: performance.now(), had: this.cmd.length };
@@ -236,12 +257,12 @@ export class Fight {
     }
     const ok = canEnd(c);
     const r = finish(cloneStroke(c));
-    const loss = this.view.plan(c, r.s, this.s) + (this.s.hero.hp - r.s.hero.hp);
-    this.loss = loss;
+    const after = this.view.plan(c, r.s, this.s);
+    const loss = after.dmg + (this.s.hero.hp - r.s.hero.hp);
     const B = this.view.B;
     const w = this.view.world({ x: B.x[c.at], z: B.z[c.at] }, 0);
     const p = this.stage.toScreen(w);
-    this.hud.point({ x: p.x, y: p.y - (this.stage.portrait ? 92 : 104) }, { n: c.cuts, loss: ok ? loss : 0, note: ok ? '' : '停不住' });
+    this.hud.point({ x: p.x, y: p.y - (this.stage.portrait ? 92 : 104) }, { n: c.cuts, loss: ok ? loss : this.s.hero.hp - r.s.hero.hp, maybe: ok ? after.maybe : 0, note: ok ? '' : '停不住' });
     this.sync();
   }
 
@@ -310,6 +331,8 @@ export class Fight {
     if (this.past.length > 40) this.past.shift();
     this.mode = 'play';
     this.hud.point(null);
+    this.hud.reading(null);
+    this.hud.scene.classList.remove('on');
     this.hud.el.classList.remove('hurry');
     const r = finish(c);
     this.hud.sync(before, { play: true, c });
@@ -322,8 +345,7 @@ export class Fight {
     this.hud.sync(r.s, { play: true });
     this.opts.guide?.after?.(r);
     if (r.s.over) { this.end(); return; }
-    const boss = chiefOf(r.s);
-    const n = enemyPhase(r.s, boss && FOES[boss.type].boss ? plot : null);
+    const n = enemyPhase(r.s, guesses(r.s) ? plot : null);
     await this.show(() => this.view.enemy(n.ev, n.s), n.s);
     if (this.token !== token) return;
     this.s = n.s;
@@ -361,6 +383,8 @@ export class Fight {
     if (f.poison > 0) extra.push(`中毒，每回合掉 ${f.poison} 点`);
     if (f.ward > 0) extra.push('有护体，挡一下');
     if (!f.mad && FOES[f.type].atk) extra.push('还没发怒，不会打你');
+    if (f.left > 0) extra.push(`再过 ${f.left} 回合就溜`);
+    if (f.bare) extra.push('破绽大开，下一下翻倍');
     const spot = (o, high) => { const top = this.stage.toScreen(this.view.world(o.pos, high)), foot = this.stage.toScreen(this.view.world(o.pos, 0)); return { x: top.x, top: top.y, foot: foot.y }; };
     this.hud.foe(f, extra, spot(a, a.tall + 0.5), spot(this.view.hero, 1.9));
     return true;

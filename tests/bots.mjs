@@ -2,8 +2,7 @@
 //   best  把画法都试一遍，挑最好的（高手）
 //   human 随手划几十种，挑自己觉得好的那种；tries 越多看得越远，care 是记得看红格子的概率
 import { best, casual, plot, draw } from '../src/game/search.js';
-import { finish, enemyPhase, chiefOf } from '../src/game/battle.js';
-import { FOES } from '../src/game/foes.js';
+import { finish, enemyPhase, guesses } from '../src/game/battle.js';
 import { ARTS } from '../src/game/arts.js';
 import * as Run from '../src/game/run.js';
 
@@ -24,8 +23,7 @@ export function fight(s, who, rnd, cap = 60) {
     const r = finish(draw(s, mv));
     turns++;
     if (r.s.over) { s = r.s; break; }
-    const boss = chiefOf(r.s);
-    s = enemyPhase(r.s, boss && FOES[boss.type].boss ? (x) => plot(x, 500) : null).s;
+    s = enemyPhase(r.s, guesses(r.s) ? (x) => plot(x, 500) : null).s;
   }
   return { s, turns, idle };
 }
@@ -40,7 +38,10 @@ const score = (run, id) => {
 export function play(hero, seed, who, rnd, { heat = 0, log = () => {}, wise = true } = {}) {
   const run = Run.newRun(hero, seed, heat);
   for (let guard = 0; guard < 200 && run.phase !== 'end'; guard++) {
-    if (run.phase === 'map') {
+    if (run.phase === 'start') {
+      const picks = run.offer.picks;
+      Run.setOut(run, wise ? picks.slice().sort((a, b) => score(run, b) - score(run, a))[0] : picks[Math.floor(rnd() * picks.length)]);
+    } else if (run.phase === 'map') {
       const opts = Run.options(run);
       // 血少往客栈走，血多敢打强敌
       const v = (id) => { const k = Run.node(run, id).kind; const low = run.hp / run.max < 0.55; return { rest: low ? 5 : 1, elite: low ? -4 : 2.5, shop: run.silver > 40 ? 2.4 : 0.8, event: 1.6, battle: low ? 0 : 1.2, boss: 0 }[k] + rnd() * 1.5; };

@@ -1,8 +1,8 @@
 // 第一场就是教学：先劈三个草人（1、2、3），再来真的。提示一共四句，照着做完就没了。
 import { board } from '../game/hex.js';
 import { newBattle, addFoe } from '../game/battle.js';
-import { best } from '../game/search.js';
-import { W, H, START } from '../game/plans.js';
+import { best, strokes } from '../game/search.js';
+import { W, H, START, hpTable } from '../game/plans.js';
 import { HEROES } from '../game/heroes.js';
 import { h } from '../ui/dom.js';
 
@@ -15,6 +15,9 @@ export function guideBattle(hero, seed) {
   [[0, 1], [1, 2], [0, 3]].forEach(([d, hp]) => { c = B.next(c, d); addFoe(s, 'cao', c, hp); });
   return s;
 }
+
+/** 示范用的一笔：一个比一个大，气一点没少，停得还安全；挑最长的。 */
+const climb = (s) => strokes(s, 1500).filter((m) => m.kills >= 3 && !m.inc && !m.lost && m.qi >= s.hero.qi - 1).sort((a, b) => b.kills - a.kills || b.qi - a.qi)[0];
 
 const FINGER = '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="24" cy="14" r="12" fill="none" stroke="#fff3d8" stroke-width="3" opacity=".8"/><path d="M20 14c0-5 8-5 8 0v18l14 3c5 1 7 4 6 9l-3 14H24L10 42c-3-4 2-8 5-5l5 4z" fill="#fff3d8" stroke="#2a2321" stroke-width="3" stroke-linejoin="round"/></svg>';
 
@@ -42,18 +45,18 @@ export class Guide {
       this.show(fight, [START, ...s.foes.filter((f) => f.type === 'cao').sort((a, b) => a.hp - b.hp).map((f) => f.at)]);
       return;
     }
-    if (this.n === 2) this.say('红格子会挨打，别停在那');
-    else if (this.n === 3) this.say('先斩小的：一刀比一刀重');
-    else if (this.n === 4) this.say('走一格一点气，斩一个回一点');
+    if (this.n === 2) this.say('从小斩到大，一路不花气');
+    else if (this.n === 3) this.say('红格子会挨打，别停在那');
+    else if (this.n === 4) this.say('金色的数，这一刀斩得倒');
     else this.say('');
-    if (this.n === 2) { const m = best(s, 1200); if (m && m.path.length > 1) this.show(fight, m.path); }
+    if (this.n === 2) { const m = climb(s) ?? best(s, 1200); if (m && m.path.length > 1) this.show(fight, m.path); }
   }
   /** 草人都倒了：真人上场。 */
   after(r) {
     const s = r.s;
     if (this.real || s.foes.some((f) => f.type === 'cao')) return;
     this.real = true;
-    Object.assign(s.plan, { crowd: 7, flow: 7, mad: [0, 1, 1, 1, 2] });
+    Object.assign(s.plan, { crowd: 10, flow: 10, target: 15, hp: hpTable(1, 5), mad: [0, 1, 2, 2, 2] });
   }
   /** 一根手指沿着路线来回划，直到玩家自己动手。 */
   show(fight, path) {

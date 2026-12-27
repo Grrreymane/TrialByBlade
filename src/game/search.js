@@ -8,7 +8,7 @@ export function worth(r, before) {
   if (s.over === 'win') return 1000 + s.hero.hp * 5;
   if (s.over === 'lose') return -1000;
   const inc = incoming(s, s.hero.at);
-  const dmg = inc.hits <= s.hero.guard || s.awe ? 0 : Math.max(1, inc.dmg - s.hero.guard);
+  const dmg = s.awe ? 0 : (inc.hits <= s.hero.guard ? 0 : Math.max(1, inc.dmg - s.hero.guard)) + (inc.hits < s.hero.guard ? 0 : inc.maybe * 0.5);
   let v = r.kills * 10;
   let a = 0, b = 0;
   const w = (f) => (f.hp + (FOES[f.type].armor ?? 0)) * (FOES[f.type].chief ? 3 : 1);
@@ -18,6 +18,8 @@ export function worth(r, before) {
   v -= dmg * (s.hero.hp <= dmg ? 1000 : 14 + (5 - Math.min(5, s.hero.hp)) * 5);
   v -= (before.hero.hp - s.hero.hp) * 18;
   v += s.hero.shi * 1.6 + (s.loot - before.loot) * 0.9;
+  v += before.foes.filter((f) => FOES[f.type].drum).length * 14 - s.foes.filter((f) => FOES[f.type].drum).length * 14;
+  if (r.ev.some((e) => e.t === 'banner')) v += 16;
   return v;
 }
 
@@ -37,7 +39,7 @@ export function strokes(s0, limit = 3000, ult = false) {
       if (nodes++ > share) return;
       if (canEnd(c)) {
         const r = finish(cloneStroke(c));
-        out.push({ path: c.path.slice(), hop: cell, ult, kills: r.kills, v: worth(r, s0), end: r.s.hero.at, inc: r.s.over ? 0 : incoming(r.s, r.s.hero.at).dmg });
+        out.push({ path: c.path.slice(), hop: cell, ult, kills: r.kills, v: worth(r, s0), end: r.s.hero.at, inc: r.s.over ? 0 : incoming(r.s, r.s.hero.at).dmg, lost: s0.hero.hp - r.s.hero.hp, qi: c.qi });
       }
       if (c.done) return;
       const key = c.at + '|' + c.dir + '|' + c.s.foes.map((f) => f.id + ':' + f.hp).join(',');
@@ -113,7 +115,9 @@ export function casual(s0, rnd, tries = 40, care = 0.72) {
     const path = c.path.slice();
     const r = finish(c);
     let v = r.s.over === 'win' ? 1000 : r.kills * 10 + r.cuts * 3;
-    if (careful && !r.s.over) v -= incoming(r.s, r.s.hero.at).dmg * 9;
+    if (r.s.over === 'lose') v = -1000;
+    else if (careful && !r.s.over) { const i = incoming(r.s, r.s.hero.at); v -= (Math.max(0, i.dmg - r.s.hero.guard) + i.maybe * 0.5) * 9; }
+    v -= (s0.hero.hp - r.s.hero.hp) * 9;
     if (!b || v > b.v) b = { path, hop: cell, ult, kills: r.kills, v };
   }
   return b ?? { path: [s0.hero.at], hop: null, ult: false, kills: 0, v: 0 };

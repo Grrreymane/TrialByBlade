@@ -216,6 +216,34 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 
 .daily { width: 390px; display: grid; gap: 14px; } .daily .who { display: flex; align-items: center; gap: 18px; } .daily img { width: 120px; height: 120px; object-fit: contain; background: rgba(236, 223, 198, .08); clip-path: var(--cut-s); } .daily .who b { font-family: LjTitle; font-weight: 400; font-size: 34px; } .daily p { font-size: 17px; line-height: 1.5; }
 
+/* ---------- 场面、赏格、对头 ---------- */
+.bounty { position: absolute; left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 50px); display: grid; gap: 4px; justify-items: start; }
+.bounty span { display: inline-flex; align-items: center; gap: 6px; height: 27px; padding: 0 11px 0 8px; background: rgba(42, 35, 33, .72); clip-path: var(--cut-s); font-size: 14px; color: #d9c8a8; transition: opacity .3s, background .3s; } .bounty b { font-weight: 400; } .bounty .ic { font-size: 14px; color: var(--gold); }
+.bounty .ok { background: #8a6420; color: #fff3d0; } .bounty .ok .ic { color: #fff3d0; } .bounty .bad { opacity: .42; text-decoration: line-through; }
+.rival { position: absolute; left: 50%; top: calc(max(10px, env(safe-area-inset-top)) + 50px); transform: translate(-50%, -8px); display: flex; align-items: center; gap: 8px; padding: 5px 14px; background: var(--panel); clip-path: var(--cut-s); font-size: 16px; opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; } .rival.on { opacity: 1; transform: translate(-50%, 0); }
+.rival .nm { font-family: LjTitle; font-size: 20px; line-height: 1; color: #ffb09a; white-space: nowrap; } .rival .tube { width: clamp(80px, 16vw, 190px); height: 8px; } .rival .tube .fill { background: linear-gradient(90deg, #8f2519, #dc5138); } .rival .tube .ghost { background: #f1d9b0; transition: width .9s .25s; }
+.banner { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -10px); display: grid; justify-items: center; gap: 4px; padding: 14px 44px 17px; text-align: center; background: linear-gradient(90deg, transparent, rgba(42, 30, 27, .88) 18%, rgba(42, 30, 27, .88) 82%, transparent); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; font-size: 24px; color: var(--gold); } .banner.on { opacity: 1; transform: translate(-50%, 0); }
+.banner b { font-family: LjTitle; font-weight: 400; font-size: 52px; line-height: 1; color: #fff3d8; } .banner p { font-size: 18px; color: var(--cream); white-space: nowrap; }
+.namecard { position: absolute; left: 0; right: 0; top: 13%; padding: 10px 0 16px; background: linear-gradient(90deg, transparent, rgba(42, 20, 16, .66) 26%, rgba(42, 20, 16, .66) 74%, transparent); text-align: center; opacity: 0; pointer-events: none; transition: opacity .35s; } .namecard.on { opacity: 1; }
+.namecard b { font-family: LjTitle; font-weight: 400; font-size: clamp(66px, 11vw, 132px); line-height: 1; color: #ff7a4c; text-shadow: 0 5px 0 #3a1410, 0 0 34px rgba(60, 10, 4, .85); letter-spacing: .06em; } .namecard span { display: inline-block; } .namecard.on span { animation: stamp .28s cubic-bezier(.2, 1.4, .4, 1) both; }
+.namecard p { font-size: 22px; margin-top: 8px; color: #fff0d8; text-shadow: 0 2px 8px #2a1410; letter-spacing: .12em; }
+.read { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; height: 36px; margin-left: -44px; padding: 0 13px; background: #3b2f57; color: #eee2ff; clip-path: var(--cut-s); font-size: 17px; opacity: 0; visibility: hidden; transition: opacity .2s; } .read .ic { color: var(--cyan); font-size: 14px; } .read.on { opacity: 1; visibility: visible; } .hud.away .read, .hud.play .read { opacity: 0; visibility: hidden; }
+.tag .maybe { background: #5b4488; color: #f3e6ff; }
+.hud.away .bounty, .hud.away .rival { opacity: 0; } .bounty { transition: opacity .4s; }
+.gain .won { color: var(--gold); } .cards.four .card { width: 178px; } .cards.four { gap: 11px; } .card:nth-child(4) { animation-delay: .21s; }
+.node.foe img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; } .node.foe { width: 76px; height: 76px; } .node.foe em { font-family: LjTitle; font-size: 17px; margin-top: -8px; }
+.mini:disabled { opacity: .25; }
+@media (max-aspect-ratio: 95/100) {
+  .bounty { top: calc(max(10px, env(safe-area-inset-top)) + 46px); } .bounty span { font-size: 13px; height: 25px; }
+  .rival { left: auto; right: max(12px, env(safe-area-inset-right)); top: calc(max(10px, env(safe-area-inset-top)) + 52px); transform: translateY(-8px); padding: 5px 11px; } .rival.on { transform: none; } .rival .tube { width: 84px; }
+  .banner { left: 0; right: 0; transform: translateY(-10px); padding: 14px 10px 17px; } .banner.on { transform: none; } .banner p { font-size: 17px; white-space: normal; } .namecard { top: 17%; } .namecard b { font-size: 21vw; }
+  .cards.four .card { width: 100%; } .reward .cards.four .card { min-height: 98px; padding-top: 9px; padding-bottom: 9px; } .reward .cards.four .card .ch { width: 68px; height: 68px; font-size: 48px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 95/100) {
+  .bounty { top: calc(max(6px, env(safe-area-inset-top)) + 36px); } .bounty span { height: 22px; font-size: 12px; } .rival { top: calc(max(6px, env(safe-area-inset-top)) + 34px); padding: 2px 11px; } .rival .nm { font-size: 16px; }
+  .banner { padding: 8px 40px 10px; top: 20%; } .banner b { font-size: 36px; } .banner p { font-size: 15px; } .namecard b { font-size: 62px; } .namecard p { font-size: 16px; margin-top: 2px; } .read { height: 30px; font-size: 14px; } .cards.four .card { width: 150px; }
+}
+
 /* ---------- 教学 ---------- */
 .finger { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; z-index: 6; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .45)); } .finger:not(.on) { visibility: hidden; }
 .words { position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); padding: 11px 26px; background: var(--panel); clip-path: var(--cut-s); font-size: 22px; opacity: 0; transition: opacity .25s; white-space: nowrap; pointer-events: none; color: #fff0d0; } .words.on { opacity: 1; } .hud.play ~ .words { opacity: 0; }

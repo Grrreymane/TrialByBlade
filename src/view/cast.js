@@ -113,4 +113,5 @@ export const LOOKS = {
   beggar: { beast: 'fox', style: 'bow', scale: 1.08, bob: true, head: 1, dye: cloth(0x8a7a60, 0.5, 1.5), fur: 0xc8bcae, furSat: 0.1, pants: pants(0x5f564a, 7), arms: arms('staff'), wear: wear({ head: ['monkey', { fur: 0x9a938a, face: 0xd8b49a }] }) },
   dealer: { beast: 'wolf', style: 'sword', scale: 1.08, head: 1, dye: cloth(0x8a2f3a, 1.0, 1.1), fur: 0x6a6474, furSat: 0.1, pants: pants(0x35323f), arms: arms('none'), wear: wear({ head: ['cat', { eye: 0xf0d060 }], hat: ['band', { hex: 0xc79a45, y: 0.235, r: 0.128, x: 0.02 }] }) },
 };
+Object.assign(LOOKS, { tu: LOOKS.tou, ye: { ...LOOKS.ci, scale: 1.34 }, shan: { ...LOOKS.jia, scale: 1.5 }, gu: LOOKS.lou1, zei: { ...LOOKS.shopman, scale: 1.0 } });
 export const make = (look) => new Figure(typeof look === 'string' ? LOOKS[look] : look);

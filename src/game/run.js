@@ -1,11 +1,11 @@
 // 一局：三章，每章一张小路线图，走到头是掌门。这里只管流程和数，不碰画面。
 import { Rng, stream } from './rng.js';
-import { ARTS, compile } from './arts.js';
+import { ARTS, SIGN, compile } from './arts.js';
 import { HEROES } from './heroes.js';
 import { newBattle } from './battle.js';
-import { planFor, heatSum, START } from './plans.js';
+import { planFor, heatSum, scenesOf, BOUNTY, RIVAL } from './plans.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const LAYERS = 6; // 每章五层，加一层掌门
 const UNDO = 1; // 一章能悔几次棋
 
@@ -22,6 +22,10 @@ const ROWS = [
 export function makeMap(seed, ch) {
   const R = stream({ rng: Rng.seed(seed, 100 + ch) });
   const layers = ROWS.map((row, layer) => row.map((opts, col) => ({ id: `${ch}-${layer}-${col}`, layer, col, n: row.length, kind: R.weighted(opts), to: [], seed: R.int(1e9) })));
+  // 每一场遭遇是什么场面：写在图上，自己挑
+  const scenes = scenesOf(stream({ rng: Rng.seed(seed, 200 + ch) }), ch);
+  let k = 0;
+  for (const n of layers.flat()) if (n.kind === 'battle') n.scene = scenes[k++ % scenes.length];
   // 连线：挨着的连过去，保证每个点都有来路和去路，不交叉
   for (let l = 0; l < layers.length - 1; l++) {
     const a = layers[l], b = layers[l + 1];
@@ -58,12 +62,38 @@ export function newRun(hero, seed, heat = 0, daily = '') {
   const run = {
     v: SAVE_VERSION, seed, hero, heat, daily,
     hp: h.hp + hot.max, max: h.hp + hot.max, edge: 1, ultLv: 1, silver: 0, arts: {}, undo: Math.max(0, UNDO + hot.undo),
-    ch: 0, map: makeMap(seed, 0), at: '', trail: [], phase: 'map', battle: null, offer: null,
+    ch: 0, map: makeMap(seed, 0), at: '', trail: [], phase: 'start', battle: null, offer: null, rival: null, fought: 0,
     rng: { reward: Rng.seed(seed, 1), event: Rng.seed(seed, 2) },
     stats: { kills: 0, best: 0, turns: 0, battles: 0, clean: 0 },
     result: '',
   };
+  meet(run);
+  run.offer = { kind: 'start', picks: signs(run) };
   return run;
+}
+
+/** 新的一章：对头换一位，满体力等着你。 */
+function meet(run) {
+  const hp = Math.round(RIVAL[run.ch].hp * (1 + heatSum(run.heat).chief));
+  run.rival = { hp, max: hp, met: false };
+  run.fought = 0;
+}
+/** 出师三式：三个不同门派的招牌心法里挑一个，头一笔就用得上。 */
+function signs(run) {
+  const R = stream(run.rng, 'reward');
+  const pool = SIGN.slice(), out = [];
+  while (out.length < 3 && pool.length) {
+    const id = pool.splice(R.int(pool.length), 1)[0];
+    if (!out.some((x) => ARTS[x].school === ARTS[id].school)) out.push(id);
+  }
+  return out;
+}
+export function setOut(run, id) {
+  if (run.phase !== 'start' || !run.offer.picks.includes(id)) return false;
+  learn(run, id);
+  run.offer = null;
+  run.phase = 'map';
+  return true;
 }
 
 export const node = (run, id) => run.map.find((n) => n.id === id);
@@ -94,15 +124,21 @@ export function enter(run, id) {
   return true;
 }
 
+/** 对头什么时候来：一章里的头一场遭遇，打到一半跳进来；强敌那一站是他守着；到了掌门跟前他还活着，就一起上。 */
 export function startBattle(run, n) {
-  const p = planFor(n.kind, run.ch, n.layer, run.heat, { rng: Rng.seed(n.seed, 5) });
+  const v = run.rival, alive = v.hp > 0;
+  const p = planFor(n.kind, run.ch, n.layer, run.heat, { rng: Rng.seed(n.seed, 5) }, {
+    scene: n.scene, chief: alive ? { hp: v.hp, max: v.max } : null,
+    rival: alive && ((n.kind === 'battle' && run.fought === 0 && !v.met) || n.kind === 'boss') ? { hp: v.hp, max: v.max } : null,
+  });
   const { mods } = compile(run.arts);
   return newBattle({
     ...p, act: run.ch, seed: Rng.seed(n.seed, 9), mods,
-    hero: { kind: run.hero, at: START, hp: run.hp, max: run.max, edge: run.edge, qiMax: HEROES[run.hero].qi, ult: run.ult ?? 0, ultLv: run.ultLv },
+    hero: { kind: run.hero, at: p.start, hp: run.hp, max: run.max, edge: run.edge, qiMax: HEROES[run.hero].qi, ult: run.ult ?? 0, ultLv: run.ultLv },
   });
 }
 
+export const BREATH = 1; // 打赢一场，歇口气回几点体力
 /** 打完一场：带回体力和银子，发奖励。 */
 export function settle(run, s) {
   const n = node(run, run.at);
@@ -118,12 +154,17 @@ export function settle(run, s) {
     run.result = 'lose';
     return null;
   }
-  run.hp = s.hero.hp;
+  run.hp = Math.min(run.max, s.hero.hp + BREATH);
   run.ult = s.hero.ult;
-  const clean = s.hurt === 0;
-  if (clean) st.clean++;
-  const pay = { kill: s.kills, loot: s.loot, best: s.best >= 5 ? (s.best - 4) * 2 : 0, clean: clean ? 5 : 0, kind: n.kind === 'elite' ? 15 : n.kind === 'boss' ? 30 : 0 };
-  const silver = pay.kill + pay.loot + pay.best + pay.clean + pay.kind;
+  if (s.hurt === 0) st.clean++;
+  // 对头：这一场他掉了多少，下回见面还是少着
+  const slain = n.kind === 'elite' || s.rival?.hp === 0;
+  if (n.kind === 'elite') run.rival.hp = 0;
+  else if (s.rival) { run.rival.hp = s.rival.hp > 0 ? Math.min(s.rival.hp, s.foes.find((f) => f.rival)?.hp ?? s.rival.hp) : 0; run.rival.met = true; }
+  if (n.kind === 'battle') run.fought++;
+  const won = (s.plan.bounty ?? []).filter(([k, v]) => BOUNTY[k].ok(s, v)).map(([k]) => k);
+  const pay = { kill: s.kills, loot: s.loot, bounty: won.filter((k) => k !== 'lian').length * (10 + run.ch * 4), won, kind: n.kind === 'boss' ? 30 : slain ? 15 : 0 };
+  const silver = pay.kill + pay.loot + pay.bounty + pay.kind;
   run.silver += silver;
   run.battle = null;
   if (n.kind === 'boss') {
@@ -137,7 +178,8 @@ export function settle(run, s) {
     }
   }
   run.phase = 'reward';
-  run.offer = { kind: n.kind, picks: drawArts(run, 3, n.kind), reroll: 5, pay, silver };
+  // 一笔斩够了数：多看一张牌；斩了对头：牌也更好
+  run.offer = { kind: n.kind, slain, picks: drawArts(run, won.includes('lian') ? 4 : 3, n.kind === 'battle' && slain ? 'elite' : n.kind), reroll: 5, pay, silver };
   return { pay, silver };
 }
 
@@ -199,6 +241,7 @@ export function forward(run) {
     run.undo = Math.max(run.undo, UNDO + heatSum(run.heat).undo); // 过一章，悔棋补回来
     run.map = makeMap(run.seed, run.ch);
     run.at = '';
+    meet(run);
   }
 }
 

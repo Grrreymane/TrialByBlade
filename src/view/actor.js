@@ -13,9 +13,12 @@ const wrap = (a) => a - TAU * Math.round(a / TAU);
 // ---------- 体力牌 ----------
 
 const cache = new Map();
-/** 画一块牌：num 数字，mode：calm 围观 / mad 发怒 / ready 这一刀斩得倒 / dead 这一笔里会倒 / hurt 会伤到，ward 护体。 */
-function plate(num, mode, ward) {
-  const key = `${num}|${mode}|${ward}`;
+/**
+ * 画一块牌：num 数字，mode：calm 围观 / mad 发怒 / ready 斩得倒、不花气 / cost 斩得倒、要花一点气 / dead 这一笔里会倒 / hurt 会伤到，
+ * ward 护体，left 还有几回合就溜（飞贼）。
+ */
+function plate(num, mode, ward, left = 0) {
+  const key = `${num}|${mode}|${ward}|${left}`;
   if (cache.has(key)) return cache.get(key);
   const S = 2;
   const text = String(num);
@@ -31,6 +34,8 @@ function plate(num, mode, ward) {
     mad: ['#a8321f', '#fff1dc', 'rgba(255,214,170,.85)'],
     ready: ['rgba(38,32,30,.92)', '#ffcf5c', '#e8b23c'],
     readymad: ['#a8321f', '#ffdf7a', '#ffcf5c'],
+    cost: ['rgba(38,32,30,.92)', '#d9c08a', 'rgba(217,192,138,.4)'],
+    costmad: ['#a8321f', '#f2dcae', 'rgba(255,214,170,.6)'],
     dead: ['#f0c04a', '#3a2412', '#fff0c0'],
     hurt: ['rgba(38,32,30,.92)', '#8fe0d8', 'rgba(143,224,216,.8)'],
   }[mode];
@@ -68,6 +73,15 @@ function plate(num, mode, ward) {
     x.arc(w / 2, h / 2, h * 0.62, -2.6, -0.54);
     x.stroke();
   }
+  if (left) {
+    x.fillStyle = '#ffcf5c';
+    x.beginPath();
+    x.arc(w - 1, 2, 9, 0, 7);
+    x.fill();
+    x.fillStyle = '#3a2412';
+    x.font = '700 14px LjNum, "LjBody", system-ui, sans-serif';
+    x.fillText(String(left), w - 1, 3);
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -83,12 +97,12 @@ class Badge {
     this.bump = 0;
     this.k = 1;
   }
-  set(num, mode, ward) {
-    const key = `${num}|${mode}|${ward}`;
+  set(num, mode, ward, left) {
+    const key = `${num}|${mode}|${ward}|${left}`;
     if (key === this.key) return;
     if (this.key) this.bump = 1;
     this.key = key;
-    this.p = plate(num, mode, ward);
+    this.p = plate(num, mode, ward, left);
     this.s.material.map = this.p.t;
     this.s.material.needsUpdate = true;
     this.k = mode === 'calm' ? 1 : mode === 'dead' ? 1.12 : 1.1;
@@ -159,6 +173,33 @@ export function lootMesh(kind) {
   const key = 'loot|' + kind;
   if (!thingGeo.has(key)) { const c = new Clay(3); LOOT[kind](c); thingGeo.set(key, c.geo(1.25)); }
   return solid(thingGeo.get(key), matte(0xffffff, { vc: true, glow: { qian: 0x5a3a08, sui: 0x4a0c06, qi: 0x2a8a84, yao: 0x3a2408 }[kind], power: kind === 'qi' ? 1.1 : 0.6 }));
+}
+
+/** 旗子：一根竹竿，一面三角旗。userData.cloth 是旗面，跟着风摆。 */
+export function flagMesh() {
+  const part = (key, make) => {
+    if (!thingGeo.has(key)) { const c = new Clay(5); make(c); thingGeo.set(key, c.geo(1)); }
+    return solid(thingGeo.get(key), matte(0xffffff, { vc: true }));
+  };
+  const g = new THREE.Group();
+  g.add(part('flagpole', (c) => {
+    c.tube([[0, 0, 0], [0, 1.05, 0.01], [0, 2.1, 0]], [0.035, 0.03, 0.024], 0xa98a55, 6);
+    c.ball([0, 2.14, 0], 0.055, 0xe6b54c);
+    c.loft([[0, 0, 0.16, 0.16], [0.08, 0, 0.1, 0.1]], 0x8b7d74, { axis: 'y', n: 7 });
+  }));
+  const cloth = new THREE.Group();
+  cloth.position.y = 1.72;
+  cloth.add(part('flagcloth', (c) => {
+    const P = (x, y, z) => new THREE.Vector3(x, y, z);
+    for (const s of [0.008, -0.008]) {
+      c.quad(P(0.02, 0.34, s), P(0.02, -0.3, s), P(0.42, -0.14, s + 0.03), P(0.42, 0.2, s + 0.03), 0xc23a2a, P(0.2, 0, s * 20));
+      c.quad(P(0.42, 0.2, s + 0.03), P(0.42, -0.14, s + 0.03), P(0.86, 0.02, s - 0.01), P(0.86, 0.04, s - 0.01), 0xa82f22, P(0.6, 0, s * 20));
+    }
+    c.box([0.03, 0.02, 0], [0.03, 0.7, 0.03], 0xe6b54c);
+  }));
+  g.add(cloth);
+  g.userData.cloth = cloth;
+  return g;
 }
 
 const ringGeo = (() => {
@@ -262,18 +303,20 @@ export class Actor {
     this.poison = f.poison;
     this.ward = f.ward > 0;
     this.open = f.open;
+    this.left = f.left ?? 0;
     if (this.anim) {
       this.anim.calm(!f.mad);
       this.anim.still = this.stun;
       if (f.wind > 0) this.anim.hold(WINDUP[this.fig.style] ?? WINDUP.sword, 0.2);
     }
-    this.ring(f.mad && !this.stun ? 0xd8452c : null);
+    this.ring(f.mad && !this.stun ? 0xd8452c : this.def?.guest ? 0xffcf5c : null);
     this.show(f.hp, f.mad ? 'mad' : 'calm');
     this.aura();
-    if (this.def?.chief) this.gap(f.open);
+    if (this.def?.chief) this.gap(f.bare ? 6 : f.open);
   }
-  /** 破绽：脚下那一边亮着一道金色的口子，从这边进去伤害翻倍。 */
+  /** 破绽：脚下那一边亮着一道金色的口子，从这边进去伤害翻倍。6：识破了，四面都是。 */
   gap(d) {
+    for (const x of this.more ?? []) x.visible = d === 6;
     if (d < 0) { if (this.slit) this.slit.visible = false; return; }
     if (!this.slit) {
       const g = new THREE.BufferGeometry();
@@ -285,9 +328,10 @@ export class Actor {
       this.view.fx.root.add(this.slit);
     }
     this.slit.visible = true;
-    this.slitDir = (d * Math.PI) / 3;
+    this.slitDir = ((d % 6) * Math.PI) / 3;
+    if (d === 6 && !this.more) this.more = [1, 2, 3, 4, 5].map((k) => { const x = new THREE.Mesh(this.slit.geometry, this.slit.material); x.rotation.y = (k * Math.PI) / 3; x.renderOrder = 6; this.slit.add(x); return x; });
   }
-  show(num, mode) { this.badge?.set(num, mode, this.ward); }
+  show(num, mode) { this.badge?.set(num, mode, this.ward, this.left ?? 0); }
 
   /** 毒、定住、护体：身上一点颜色。 */
   aura() {

@@ -15,7 +15,8 @@ import * as Store from './store.js';
 import * as Run from '../game/run.js';
 import { HEROES } from '../game/heroes.js';
 import { ARTS } from '../game/arts.js';
-import { BOSS, HEAT } from '../game/plans.js';
+import { FOES } from '../game/foes.js';
+import { BOSS, HEAT, RIVAL } from '../game/plans.js';
 
 const SCENE = ['yard', 'bamboo', 'snow'];
 const PLAY_URL = 'https://grrreymane.github.io/TrialByBlade/'; // 战绩里带的试玩地址
@@ -32,7 +33,11 @@ export class App {
     this.heat = Math.min(this.store.heat, this.store.lastHeat ?? 0);
   }
 
+  /** 存着的那一局是旧规则的：接不上了，丢掉。 */
+  stale() { if (this.store.run && this.store.run.v !== Run.SAVE_VERSION) { this.store.run = null; this.save(); } }
+
   async boot() {
+    this.stale();
     document.head.append(h('style', css));
     const phone = matchMedia('(pointer: coarse)').matches;
     this.auto = this.store.set.quality === 'auto';
@@ -47,14 +52,16 @@ export class App {
     this.over = h('div.layer.top-layer');
     this.root.append(this.touch, this.ui);
     await Promise.all([artReady, ...['40px LjTitle', '20px LjBody'].map((f) => document.fonts.load(f, '论剑').catch(() => {}))]);
-    const act = { ult: () => this.fight.ult(), guard: () => this.fight.guard(), undo: () => this.fight.undo(), menu: () => this.pause(), art: (id, el) => this.artInfo(id, el) };
+    const act = { ult: () => this.fight.ult(), guard: () => this.fight.guard(), undo: () => this.fight.undo(), read: () => this.fight.read(), menu: () => this.pause(), art: (id, el) => this.artInfo(id, el) };
     this.hud = new Hud(this.ui, act);
     this.ui.append(this.hud.el, this.layer, this.over);
     this.hud.show(false);
     this.view = new BattleView(this.stage, this.sound, {
       count: (n) => this.hud.count(n), shout: (n) => { this.hud.shout(n); this.lastShout = n; },
       hurt: (left) => { this.hud.sync({ ...this.fight.s, hero: { ...this.fight.s.hero, hp: left, guard: 0 } }, { play: true }); this.flash(); },
-      guard: () => this.hud.kick(this.hud.hearts), heal: () => this.hud.kick(this.hud.hearts),
+      guard: () => this.hud.kick(this.hud.hearts), heal: () => this.hud.kick(this.hud.hearts), tell: (t) => this.hud.tell(t, 2),
+      enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) this.hud.card(v.name, v.title); },
+      left: () => this.hud.tell('他跑了，下回还会来', 2), slain: (t) => this.hud.card(FOES[t].name, '授首', 1.8),
     });
     this.view.speed = this.store.set.speed;
     this.vig = new Vignette(this.view);
@@ -157,7 +164,7 @@ export class App {
     this.swap(Page.titlePage(this));
   }
   setHeat(n) {
-    this.heat = Math.max(0, Math.min(this.store.heat, n));
+    this.heat = Math.max(-1, Math.min(this.store.heat, n));
     this.store.lastHeat = this.heat;
     this.save();
     this.swap(Page.titlePage(this));
@@ -186,14 +193,21 @@ export class App {
       return;
     }
     this.keep();
-    this.map(true);
+    this.setting();
   }
+  /** 出师：三招里带走一招。 */
+  setting() {
+    this.see(this.run.offer.picks);
+    this.veil(() => { this.vig.finale('yard', this.run.hero, true); this.vig.kind = ''; this.show('reward', Page.startPage(this)); });
+  }
+  setOut(id) { if (Run.setOut(this.run, id)) { this.sound.learn(); this.keep(); this.map(true); } }
   keep() { this.store.run = this.run && this.run.phase !== 'end' ? this.run : null; this.save(); }
   resume() {
     this.run = this.store.run;
     if (!this.run) return;
     const p = this.run.phase;
     if (p === 'battle') this.battle();
+    else if (p === 'start') this.setting();
     else if (p === 'map') this.map(true);
     else this.place(p);
   }
@@ -204,7 +218,7 @@ export class App {
       this.vig.clear();
       this.show('battle', null, 'fight');
       this.guide = new Guide(this);
-      this.fight.start(s, { scene: 'yard', seed: 7, arts: {}, undo: 9, guide: this.guide, onEnd: (r) => { this.guide.end(); this.guide = null; if (r.over === 'win') { this.map(true); } else this.teach(); } });
+      this.fight.start(s, { scene: 'yard', seed: 7, arts: {}, undo: 9, guide: this.guide, onEnd: (r) => { this.guide.end(); this.guide = null; if (r.over === 'win') this.setting(); else this.teach(); } });
     });
   }
 
@@ -234,13 +248,13 @@ export class App {
       this.show('battle', null, n.kind === 'boss' ? 'boss' : 'fight');
       this.beforeEnd = null;
       this.fight.start(run.battle, {
-        scene: SCENE[run.ch], seed: (n.seed % 9973) + 1, arts: run.arts, boss: n.kind === 'boss' ? BOSS[run.ch] : n.kind === 'elite' ? { name: '头目' } : null, undo: run.undo,
+        scene: SCENE[run.ch], seed: (n.seed % 9973) + 1, arts: run.arts, boss: n.kind === 'boss' ? BOSS[run.ch] : n.kind === 'elite' ? RIVAL[run.ch] : null, undo: run.undo,
         onUndo: (left) => { run.undo = left; this.keep(); },
         onTurn: (s) => { run.battle = s; this.keep(); },
         onEnd: (s) => this.settle(s),
         isNew: (t) => !this.store.met[t], met: (t) => { this.store.met[t] = 1; this.save(); },
       });
-      if (n.kind === 'boss') this.hud.tell(BOSS[run.ch].title, 2.6);
+      if (n.kind !== 'battle') { const v = (n.kind === 'boss' ? BOSS : RIVAL)[run.ch]; this.hud.card(v.name, v.title, 2.6); }
     });
   }
   settle(s) {
@@ -253,7 +267,6 @@ export class App {
       this.finish();
       return;
     }
-    this.lastBest = s.best;
     Run.settle(run, s);
     if (run.phase === 'end') { this.canRescue = false; this.finish(); return; }
     this.keep();
@@ -378,7 +391,7 @@ export class App {
     this.finish();
   }
   share(r) {
-    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat ? `${r.heat} 重天` : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　最长一笔 ${r.stats.best}　共 ${r.stats.turns} 笔\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${PLAY_URL}`;
+    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat > 0 ? `${r.heat} 重天` : r.heat < 0 ? '入门' : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　最长一笔 ${r.stats.best}　共 ${r.stats.turns} 笔\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${PLAY_URL}`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text: line }).catch(() => this.modal(Page.sharePage(this, line)));
     else this.modal(Page.sharePage(this, line));
   }

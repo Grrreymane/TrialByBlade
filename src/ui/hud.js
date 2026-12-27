@@ -4,9 +4,13 @@ import { icon } from './icons.js';
 import { ARTS, SCHOOLS } from '../game/arts.js';
 import { HEROES } from '../game/heroes.js';
 import { ULT_COST } from '../game/battle.js';
+import { BOUNTY, SCENES } from '../game/plans.js';
 import { FOES } from '../game/foes.js';
 
 const WEAPON = { tiger: 'sword', wolf: 'spear', fox: 'bow' };
+/** 赏格、场面各用哪个图标。 */
+export const BOUNTY_ICON = { lian: 'lian', kuai: 'kuai', wu: 'shield' };
+export const SCENE_ICON = { jiu: 'jiu', qi: 'flag', zei: 'zei', gu: 'gu', wei: 'wei', leng: 'leng', ta: 'ta' };
 export const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
 /** 连斩的叫法，越连越响。 */
 export const SHOUTS = [[16, '天下无敌'], [13, '千里不留行'], [11, '十步杀一人'], [9, '势如破竹'], [7, '摧枯拉朽']];
@@ -38,9 +42,14 @@ export class Hud {
     this.tip = h('div.foe-tip');
     this.say = h('div.say');
     this.fast = h('div.fast', icon('fast'));
+    this.bounty = h('div.bounty');
+    this.foeBar = h('div.rival', h('span.nm'), h('div.tube', h('i.ghost'), h('i.fill')), h('b.num'));
+    this.scene = h('div.banner');
+    this.name = h('div.namecard');
+    this.see = h('button.read', { onclick: () => act.read() }, '看破', icon('qi'));
     this.el = h('div.hud',
       h('div.top', this.hearts, this.goal, h('button.key.small', { onclick: () => act.menu(), 'aria-label': '菜单' }, icon('menu'))),
-      this.combo, this.big, this.tag, this.tip, this.say, this.fast,
+      this.bounty, this.foeBar, this.combo, this.big, this.scene, this.name, this.tag, this.see, this.tip, this.say, this.fast,
       h('div.low', this.arts, h('div.bar', this.edge, this.qi, h('div.keys', this.ult, this.guard, this.undo))),
     );
   }
@@ -57,6 +66,16 @@ export class Hud {
     for (const id in arts) this.arts.append(h('button', { onclick: (e) => this.act.art(id, e.currentTarget) }, seal(id, arts[id])));
     this.boss = boss;
     this.last = {};
+    clear(this.bounty);
+    this.chips = (s.plan.bounty ?? []).map(([k, n]) => {
+      const el = h('span', { title: BOUNTY[k].name(n) }, icon(BOUNTY_ICON[k]), h('b', BOUNTY[k].name(n)));
+      this.bounty.append(el);
+      return { k, n, el };
+    });
+    this.scene.classList.remove('on');
+    this.name.classList.remove('on');
+    this.see.classList.remove('on');
+    this.foeBar.classList.remove('on');
     this.count(0);
     this.big.className = 'shout';
     this.point(null);
@@ -79,6 +98,12 @@ export class Hud {
       if (drop) this.kick(this.hearts);
     }
     this.progress(s);
+    for (const { k, n, el } of this.chips ?? []) {
+      const ok = k === 'lian' && BOUNTY[k].ok(s, n), bad = !ok && BOUNTY[k].bad(s, n);
+      if (ok && !el.classList.contains('ok')) this.kick(el);
+      el.classList.toggle('ok', ok);
+      el.classList.toggle('bad', bad);
+    }
     const cur = c ?? { qi: H.qi, shi: H.shi };
     const edge = H.edge + cur.shi + (s.mods.edge ?? 0);
     if (this.last.edge !== edge) {
@@ -108,10 +133,22 @@ export class Hud {
     this.el.classList.toggle('play', play);
   }
 
+  /** 第二条血：场上除了要斩的那个，还有个对头。 */
+  other(s) {
+    const f = s.foes.find((x) => FOES[x.type].chief && !x.main);
+    this.foeBar.classList.toggle('on', !!f);
+    const key = f ? `${f.hp}/${f.max}` : '';
+    if (this.last.rival === key || !f) { this.last.rival = key; return; }
+    this.last.rival = key;
+    this.foeBar.querySelector('.nm').textContent = FOES[f.type].name;
+    for (const c of ['.fill', '.ghost']) this.foeBar.querySelector(c).style.width = `${(f.hp / f.max) * 100}%`;
+    this.foeBar.querySelector('.num').textContent = f.hp;
+  }
   progress(s) {
     const p = s.plan;
+    this.other(s);
     if (p.goal === 'chief') {
-      const f = s.foes.find((x) => FOES[x.type].chief);
+      const f = s.foes.find((x) => x.main);
       const key = f ? `${f.hp}` : '0';
       if (this.last.goal === key) return;
       this.last.goal = key;
@@ -161,14 +198,15 @@ export class Hud {
   hush() { this.big.className = 'shout'; }
 
   /** 笔尖旁边的小牌：连了几个；停在这会掉几点。 */
-  point(at, { n = 0, loss = 0, note = '' } = {}) {
-    if (!at || (!n && !loss && !note)) { this.tag.classList.remove('on'); return; }
-    const key = `${n}|${loss}|${note}`;
+  point(at, { n = 0, loss = 0, maybe = 0, note = '' } = {}) {
+    if (!at || (!n && !loss && !maybe && !note)) { this.tag.classList.remove('on'); return; }
+    const key = `${n}|${loss}|${maybe}|${note}`;
     if (this.last.tag !== key) {
       this.last.tag = key;
       clear(this.tag);
       if (n) this.tag.append(h('b.n.h' + Math.min(4, Math.floor(n / 2.5)), String(n), h('i', '连')));
       if (loss) this.tag.append(h('b.loss', icon('heart'), `−${loss}`));
+      if (maybe) this.tag.append(h('b.maybe', icon('heart'), `−${maybe}？`));
       if (note) this.tag.append(h('b.note', note));
     }
     this.tag.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
@@ -193,6 +231,31 @@ export class Hud {
     this.tip.style.transform = `translate(${Math.round(best.px)}px, ${Math.round(best.py)}px)`;
     this.tip.classList.add('on');
   }
+  /** 开打时报一声这是什么场面。 */
+  banner(id, sec = 2.6) {
+    const S = SCENES[id];
+    if (!S) return;
+    clear(this.scene).append(icon(SCENE_ICON[id]), h('b', S.name), h('p', S.line));
+    this.scene.classList.add('on');
+    clearTimeout(this.sceneT);
+    this.sceneT = setTimeout(() => this.scene.classList.remove('on'), sec * 1000);
+  }
+  /** 对头进场：名字一个字一个字砸在屏幕上。 */
+  card(name, title, sec = 2.2) {
+    this.hush();
+    clear(this.name).append(h('b', [...name].map((ch, i) => h('span', { style: { animationDelay: `${i * 90}ms` } }, ch))), h('p', title));
+    this.name.classList.remove('on');
+    void this.name.offsetWidth;
+    this.name.classList.add('on');
+    clearTimeout(this.nameT);
+    this.nameT = setTimeout(() => this.name.classList.remove('on'), sec * 1000);
+  }
+  /** 看破那个键：挂在头目身边 at（没有就收起来）。 */
+  reading(at) {
+    this.see.classList.toggle('on', !!at);
+    if (at) this.see.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+  }
+
   /** 屏幕中间一句短话。 */
   tell(text, sec = 1.4) {
     this.say.textContent = text;
@@ -204,8 +267,9 @@ export class Hud {
 
 /** 每种敌人一句话。 */
 export const FOE_LINE = {
-  cao: '不会还手', tan: '碰倒就炸，四周一圈', lou: '打身边一圈', qiang: '枪能扎两格远', gong: '隔着两格以上，直线射来，会被人挡住',
-  dun: '正面是盾：绕到背后，或者势到 3 一刀劈开', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '一闪就到你身边',
-  yi: '给同伴套护体，挡一下', jia: '每一下少受 2 点', tou: '斩了他就赢。从破绽那边进去，伤害翻倍', zhou: '沿直线划过全场', lu: '箭落在你最想停的地方', liu: '和你一样，一笔划过来',
+  cao: '不会还手', tan: '碰倒就炸，四周一圈', lou: '打身边一圈', qiang: '枪能扎两格远。从枪尖前面穿过去也要挨一下', gong: '隔着两格以上，直线射来，会被人挡住',
+  dun: '正面是盾：绕到背后，或者势到 3 一刀劈开', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '盯上你以后，你停在哪都躲不掉。这一笔先斩了他',
+  yi: '给同伴套护体，挡一下', jia: '每一下少受 2 点', gu: '他在，每回合多两个人发怒。斩了他，全场泄气', zei: '躲着你，到时候就溜。斩了他，银子归你',
+  tu: '直劈，或者横扫一圈。两招只有一招是真的', ye: '六道飞刀，一虚一实', shan: '直冲到底，或者跳起来砸在你头上', zhou: '六道枪线，一半是虚的', lu: '两片箭雨，都落在你最想停的地方', liu: '画两条剑路，只走一条',
 };
 export { HEROES, SCHOOLS };

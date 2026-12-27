@@ -326,13 +326,13 @@ varying vec2 vEdge; flat varying vec4 vFill; flat varying vec4 vLine; flat varyi
 void main() {
   float d = vEdge.x * vEdge.y; // 离格子边多远（米）
   float aa = fwidth(d) * 1.2 + 0.002;
-  // vKind: x 斜纹 y 线往里收多少 z 线宽 w 一闪一闪
+  // vKind: x 斜纹（正的往这边斜，负的往那边斜） y 线往里收多少 z 线宽 w 一闪一闪
   float beat = 1.0 + vKind.w * 0.35 * sin(uTime * 6.0);
   float glow = exp(-d * 5.0);
   float fill = vFill.a * (0.62 + 0.7 * glow) * beat;
-  float s = (vP.x + vP.z) * 5.2 - uTime * 0.35;
+  float s = (vP.x + (vKind.x < 0.0 ? -vP.z : vP.z)) * 5.2 - uTime * 0.35;
   float hatch = smoothstep(0.42, 0.5, abs(fract(s) - 0.5) * 2.0 * 0.62 + 0.18);
-  fill *= mix(1.0, 0.55 + 0.75 * hatch, vKind.x);
+  fill *= mix(1.0, 0.55 + 0.75 * hatch, abs(vKind.x));
   float line = (1.0 - smoothstep(vKind.z * 0.5, vKind.z * 0.5 + aa, abs(d - vKind.y))) * vLine.a * beat;
   float a = clamp(fill + line, 0.0, 1.0) * uAll;
   if (a < 0.004) discard;
