@@ -85,7 +85,7 @@ export function mapPage(app) {
       const st = n.id === run.at ? 'here' : walked.has(n.id) ? 'past' : can.includes(n.id) ? 'can' : n.layer < (run.at ? node(run, run.at).layer : 0) ? 'gone' : '';
       const boss = n.kind === 'boss';
       return h('button.node.k-' + n.kind, { class: st + (foe ? ' foe' : ''), style: { left: `${(x / W) * 100}%`, top: `${(y / Hh) * 100}%` }, disabled: st !== 'can', onclick: () => app.enter(n.id), 'aria-label': name },
-        boss || foe ? h('img', { src: snap(app.stage, (boss ? BOSS : RIVAL)[run.ch].type, { zoom: 0.8, lift: -0.02 }), alt: '' }) : icon(ic),
+        boss || foe ? h('img', { src: snap(app.stage, (boss ? BOSS : RIVAL)[run.ch].type, { bare: true }), alt: '' }) : icon(ic),
         h('em', boss ? BOSS[run.ch].name : name),
       );
     }),

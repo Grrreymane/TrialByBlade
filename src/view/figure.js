@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { matte, solid, weld } from './mat.js';
 import { RIG } from './poses.js';
 import { buildArtBeast } from './beast_art.js';
-import { buildBody } from './body.js';
+import { buildBody, styleOf } from './body.js';
 
 export { RIG };
 
@@ -89,7 +89,7 @@ export class Figure {
   /** look: {beast: 'tiger'|'wolf'|'fox', arms: 'sword'|'spear'|'bow'…, scale, dye…}，见 cast.js。 */
   constructor(look) {
     this.look = look;
-    this.style = look.style ?? { wolf: 'spear', fox: 'bow' }[look.beast ?? look.body] ?? 'sword';
+    this.style = look.style ?? (look.body ? styleOf(look.body) : { wolf: 'spear', fox: 'bow' }[look.beast] ?? 'sword');
     this.size = look.scale ?? 1;
     this.root = new THREE.Group();
     this.root.scale.set(this.size * (look.wide ?? 1), this.size, this.size * (look.wide ?? 1));
@@ -266,7 +266,7 @@ export class Figure {
       rh.sub(_v.copy(held.at).applyQuaternion(wq));
       // 剑：空着的左手大半留在设计稿里的位置（身侧握拳），只带一点原动作的摆动。
       // 原动作是给人写的（左手捏剑指收到身后），照搬到这种宽肩大袖的身板上，袖子会横着支出去。
-      if (this.armRest) lh.lerp(_v.copy(this.armRest.L).applyMatrix4(torsoM), OFF_HAND_REST);
+      if (this.armRest) lh.lerp(_v.copy(this.armRest.L).applyMatrix4(torsoM), this.armRest.keep ?? OFF_HAND_REST);
     }
 
     const arm = (side, target, weaponHere, elbowAt, poleDir = null, grip = null, holds = weaponHere) => {

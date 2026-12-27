@@ -10,14 +10,16 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // ---------- 网格 ----------
 
-/** 按颜色的名字认材料；没写的是毛。 */
-const STUFF = {
-  cloth: 'cloth', cloth2: 'cloth', hollow: 'cloth', trim: 'cloth', sash: 'cloth', sash2: 'cloth', pants: 'cloth', pants2: 'cloth', wrap: 'cloth', wrap2: 'cloth',
-  steel: 'steel', steel2: 'steel', iron: 'iron', gold: 'gold', grip: 'leather', leather: 'leather', leather2: 'leather', wood: 'wood', wood2: 'wood', claw: 'bone', horn: 'bone', shell: 'bone',
-  nose: 'glaze', line: 'glaze', iris: 'glaze', white: 'glaze',
-};
+/** 按颜色的名字认材料（名字后头的 2、3 是同一种料子的深浅）；没写的是毛。 */
+const STUFF = {};
+for (const [kind, names] of Object.entries({
+  cloth: 'cloth hollow trim sash pants wrap band scarf cape hat mask sack patch linen red',
+  leather: 'leather grip', wood: 'wood shaft keg cane qin drum', leaf: 'straw leaf paper cord',
+  steel: 'steel silver', iron: 'iron', gold: 'gold bead gourd', bone: 'claw horn shell beak skin',
+  glaze: 'nose line iris white fire',
+})) for (const n of names.split(' ')) for (const k of ['', '2', '3']) STUFF[n + k] = kind;
 /** 布和毛上只留一点点纹理：一片片的平面要干净。 */
-const GRAIN = { fur: 0.1, cloth: 0.12, leather: 0.2, bone: 0.1, wood: 0.3, steel: 0.16, iron: 0.4, gold: 0.2, glaze: 0 };
+const GRAIN = { fur: 0.1, cloth: 0.12, leather: 0.2, bone: 0.1, wood: 0.3, leaf: 0.2, steel: 0.16, iron: 0.4, gold: 0.2, glaze: 0 };
 
 /** 场上的光和调色会把深色的布越染越艳：先收一点浓淡、提一点亮，画出来才和设计稿一样素。[浓淡留几成, 亮度乘几]。 */
 const CALM = { cloth: [0.62, 1.2], leather: [0.75, 1.15], fur: [0.88, 1.02], wood: [0.8, 1.1] };
@@ -115,15 +117,16 @@ const CORD = new THREE.BoxGeometry(1, STRING, STRING);
 
 /**
  * 兵器挂到手上。本地 +X 朝尖端，刃宽沿 Z，原点在握着的地方；弓：箭往 +X 飞，弓臂沿 ±Y，弦在 -X 一侧。
- * userData：tip / base 刃从哪到哪（画剑光用），hold 怎么握，setPull(拉开多少, 有没有箭) 只有弓用得着。
+ * userData：tip / base 刃从哪到哪（画剑光用），hold 怎么握，setPull(拉开多少, 有没有箭) 只有弓用得着。k：整个放大多少。
  */
-function takeArms(fig, pal, kind) {
+function takeArms(fig, pal, kind, k = 1) {
   const d = CAST.mesh[kind], g = new THREE.Group(), zero = new THREE.Vector3();
-  g.userData = { tip: d?.tip ?? 0.3, base: d?.base ?? 0.05, hold: { at: zero, at2: zero, brace: d?.brace ?? 0.2, slide: 0 }, setPull() {} };
+  g.userData = { tip: (d?.tip ?? 0.3) * k, base: (d?.base ?? 0.05) * k, hold: { at: zero, at2: zero, brace: d?.brace ?? 0.2, slide: 0 }, setPull() {} };
   if (d) {
     const m = bodyMaterial();
     fig._mats.set('arms', m);
     const mesh = new THREE.Mesh(shape(kind, pal), m);
+    mesh.scale.setScalar(k);
     mesh.castShadow = true;
     g.add(mesh);
     if (d.tassel) {
@@ -211,11 +214,15 @@ function restPose(J) {
 
 const binds = new Map();
 
+/** 这副身子使什么兵器的架势：sword / spear / bow。 */
+export const styleOf = (body) => CAST.rig[body].style;
+
 /** 给一个 Figure 搭上身子：关节、蒙皮的网格、兵器。 */
 export function buildBody(fig) {
   const L = fig.look, R = CAST.rig[L.body], J = R.rest, j = fig.joints, D = (fig.dims = dimsOf(J));
   const pal = { ...CAST.pal[L.body], ...L.pal };
   fig.tall = R.height;
+  fig.face = R.face ?? 0.13; // 脸在脖子关节上面多高
   const material = bodyMaterial();
   fig._mats.set('body', material);
   const group = (parent, x = 0, y = 0, z = 0) => {
@@ -249,7 +256,7 @@ export function buildBody(fig) {
   j.tail = group(body, J.tail[0] - J.body[0], J.tail[1] - J.body[1], J.tail[2] - J.body[2]);
   // 多出来的几根骨头：衣摆、腰带头、尾巴的后两节、耳朵……[挂在谁下面, 相对它在哪]
   for (const [k, [up, at]] of Object.entries(R.extra ?? {})) j[k] = group(j[up], ...at);
-  takeArms(fig, pal, L.arms ?? R.arms);
+  takeArms(fig, pal, L.arms ?? R.arms, L.armk ?? R.armk);
 
   // 站直，量每根骨头相对身架的位置；同一种身子、同一种拿法只算一次
   const bones = CAST.mesh[L.body].bones, key = `${L.body}|${fig.style}`;
@@ -261,8 +268,9 @@ export function buildBody(fig) {
   fig._palmFlip = { R: false, L: false };
   fig._gripOff = { R: 0, L: 0 };
   // 拿剑的人空着的左手：摆在身侧哪里、手肘朝哪边拐（相对胸口、相对肩膀）
-  fig.armRest = { L: new THREE.Vector3(0.18, 0.18, -0.42).multiplyScalar(D.upper / 0.375) };
-  fig.armPole = { L: new THREE.Vector3(-0.09, -0.38, -0.12) };
+  // left：左手有东西要扶着（盾），就一直放在那里
+  fig.armRest = { L: R.left ? V(R.left).sub(V(J.body)).setY(R.left[1] - J.body[1] - lift) : new THREE.Vector3(0.18, 0.18, -0.42).multiplyScalar(D.upper / 0.375), keep: R.left ? 1 : 0.7 };
+  fig.armPole = { L: new THREE.Vector3(-0.09, -0.38, R.left ? -0.3 : -0.12) };
 
   const mesh = new THREE.SkinnedMesh(shape(L.body, pal), material);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -292,6 +300,7 @@ function bind(fig, R, J, bones) {
   fig._palmFlip = { R: false, L: false };
   fig._gripOff = { R: 0, L: 0 };
   fig.setPose(restPose(J), 0);
+  for (const k of ['tail', ...Object.keys(R.extra ?? {})]) j[k].rotation.set(0, 0, 0); // 会飘的骨头：绑的时候不能正好飘着
   const halfBind = fig.halfJoints.map((h) => { h.node.quaternion.copy(h.of.quaternion); return h.of.quaternion.clone(); });
   fig.root.updateMatrixWorld(true);
   const rigInv = new THREE.Matrix4().copy(fig.rig.matrixWorld).invert();
