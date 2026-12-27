@@ -60,7 +60,7 @@ export class Guide {
     const t0 = performance.now();
     this.finger.classList.add('on');
     const step = () => {
-      if (fight.mode !== 'plan' || fight.cmd.length) { this.finger.classList.remove('on'); if (fight.mode === 'plan') this.raf = requestAnimationFrame(step); return; }
+      if (fight.mode !== 'plan' || fight.cmd.length || fight.stage.flying) { this.finger.classList.remove('on'); if (fight.mode === 'plan') this.raf = requestAnimationFrame(step); return; }
       this.finger.classList.add('on');
       const sec = 0.5 + path.length * 0.32;
       const u = (((performance.now() - t0) / 1000) % (sec + 0.7)) / sec;

@@ -218,8 +218,8 @@ export class Vignette {
   }
   frameScene() {
     const p = this.stage.portrait;
-    const low = this.kind === 'shop' || this.kind === 'rest'; // 这两页的面板高，人往上挪
-    this.stage.cine = p ? { target: V(0.35, low ? -0.6 : 0.4, 0.1), dist: 15.5, pitch: 10, yaw: -5, fov: 36, sway: 1.4 } : { target: V(2.45, 1.5, 0), dist: 10.8, pitch: 8, yaw: -7, fov: 34, sway: 1.6 };
+    const low = { shop: -1.15, rest: -1.75 }[this.kind] ?? 0.4; // 这两页的面板高，人往上挪
+    this.stage.cine = p ? { target: V(this.kind === 'shop' ? 0.75 : 0.35, low, 0.1), dist: 15.5, pitch: 10, yaw: -5, fov: 36, sway: 1.4 } : { target: V(2.45, 1.5, 0), dist: 10.8, pitch: 8, yaw: -7, fov: 34, sway: 1.6 };
   }
   relayout() {
     if (!this.set) return;

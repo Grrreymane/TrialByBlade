@@ -320,7 +320,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const MARK_FRAG = /* glsl */ `
-uniform float uTime;
+uniform float uTime; uniform float uAll;
 varying vec2 vEdge; flat varying vec4 vFill; flat varying vec4 vLine; flat varying vec4 vKind; varying vec3 vP;
 void main() {
   float d = vEdge.x * vEdge.y; // 离格子边多远（米）
@@ -333,9 +333,9 @@ void main() {
   float hatch = smoothstep(0.42, 0.5, abs(fract(s) - 0.5) * 2.0 * 0.62 + 0.18);
   fill *= mix(1.0, 0.55 + 0.75 * hatch, vKind.x);
   float line = (1.0 - smoothstep(vKind.z * 0.5, vKind.z * 0.5 + aa, abs(d - vKind.y))) * vLine.a * beat;
-  float a = clamp(fill + line, 0.0, 1.0);
+  float a = clamp(fill + line, 0.0, 1.0) * uAll;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(mix(vFill.rgb, vLine.rgb, clamp(line / max(a, 0.001), 0.0, 1.0)), a);
+  gl_FragColor = vec4(mix(vFill.rgb, vLine.rgb, clamp(line / max(fill + line, 0.001), 0.0, 1.0)), a);
   #include <colorspace_fragment>
 }`;
 
@@ -359,7 +359,7 @@ export class Marks {
     g.setAttribute('aCell', new THREE.Float32BufferAttribute(cell, 1));
     g.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 2));
     const v = () => Array.from({ length: 64 }, () => new THREE.Vector4(0, 0, 0, 0));
-    this.u = { uFill: { value: v() }, uLine: { value: v() }, uKind: { value: v() }, uTime: { value: 0 } };
+    this.u = { uFill: { value: v() }, uLine: { value: v() }, uKind: { value: v() }, uTime: { value: 0 }, uAll: { value: 1 } };
     const m = new THREE.ShaderMaterial({ vertexShader: MARK_VERT, fragmentShader: MARK_FRAG, uniforms: this.u, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.frustumCulled = false;

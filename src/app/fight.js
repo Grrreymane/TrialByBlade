@@ -30,6 +30,8 @@ export class Fight {
     this.view.arrive(opts.boss?.title ? 2.1 : 1.6);
     this.hud.setup(s, opts.arts ?? {}, opts.boss);
     this.hud.show(true);
+    this.hud.el.classList.toggle('away', this.stage.flying > 0);
+    this.stage.onLand = () => this.hud.el.classList.remove('away');
     this.ready();
   }
   stop() {

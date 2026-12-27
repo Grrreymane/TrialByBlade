@@ -139,7 +139,7 @@ export class BattleView {
     this.stage.pull();
     this.stage.scale = 1;
     this.stage.act(null);
-    this.stage.entry = null;
+    this.stage.settle();
     this.stage.rush(0);
     this.stage.post.u.uDrain.value = 0;
     this.stage.renderer.domElement.style.filter = '';
@@ -219,7 +219,10 @@ export class BattleView {
       o.g.userData.up = o.g.userData.up > 0.01 ? o.g.userData.up : 0;
       o.m.scale.setScalar(o.m.scale.x + (k - o.m.scale.x) * Math.min(1, dt * 12));
     }
-    this.marks?.update(real, this.stage.time);
+    // 演镜头的时候，头上的牌子、格子上的标记都让开
+    this.quiet = (this.quiet ?? 0) + (this.stage.cinema - (this.quiet ?? 0)) * (1 - Math.exp(-real * 14));
+    for (const a of this.actors.values()) if (a.badge) a.badge.s.material.opacity = 1 - this.quiet;
+    if (this.marks) { this.marks.u.uAll.value = 1 - this.quiet; this.marks.update(real, this.stage.time); }
     this.blades(dt);
   }
 

@@ -193,6 +193,10 @@ export class Stage {
   fly(from, sec = 1.4) { if (!this.still) this.entry = { from: { fov: FOV, yaw: 0, ...from }, sec, t: 0 }; }
   /** 玩家等不及：马上落定。 */
   land() { if (this.entry) this.entry.t = Math.max(this.entry.t, this.entry.sec - 0.12); }
+  /** 不飞了，或者飞完了。 */
+  settle() { if (!this.entry) return; this.entry = null; this.onLand?.(); }
+  /** 现在是不是在演镜头：1 是，牌子和格子上的标记都收起来；落定前最后一小段慢慢放回来。 */
+  get cinema() { return this.shot ? 1 : this.entry ? Math.min(1, (1 - this.entry.t / this.entry.sec) * 3.5) : 0; }
   /** 还有几秒落定。 */
   get flying() { return this.entry ? this.entry.sec - this.entry.t : 0; }
 
@@ -240,7 +244,7 @@ export class Stage {
       const E = this.entry, u = Math.min(1, (E.t += real) / E.sec), e = u * u * u * (u * (u * 6 - 15) + 10), mix = (a, b) => a + (b - a) * e;
       dist = mix(E.from.dist, dist); pitch = mix(E.from.pitch, pitch); yaw = mix(E.from.yaw, yaw); fov = mix(E.from.fov, fov);
       T.lerpVectors(E.from.target, T, e);
-      if (u >= 1) this.entry = null;
+      if (u >= 1) this.settle();
     }
     if (G.sway) { yaw += Math.sin(this.time * 0.23) * G.sway; pitch += Math.sin(this.time * 0.17 + 1) * G.sway * 0.25; }
     this.camera.fov = fov;

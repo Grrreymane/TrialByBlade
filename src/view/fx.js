@@ -142,6 +142,7 @@ export class Fx {
     this.scars = new Scars();
     this.root.add(this.scars.mesh);
     this.ribbons = new Set();
+    this.brands = new Set(); // 身上还没散的朱痕
     this.soft = dot();
     this.pools = new Map();
     this.live = new Set(); // 正在场上的
@@ -156,6 +157,7 @@ export class Fx {
     this.stage.board.worldToLocal(_cam);
     this.bits.update(dt, _cam);
     for (const r of this.ribbons) r.update(dt);
+    for (const b of this.brands) this.hug(b);
     if (this.light.intensity > 0.01) this.light.intensity *= Math.exp(-dt * 9);
     else this.light.intensity = 0;
   }
@@ -201,6 +203,7 @@ export class Fx {
       else { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); this.live.delete(o); }
     }
     this.bits.list = [];
+    this.brands.clear();
     this.scars.clear();
     for (const r of this.ribbons) r.mesh.removeFromParent();
     this.ribbons.clear();
@@ -274,10 +277,9 @@ export class Fx {
   /** 斩过了、还没倒：身上留一道朱痕。返回 done()：发作的时候散掉。 */
   brand(at, yaw, tilt, y = 1.05) {
     const m = this.take('cut', () => { const o = new THREE.Mesh(this.geo.cut, cutInk()); o.renderOrder = 9; return o; });
-    m.position.set(at.x, y, at.z);
-    _x.copy(_cam).sub(m.position).normalize();
-    m.position.addScaledVector(_x, 0.62);
-    this.aim(m, yaw, tilt);
+    const b = { m, at, yaw, tilt, y };
+    this.brands.add(b);
+    this.hug(b);
     m.scale.set(0.8, 0.16, 1);
     const u = m.material.uniforms;
     u.uColor.value.set(0xe8200c);
@@ -287,7 +289,14 @@ export class Fx {
     u.uDark.value = 0.9;
     this.clock.run(0.09, (t) => { u.uT.value = t * 0.27; });
     let gone = false;
-    return () => { if (gone) return; gone = true; this.clock.run(0.2, (t) => { u.uT.value = 0.27 + t * 0.73; m.scale.y = 0.16 * (1 + t * 1.4); }).then(() => this.give('cut', m)); };
+    return () => { if (gone) return; gone = true; this.brands.delete(b); this.clock.run(0.2, (t) => { u.uT.value = 0.27 + t * 0.73; m.scale.y = 0.16 * (1 + t * 1.4); }).then(() => this.give('cut', m)); };
+  }
+  /** 朱痕贴在人身上朝镜头的那一面，镜头转它也跟着转。 */
+  hug({ m, at, yaw, tilt, y }) {
+    m.position.set(at.x, y, at.z);
+    _p.copy(_cam).sub(m.position).normalize();
+    m.position.addScaledVector(_p, 0.5);
+    this.aim(m, yaw, tilt);
   }
   async glint(at, { color = 0xffffff, s = 0.9, y = 1.1, sec = 0.13 } = {}) {
     const m = this.take('glint', () => { const o = new THREE.Mesh(this.geo.plane, glintInk()); o.renderOrder = 10; return o; });
