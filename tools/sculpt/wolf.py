@@ -2,7 +2,7 @@
 import numpy as np, kit, dress as d, body as b, wolf_head, cage
 from cage import Cage, Frame
 J = {k: np.array(v) for k, v in dict(neck=[-0.007, 1.5559, 0.0], torso=[0.0, 0.8367, 0.0], body=[0.0, 0.7767, 0.0], shoulderL=[-0.0465, 1.4233, -0.2420], shoulderR=[-0.0465, 1.4233, 0.2420], elbowL=[-0.0512, 1.086, -0.3302], elbowR=[-0.0512, 1.086, 0.3302], wristL=[0.0047, 0.8535, -0.3488], wristR=[0.0047, 0.8535, 0.3488], hipL=[0.0, 0.7767, -0.1395], hipR=[0.0, 0.7767, 0.1395], kneeL=[-0.0163, 0.4372, -0.186], kneeR=[-0.0163, 0.4372, 0.186], ankleL=[-0.0395, 0.1279, -0.2291], ankleR=[-0.0395, 0.1279, 0.2291], tail=[-0.186, 0.7837, 0.0]).items()}
-PAL = dict(fur=0x746a68, fur2=0x625956, fur3=0x857a78, dark=0x4b4442, dark2=0x7a6a63, line=0x1e1a1b, lip=0x4a403d, nose=0x2f2a2a, iris=0xd9b36c, white=0xffffff, ear=0xb39a8e, pale=0xd2bab0, pale2=0x9d8b82, throat=0xa38e83, tailc=0x82766e, claw=0x39322f,
+PAL = dict(fur=0x746a68, fur2=0x625956, fur3=0x857a78, dark=0x4b4442, dark2=0x7a6a63, line=0x1e1a1b, lip=0x8a766c, lip2=0x5f4f47, nose=0x2f2a2a, nose2=0x4b4242, iris=0xcfb383, white=0xffffff, ear=0xb39a8e, pale=0xd6beb3, pale2=0xc6aea2, pale3=0xa8938a, shade=0x8a776e, throat=0xa38e83, throat2=0x917e75, tailc=0x82766e, claw=0x39322f,
            cloth=0x84503f, cloth2=0x744536, hollow=0x3a2018, trim=0x8e5746, linen=0xc4ab9a, linen2=0xb39a88, sash=0x453d3f, sash2=0x3a3335, pants=0x453c39, pants2=0x3a3230, wrap=0xc9b19c, wrap2=0x97826f,
            wood=0x6d4a3a, steel=0xd3cdcb, steel2=0xaaa19f, iron=0x85807f, gold=0x8f7050, red=0x8a4144, red2=0x743639)
 Q = lambda x, y, z, a, c: ((x - 928) / 430, (855 - y) / 430, z / 430, a / 430, c / 430)
@@ -11,7 +11,7 @@ P = wolf_head.P; F = Frame(928, (962, 1000, .35, .95, 224, 198, .917, 0), (891.5
 def torso(M):
     """坎肩：肩头支出来，前后几块大面，下摆往外撇。"""
     c = Cage(P).at(
-        cb0=(862, 178, 0), cb1=(876, 162, 50), st=(912, 158, 62), sf=(940, 170, 60), n0=(969, 186, 0), n1=(962, 184, 34),
+        cb0=(862, 184, 0), cb1=(876, 170, 51), st=(912, 166, 63), sf=(940, 177, 61), n0=(971, 191, 0), n1=(963, 189, 35),
         sh=(911, 198, 127), af1=(942, 215, 100), af2=(957, 253, 84), ua=(937, 300, 76), ab1=(880, 214, 114), ab2=(866, 250, 97), ub=(885, 300, 82),
         cr0=(966, 200, 64), cr1=(985, 254, 70), cr2=(976, 288, 80), ce0=(999, 250, 0), ce1=(1010, 273, 0), ce2=(1005, 302, 0), m1=(998, 284, 40), wf0=(1000, 334, 0), wf1=(988, 332, 56), ws=(930, 338, 74), hf0=(1005, 349, 0), hf1=(988, 350, 58), hs=(918, 347, 84), tf0=(996, 358, 0), tf1=(984, 359, 52), ts=(930, 357, 70),
         bk0=(847, 255, 0), bk1=(853, 209, 80), bk2=(850, 262, 80), bv=(849, 270, 0), bl0=(862, 318, 0), bl1=(866, 318, 56), wb0=(871, 333, 0), wb1=(874, 334, 58), hb0=(864, 348, 0), hb1=(868, 349, 62), tb0=(874, 357, 0), tb1=(878, 358, 54))
@@ -19,14 +19,12 @@ def torso(M):
            'cb0 cb1 bk1', 'cb0 bk1 bv', 'cb1 st sh', 'cb1 sh ab1 bk1', 'bk1 ab1 ab2 bk2', 'bk1 bk2 bv', 'bv bk2 bl1 bl0', 'bk2 ab2 ub bl1', 'bl0 bl1 wb1 wb0', 'bl1 ub ws wb1', 'ua ub ws', 'wf0 wf1 hf1 hf0', 'wf1 ws hs hf1', 'ws wb1 hb1 hs', 'wb0 wb1 hb1 hb0')
     c.face('cloth2', 'hf0 hf1 tf1 tf0', 'hf1 hs ts tf1', 'hs hb1 tb1 ts', 'hb0 hb1 tb1 tb0', 'tf0 tf1 ts tb1 tb0').face('hollow', 'sh af1 af2 ua ub ab2 ab1', 'st sf n1 n0 cb0 cb1')
     V, T, C = c.mesh((925, 270, 0)); p = M.add('vest', np.vstack([V, V * [1, 1, -1]]), np.vstack([T, T[:, ::-1] + len(V)]), np.concatenate([C, C]), b.rigid('torso'))
-    # 领口里先是白衬领，再里头是胸毛
-    F.paint(p, [(868, 160), (893, 186), (930, 225), (962, 271), (984, 236), (985, 205), (978, 160)], 'linen'); F.paint(p, [(904, 160), (927, 206), (959, 240), (974, 208), (974, 160)], 'throat'); kit.tidy(p)
-    cage.band(M, 'under', P, [(900, 160, 74), (934, 168, 62), (958, 186, 46), (980, 216, 24), (992, 246, 4)], [(903, 143, 58), (925, 148, 42), (945, 160, 24), (966, 187, 5), (983, 222, -8)], 'linen', b.rigid('torso'), axis=(925, 0), lift=1, thick=7, mirror=True)
-    back = ([(857, 192, 0), (868, 181, 50), (900, 168, 82)], [(866, 171, 0), (878, 159, 44), (905, 152, 62)])
-    side = ([(938, 178, 74), (966, 200, 60), (988, 234, 34), (996, 256, 18)], [(930, 156, 58), (952, 176, 40), (976, 206, 18), (988, 240, 4)])
-    over = ([(938, 178, 74), (966, 200, 62), (988, 236, 46), (1004, 272, 24), (1004, 304, -14), (996, 340, -62)], [(930, 156, 58), (954, 178, 38), (980, 212, 17), (999, 250, -4), (1004, 284, -36), (992, 330, -72)])
-    cage.band(M, 'collar', P, back[0] + side[0], back[1] + side[1], 'cloth', b.rigid('torso'), axis=(925, 0), lift=2.5, thick=8)
-    f = lambda q: [(x, y, -z) for x, y, z in q]; cage.band(M, 'collar2', P, f(back[0]) + f(over[0]), f(back[1]) + f(over[1]), 'trim', b.rigid('torso'), axis=(925, 0), lift=5, thick=9)
+    # 领口里露出胸毛，一圈白衬领，再外头是坎肩的两条襟：右襟在下，左襟压在上头斜过去
+    F.paint(p, [(868, 160), (893, 186), (930, 225), (962, 271), (984, 236), (985, 205), (978, 160)], 'throat'); kit.tidy(p)
+    W = dict(axis=(925, 0), on=[p]); f = lambda q: [(x, y, -z) for x, y, z in q]; cap = [(857, 197, 0), (868, 188, 50), (900, 176, 82)], [(866, 178, 0), (878, 168, 47), (905, 162, 65)]
+    cage.band(M, 'under', P, [(903, 170, 72), (936, 181, 65), (962, 200, 46), (984, 228, 23), (997, 252, 2)], [(905, 154, 55), (932, 160, 48), (953, 175, 36), (971, 196, 18), (983, 219, 0)], 'linen', b.rigid('torso'), lift=3.5, thick=10, mirror=True, sub=4, **W)
+    cage.band(M, 'collar', P, cap[0] + [(936, 187, 78), (962, 209, 66), (986, 241, 40), (998, 262, 20)], cap[1] + [(931, 166, 63), (956, 189, 50), (979, 217, 28), (997, 248, 4)], 'cloth', b.rigid('torso'), lift=6, thick=12, **W)
+    cage.band(M, 'collar2', P, f(cap[0]) + f([(936, 187, 78), (962, 209, 66), (988, 243, 48), (1004, 276, 24), (1004, 306, -14), (996, 340, -62)]), f(cap[1]) + f([(931, 166, 63), (956, 189, 50), (981, 219, 26), (999, 253, -4), (1004, 286, -36), (992, 331, -72)]), 'trim', b.rigid('torso'), lift=9, thick=13, **W)
 def build():
     M = kit.Mesh(); wolf_head.build(M); torso(M)
     d.neck(M, J, [(-.04, 1.44, .085, .12), (-.04, 1.53, .085, .11), (-.01, 1.62, .085, .09)], color='fur2', n=8)

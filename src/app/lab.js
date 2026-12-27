@@ -45,8 +45,10 @@ async function people() {
     env.layout([7.5, 4.2]);
     stage.scene.add(env.group, buildGround(B, new Array(B.n).fill(0), env.pal, 21).group);
   } else {
-    stage.setMood({ ...SCENES.yard.mood, near: 60, far: 90, cloud: 0, leaf: 0, vig: 0.1 }, 'yard');
-    stage.scene.add(solid(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), matte(0xa3928b), { cast: false }));
+    const flat = 0xa3928b; // art=1：照设计稿打光：灰底，光从左上前方来，不加别的颜色
+    const art = q.get('art') && { sun: 0xfff1f0, power: 3.2, from: [-5, 8, 7], fill: 0.86, bounce: 0x9a8a82, front: [0xffffff, 0], sky: { top: flat, mid: flat, glow: flat, at: [0, 3, -14], disk: 0, cloud: [0, 0, 0, 0], lit: flat, dark: flat }, fog: flat, sunFog: [flat, 0], rim: [0xffffff, 0.1], pen: [0, 0, 0], contrast: 1.06, sat: 1.16, bloom: 0, exposure: 1, key: [0xffffff, 0.2], low: [1, 1, 1], high: [1, 1, 1] };
+    stage.setMood({ ...SCENES.yard.mood, near: 60, far: 90, cloud: 0, leaf: 0, vig: 0.1, ...art }, 'yard');
+    if (!art) stage.scene.add(solid(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), matte(0xa3928b), { cast: false }));
   }
   const who = (q.get('who') ?? Object.keys(LOOKS).slice(3).join(',')).split(',');
   const cols = num('cols', Math.min(6, who.length));
@@ -58,6 +60,7 @@ async function people() {
     f.root.position.set(((i % cols) - (n - 1) / 2) * gap, 0, (r - (rows - 1) / 2) * row);
     f.root.rotation.y = (num('a', 300) * Math.PI) / 180;
     stage.scene.add(f.root);
+    if (q.get('rest')) return; // rest=1：不摆姿势，捏的时候什么样就什么样
     const an = new Animator(f);
     if (q.get('guard')) an.guard(0);
     an.update(0.3);
@@ -65,7 +68,7 @@ async function people() {
   });
   stage.pitch = num('pitch', 40);
   stage.camera.fov = num('fov', 24);
-  stage.place(new THREE.Vector3(0, num('y', 0.9), 0), num('dist', 26) / num('zoom', 1));
+  stage.place(new THREE.Vector3(num('x', 0), num('y', 0.9), 0), num('dist', 26) / num('zoom', 1));
   stage.scene.fog.near = num('dist', 26) + 8;
   stage.scene.fog.far = num('dist', 26) + 66;
   stage.sun.shadow.camera.left = -9; stage.sun.shadow.camera.right = 9; stage.sun.shadow.camera.top = 9; stage.sun.shadow.camera.bottom = -9;

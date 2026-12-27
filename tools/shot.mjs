@@ -55,6 +55,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push('[pageerror] ' + e.message + '\n' + String(e.stack ?? '').split('\n').slice(0, 6).join('\n')));
   await page.goto(`http://127.0.0.1:${server.address().port}/${target}`);
+  await page.waitForFunction(() => window.__ready, null, { timeout: 60000 }).catch(() => {}); // 页面说好了再拍
   await page.waitForTimeout(Number(wait));
   await page.screenshot({ path: outFile });
   if (errors.length) console.log(errors.slice(0, 12).join('\n'));

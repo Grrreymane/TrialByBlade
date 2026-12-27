@@ -2,7 +2,7 @@
 import numpy as np, kit, dress as d, body as b, tiger_head, cage
 from cage import Cage
 J = {k: np.array(v) for k, v in dict(neck=[0.0302, 1.5731, 0.0], torso=[0.0, 0.867, 0.0], body=[0.0, 0.807, 0.0], shoulderL=[-0.0907, 1.407, -0.3326], shoulderR=[-0.0907, 1.407, 0.3326], elbowL=[-0.0512, 1.0512, -0.4442], elbowR=[-0.0512, 1.0512, 0.4442], wristL=[-0.0023, 0.8465, -0.514], wristR=[-0.0023, 0.8465, 0.514], hipL=[0.0, 0.807, -0.1442], hipR=[0.0, 0.807, 0.1442], kneeL=[-0.0116, 0.4535, -0.2233], kneeR=[-0.0116, 0.4535, 0.2233], ankleL=[-0.0279, 0.1279, -0.293], ankleR=[-0.0279, 0.1279, 0.293], tail=[-0.2442, 0.7395, 0.0]).items()}
-PAL = dict(fur=0xd9c1b3, fur2=0xb09b8f, dark=0x5d5150, line=0x1f1a1c, nose=0x80504a, iris=0xdca458, white=0xffffff, ear=0x9c8279, claw=0x3a3234,
+PAL = dict(fur=0xd9c1b3, fur2=0xb09b8f, fur3=0xc6afa2, brow=0x8f7e75, dark=0x5d5150, line=0x1f1a1c, nose=0x6a463d, nose2=0x87594e, nostril=0x2b2020, lip=0x6a5850, iris=0xcf9d58, white=0xffffff, ear=0x9c8279, claw=0x3a3234,
            cloth=0x4a475e, cloth2=0x403d50, hollow=0x201f29, trim=0xd6bfb1, sash=0x7d413d, sash2=0x6b3532, pants=0x3b494a, pants2=0x323f40, wrap=0xcfb7a7, wrap2=0x9d877b, steel=0xd3cdcb, steel2=0xaaa19f, gold=0xb08c56, grip=0x46332f)
 TAIL = [(-.20, .86, 0, .050), (-.285, .76, 0, .052), (-.375, .62, 0, .057), (-.50, .545, 0, .060), (-.62, .50, 0, .061), (-.695, .41, 0, .062), (-.685, .31, 0, .060), (-.63, .255, 0, .048), (-.60, .24, 0, .02)]
 P = F = tiger_head.P  # 头和身子在三张原画里是同一个镜头
@@ -19,9 +19,10 @@ def torso(M):
     P.paint(p, [(330, 150), (412, 207), (455, 257), (477, 276), (493, 237), (560, 150)], 'fur2'); kit.tidy(p)
     neck = ([(314, 176, 0), (331, 172, 64), (350, 167, 95), (394, 160, 100)], [(322, 151, 0), (338, 148, 54), (356, 146, 80), (398, 140, 84)])
     front = ([(440, 178, 76), (471, 200, 51), (497, 232, 24), (509, 252, 8)], [(430, 152, 66), (456, 166, 37), (480, 206, 0), (493, 226, -18)])
-    over = ([(440, 178, 76), (482, 214, 58), (498, 238, 46), (505, 256, 34), (512, 289, 13), (508, 309, -20), (499, 332, -60)], [(430, 152, 66), (464, 180, 40), (492, 224, 17), (507, 252, -8), (513, 276, -26), (510, 297, -42), (499, 330, -62)])
-    cage.band(M, 'collar', P, neck[0] + front[0], neck[1] + front[1], 'trim', b.rigid('torso'), lift=3, thick=8)
-    f = lambda q: [(x, y, -z) for x, y, z in q]; cage.band(M, 'collar2', P, f(neck[0]) + f(over[0]), f(neck[1]) + f(over[1]), 'trim', b.rigid('torso'), lift=6, thick=9)
+    low = ([(314, 176, 0), (331, 173, 64), (350, 171, 95), (394, 170, 100)], [(322, 151, 0), (338, 150, 54), (356, 152, 81), (398, 152, 86)])
+    over = ([(440, 184, 76), (482, 214, 58), (498, 238, 46), (505, 256, 34), (512, 289, 13), (508, 309, -20), (499, 332, -60)], [(430, 161, 67), (464, 185, 41), (492, 224, 17), (507, 252, -8), (513, 276, -26), (510, 297, -42), (499, 330, -62)])
+    cage.band(M, 'collar', P, neck[0] + front[0], neck[1] + front[1], 'trim', b.rigid('torso'), lift=5, thick=9, on=[p])
+    f = lambda q: [(x, y, -z) for x, y, z in q]; cage.band(M, 'collar2', P, f(low[0]) + f(over[0]), f(low[1]) + f(over[1]), 'trim', b.rigid('torso'), lift=6.5, thick=10, on=[p])
 def build():
     M = kit.Mesh(); tiger_head.build(M)
     d.neck(M, J, [(-.05, 1.44, .15, .15), (-.02, 1.56, .135, .14), (.05, 1.68, .12, .13)], color='fur2', n=8)
