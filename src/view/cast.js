@@ -30,7 +30,7 @@ const hang = (fig, bone, key, make, at = [0, 0, 0]) => {
 const arms = (kind, k) => (fig, at) => {
   const info = {};
   const geo = shape(`arms|${kind}|${k ?? ''}`, () => {
-    const c = new Clay(5);
+    const c = new Clay(5).as('cloth');
     const r = ARMS[kind](c, k);
     const g = c.geo();
     g.userData = r;
@@ -55,15 +55,15 @@ const wear = (o) => (fig) => {
     hang(fig, 'head', `head|${kind}|${JSON.stringify(opt ?? 0)}|${k}|${JSON.stringify(o.hat ?? 0)}`, () => {
       const c = new Clay(3);
       HEADS[kind](c, opt);
-      if (o.hat) HATS[o.hat[0]](c, o.hat[1]);
+      if (o.hat) HATS[o.hat[0]](c.as(o.hat[0] === 'straw' ? 'leaf' : 'cloth'), o.hat[1]);
       return c.geo(k, o.headAt ?? [0, 0, 0]);
     });
-  } else if (o.hat) hang(fig, 'head', `hat|${JSON.stringify(o.hat)}`, () => { const c = new Clay(3); HATS[o.hat[0]](c, o.hat[1]); return c.geo(1); });
+  } else if (o.hat) hang(fig, 'head', `hat|${JSON.stringify(o.hat)}`, () => { const c = new Clay(3).as(o.hat[0] === 'straw' ? 'leaf' : 'cloth'); HATS[o.hat[0]](c, o.hat[1]); return c.geo(1); });
   const S = { x: j.shoulderR.position.x, y: j.shoulderR.position.y, z: Math.abs(j.shoulderR.position.z) };
-  for (const [name, opt] of o.gear ?? []) hang(fig, 'torso', `gear|${name}|${JSON.stringify(opt ?? 0)}|${S.y.toFixed(3)}|${S.z.toFixed(3)}`, () => { const c = new Clay(9); GEAR[name](c, S, opt); return c.geo(); });
+  for (const [name, opt] of o.gear ?? []) hang(fig, 'torso', `gear|${name}|${JSON.stringify(opt ?? 0)}|${S.y.toFixed(3)}|${S.z.toFixed(3)}`, () => { const c = new Clay(9).as({ shell: 'bone', basket: 'leaf' }[name] ?? 'cloth'); GEAR[name](c, S, opt); return c.geo(); });
   if (o.shield) {
     // 盾挡在身前偏左
-    const m = hang(fig, 'torso', 'shield', () => shield(new Clay(4)).geo(1.05), [0.36, S.y - 0.3, -0.2]);
+    const m = hang(fig, 'torso', 'shield', () => shield(new Clay(4).as('lacquer')).geo(1.05), [0.36, S.y - 0.3, -0.2]);
     m.rotation.set(0, -1.25, 0.1, 'YXZ');
   }
   if (o.cape) {
@@ -72,7 +72,7 @@ const wear = (o) => (fig) => {
     j.cloak.position.set(S.x - 0.13, S.y + 0.02, 0);
     j.torso.add(j.cloak);
     const geo = shape(`cape|${o.cape}|${S.z.toFixed(3)}`, () => {
-      const c = new Clay(8);
+      const c = new Clay(8).as('cloth');
       const rows = [[0, S.z * 0.72, 0], [-0.3, S.z * 1.1, -0.09], [-0.68, S.z * 1.3, -0.12], [-1.02, S.z * 1.42, -0.2]];
       const n = 6;
       const p = (r, k) => new THREE.Vector3(rows[r][2] - (k % 2 ? 0.05 : 0) * (r ? 1 : 0.3), rows[r][0] - (r === 3 ? (k % 2 ? 0.07 : 0) : 0), (k / n - 0.5) * 2 * rows[r][1]);

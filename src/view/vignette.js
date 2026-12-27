@@ -1,62 +1,112 @@
 // 不打架的时候：首页三个人站成一排，客栈生着火，掌柜、郎中、乞丐站在你对面。用的是同一个台子、同一批人。
-import { THREE, mulberry, solid, matte, weld, block, boulder } from './mat.js';
+import { THREE, mulberry, solid, matte, weld, block, boulder, jitter } from './mat.js';
 import { buildGround } from './ground.js';
-import { grass } from './props.js';
+import { grass } from './trees.js';
+import { flame, halo } from './vista.js';
+import { nightOf } from './scenes.js';
 import { Actor } from './actor.js';
 import { board } from '../game/hex.js';
 import { SHEATH } from './poses.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** 小物件。 */
+const VC = () => matte(0xffffff, { vc: true });
+const cyl = (r0, r1, h, n = 8) => new THREE.CylinderGeometry(r1, r0, h, n);
+
+/** 小物件。返回一个每帧调的函数（要动的才有）。 */
 const PROPS = {
   fire(g, fx) {
-    const p = [];
-    for (let i = 0; i < 7; i++) p.push([boulder(mulberry(i + 1), 0.16, 0.14, 0.16), 0x7f746d, { at: [Math.cos((i / 7) * 6.28) * 0.42, 0, Math.sin((i / 7) * 6.28) * 0.42] }]);
-    for (let i = 0; i < 4; i++) p.push([new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5).rotateZ(1.2), 0x4a3428, { at: [0, 0.12, 0], rot: [0, (i / 4) * 3.14, 0] }]);
-    g.add(solid(weld(p), matte(0xffffff, { vc: true })));
-    const l = new THREE.PointLight(0xff9a4a, 26, 9, 1.6);
-    l.position.set(0, 0.9, 0);
+    const rng = mulberry(5), p = [];
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rng() * 0.2; p.push([boulder(rng, 1, 0.8, 1), 0x7f746d, { at: [Math.cos(a) * 0.46, -0.02, Math.sin(a) * 0.46], scale: 0.13 + rng() * 0.06, rot: [0, rng() * 6, 0], kind: 'rock' }]); }
+    // 柴搭成一个尖锥
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.3; p.push([cyl(0.055, 0.04, 0.78, 6).rotateX(0.95).rotateY(-a + Math.PI / 2), 0x4a3428, { at: [Math.cos(a) * 0.17, 0.2, Math.sin(a) * 0.17], kind: 'bark' }]); }
+    p.push([cyl(0.3, 0.3, 0.05, 10), 0x1c1614, { at: [0, 0.01, 0], kind: 'soil' }]);
+    g.add(solid(weld(p), VC()));
+    const coals = [];
+    for (let i = 0; i < 9; i++) coals.push([boulder(rng, 1, 0.7, 1), 0xff5a1c, { at: [(rng() - 0.5) * 0.36, 0.03, (rng() - 0.5) * 0.36], scale: 0.055 }]);
+    g.add(solid(weld(coals, { kind: 'plain' }), matte(0xffffff, { vc: true, glow: 0xffffff, power: 2.6 }), { cast: false }));
+    const f = flame({ w: 0.86, h: 1.25 });
+    f.position.y = 0.06;
+    const a = halo(0xff8a3a, 5.2, 0.42);
+    a.position.y = 0.6;
+    g.add(f, a);
+    const l = new THREE.PointLight(0xff8c3c, 30, 11, 1.5);
+    l.position.set(0, 0.95, 0.1);
     g.add(l);
     return (dt, t) => {
-      l.intensity = 24 + Math.sin(t * 13) * 3 + Math.sin(t * 7.3) * 4;
-      if (Math.random() < dt * 26) fx.bits.add({ k: 2, x: g.position.x + (Math.random() - 0.5) * 0.3, y: 0.22, z: g.position.z + (Math.random() - 0.5) * 0.3, vy: 1.5 + Math.random(), g: -0.6, s: 0.17, grow: -0.75, a: 0.95, life: 0.6, c: Math.random() < 0.5 ? 0xffb347 : 0xff7a2a });
-      if (Math.random() < dt * 5) fx.bits.add({ k: 1, x: g.position.x, y: 0.5, z: g.position.z, vx: (Math.random() - 0.5) * 1.2, vy: 2.4, vz: (Math.random() - 0.5) * 1.2, g: -0.5, s: 0.035, life: 1, c: 0xffc070 });
+      const k = 1 + Math.sin(t * 13) * 0.07 + Math.sin(t * 7.3 + 1) * 0.1 + Math.sin(t * 23) * 0.04;
+      l.intensity = 30 * k;
+      l.position.x = Math.sin(t * 9) * 0.05;
+      a.material.opacity = 0.42 * k;
+      if (Math.random() < dt * 9) fx.bits.add({ k: 1, x: g.position.x + (Math.random() - 0.5) * 0.3, y: 0.5, z: g.position.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.7, vy: 1.6 + Math.random() * 1.6, vz: (Math.random() - 0.5) * 0.7, g: -0.5, drag: 0.6, s: 0.022, life: 1.5, c: 0xffa850 });
     };
   },
   stall(g) {
-    const w = 0x7a5341, r = 0x9c3a2e, c = 0xe3d3b0;
-    const p = [[block(2.6, 0.12, 1.0, 0.02), w, { at: [0, 0.92, 0] }], [block(2.5, 0.8, 0.08, 0.02), 0x5f3f32, { at: [0, 0.48, 0.44] }]];
-    for (const x of [-1.2, 1.2]) for (const z of [-0.42, 0.42]) p.push([block(0.1, 2.5, 0.1, 0.02), w, { at: [x, 1.25, z] }]);
-    for (let i = 0; i < 7; i++) p.push([block(0.42, 0.05, 1.5, 0.01), i % 2 ? c : r, { at: [-1.26 + i * 0.42, 2.52, 0.1], rot: [0.28, 0, 0] }]);
-    p.push([new THREE.CylinderGeometry(0.16, 0.2, 0.34, 8), 0x9a5b3a, { at: [-0.8, 1.15, 0] }], [new THREE.CylinderGeometry(0.17, 0.17, 0.08, 8), r, { at: [-0.8, 1.34, 0] }]);
-    p.push([new THREE.CylinderGeometry(0.14, 0.18, 0.28, 8), 0x7d4630, { at: [-0.42, 1.12, 0.1] }], [block(0.5, 0.1, 0.36, 0.02), 0x3f5f6a, { at: [0.3, 1.03, 0] }], [block(0.44, 0.09, 0.32, 0.02), 0xb08a4a, { at: [0.32, 1.13, 0.02], rot: [0, 0.2, 0] }], [new THREE.IcosahedronGeometry(0.17, 0), 0x8d95a0, { at: [0.88, 1.12, 0] }]);
-    g.add(solid(weld(p), matte(0xffffff, { vc: true })));
+    const w = 0x7a5341, r = 0x9c3a2e, c = 0xe3d3b0, W = { kind: 'wood' };
+    const p = [[block(2.6, 0.12, 1.0, 0.02), w, { at: [0, 0.92, 0], ...W }], [block(2.5, 0.8, 0.08, 0.02), 0x5f3f32, { at: [0, 0.48, 0.44], ...W }]];
+    for (let i = 0; i < 6; i++) p.push([block(0.03, 0.8, 0.1, 0.01), 0x4a3026, { at: [-1.05 + i * 0.42, 0.48, 0.45], ...W }]);
+    for (const x of [-1.2, 1.2]) for (const z of [-0.42, 0.42]) p.push([block(0.1, 2.5, 0.1, 0.02), w, { at: [x, 1.25, z], ...W }]);
+    p.push([block(2.7, 0.09, 0.09, 0.02), w, { at: [0, 2.42, 0.42], ...W }]);
+    for (let i = 0; i < 7; i++) { p.push([block(0.42, 0.05, 1.5, 0.01), i % 2 ? c : r, { at: [-1.26 + i * 0.42, 2.58, 0.1], rot: [0.28, 0, 0], kind: 'cloth' }], [block(0.4, 0.22, 0.03, 0.01), i % 2 ? c : r, { at: [-1.26 + i * 0.42, 2.27, 0.83], kind: 'cloth' }]); }
+    // 酒坛、书、刀、灯笼
+    for (const [x, z, k, q] of [[-0.95, 0.05, 1, 0x9a5b3a], [-0.6, -0.12, 0.8, 0x7d4630]]) p.push([cyl(0.13 * k, 0.19 * k, 0.2 * k), q, { at: [x, 0.98 + 0.1 * k, z], kind: 'glaze' }], [cyl(0.19 * k, 0.12 * k, 0.16 * k), q, { at: [x, 0.98 + 0.28 * k, z], kind: 'glaze' }], [cyl(0.14 * k, 0.13 * k, 0.07 * k), r, { at: [x, 0.98 + 0.39 * k, z], kind: 'cloth' }]);
+    p.push([block(0.46, 0.09, 0.34, 0.015), 0x3f5f6a, { at: [-0.05, 1.025, 0.1], kind: 'cloth' }], [block(0.42, 0.08, 0.3, 0.015), 0xb08a4a, { at: [-0.04, 1.11, 0.1], rot: [0, 0.22, 0], kind: 'cloth' }]);
+    p.push([block(0.86, 0.035, 0.07, 0.01), 0xd8dce2, { at: [0.72, 1.0, 0.16], rot: [0, 0.14, 0], kind: 'steel' }], [block(0.24, 0.05, 0.06, 0.012), 0x3a2a24, { at: [0.2, 1.0, 0.24], rot: [0, 0.14, 0], kind: 'leather' }], [block(0.05, 0.07, 0.15, 0.012), 0xd8ae5c, { at: [0.32, 1.0, 0.22], rot: [0, 0.14, 0], kind: 'gold' }]);
+    p.push([new THREE.IcosahedronGeometry(0.13, 1), 0x5f8a6a, { at: [0.95, 1.1, -0.18], kind: 'glaze' }], [cyl(0.05, 0.08, 0.05), 0x3a2a24, { at: [0.95, 0.99, -0.18], ...W }]);
+    g.add(solid(weld(p, { sink: 0.7 }), VC()));
+    for (const x of [-1.0, 1.0]) {
+      g.add(solid(weld([[new THREE.IcosahedronGeometry(0.15, 1).scale(1, 0.9, 1), 0xd8280f, { at: [x, 1.98, 0.72] }]], { kind: 'plain' }), matte(0xffffff, { vc: true, glow: 0xffffff, power: 1.5 }), { cast: false }));
+      const a = halo(0xff7a3a, 1.5, 0.3);
+      a.position.set(x, 1.98, 0.74);
+      g.add(a);
+    }
+    const l = new THREE.PointLight(0xffa050, 7, 5, 1.6);
+    l.position.set(0, 1.8, 0.5);
+    g.add(l);
   },
   altar(g) {
-    const p = [[block(1.5, 0.9, 0.7, 0.03), 0x7a3528, { at: [0, 0.45, 0] }], [block(1.7, 0.1, 0.85, 0.02), 0xc79a45, { at: [0, 0.94, 0] }], [new THREE.CylinderGeometry(0.13, 0.11, 0.42, 7), 0xa9793f, { at: [-0.35, 1.2, 0] }], [new THREE.CylinderGeometry(0.2, 0.15, 0.2, 7), 0x5d5f68, { at: [0.3, 1.09, 0] }]];
-    for (let i = 0; i < 6; i++) p.push([block(0.025, 0.4, 0.03, 0.005), 0xd9c08a, { at: [-0.4 + (i % 3) * 0.05, 1.42, -0.04 + Math.floor(i / 3) * 0.08], rot: [(i - 3) * 0.05, 0, (i - 2.5) * 0.09] }]);
-    for (let i = 0; i < 3; i++) p.push([new THREE.CylinderGeometry(0.01, 0.01, 0.4, 4), 0x9c3a2e, { at: [0.24 + i * 0.06, 1.36, 0] }]);
-    g.add(solid(weld(p), matte(0xffffff, { vc: true })));
+    const p = [[block(1.5, 0.9, 0.7, 0.03), 0x7a3528, { at: [0, 0.45, 0], kind: 'lacquer' }], [block(1.7, 0.1, 0.85, 0.02), 0xc79a45, { at: [0, 0.94, 0], kind: 'gold' }], [block(1.2, 0.5, 0.04, 0.01), 0xb8862f, { at: [0, 0.5, 0.35], kind: 'cloth' }], [cyl(0.11, 0.13, 0.42, 9), 0x8a6a3a, { at: [-0.38, 1.2, 0], kind: 'wood' }]];
+    // 香炉
+    p.push([cyl(0.14, 0.21, 0.16, 9), 0x8a7a5a, { at: [0.3, 1.13, 0], kind: 'gold' }], [cyl(0.22, 0.22, 0.03, 9), 0x8a7a5a, { at: [0.3, 1.22, 0], kind: 'gold' }], [cyl(0.19, 0.19, 0.02, 9), 0x5a5048, { at: [0.3, 1.235, 0], kind: 'soil' }]);
+    for (let i = 0; i < 7; i++) p.push([block(0.028, 0.42, 0.03, 0.005), 0xd9c08a, { at: [-0.44 + (i % 3) * 0.055, 1.44, -0.05 + Math.floor(i / 3) * 0.05], rot: [(i - 3) * 0.05, 0, (i - 3) * 0.08], kind: 'wood' }]);
+    for (let i = 0; i < 3; i++) p.push([cyl(0.01, 0.01, 0.4, 4), 0x9c3a2e, { at: [0.24 + i * 0.06, 1.4, 0], kind: 'plain' }]);
+    for (const s of [-1, 1]) p.push([cyl(0.06, 0.05, 0.05), 0xc79a45, { at: [s * 0.68, 1.01, 0], kind: 'gold' }], [cyl(0.03, 0.03, 0.2, 7), 0xc23a2c, { at: [s * 0.68, 1.12, 0], kind: 'plain' }]);
+    g.add(solid(weld(p, { sink: 0.7 }), VC()));
+    for (const s of [-1, 1]) { const f = flame({ w: 0.09, h: 0.2, power: 3 }), a = halo(0xffa850, 1.1, 0.4); f.position.set(s * 0.68, 1.21, 0); a.position.set(s * 0.68, 1.28, 0); g.add(f, a); }
+    const l = new THREE.PointLight(0xffa050, 6, 4, 1.6);
+    l.position.set(0, 1.5, 0.5);
+    g.add(l);
   },
   cliffwall(g) {
-    const rng = mulberry(4);
-    const p = [];
-    for (let i = 0; i < 9; i++) p.push([boulder(rng, 1.1, 1.7 + rng(), 0.7), 0x8a7f78, { at: [-2.4 + i * 0.6, 0, (rng() - 0.5) * 0.3] }]);
-    p.push([block(0.07, 2.6, 0.12, 0.01), 0x2b2624, { at: [0.1, 1.5, 0.74], rot: [0, 0, 0.7] }], [block(0.05, 1.5, 0.12, 0.01), 0x2b2624, { at: [0.55, 1.2, 0.72], rot: [0, 0, 0.62] }]);
-    g.add(solid(weld(p), matte(0xffffff, { vc: true })));
+    const rng = mulberry(4), p = [];
+    for (let i = 0; i < 11; i++) p.push([boulder(rng, 1, 1.5 + rng() * 0.9, 0.75), jitter(rng, 0x8a7f78, 0.03), { at: [-2.7 + i * 0.54, -0.1, (rng() - 0.5) * 0.35 - Math.abs(i - 5) * 0.05], scale: 1.05, rot: [0, (rng() - 0.5) * 0.7, 0], kind: 'rock' }]);
+    g.add(solid(weld(p, { sink: 0.6 }), VC()));
+    // 剑痕：几道斜着劈进去的亮口子
+    const cut = [], deep = [];
+    for (const [x, y, l, a] of [[0.1, 1.45, 2.3, 0.72], [0.62, 1.15, 1.35, 0.6], [-0.55, 1.25, 1.1, -0.5]]) {
+      deep.push([new THREE.OctahedronGeometry(1, 0), 0x2a2422, { at: [x, y, 0.84], rot: [0.06, 0, a], scale: [0.075, l / 2, 0.06] }]);
+      cut.push([new THREE.OctahedronGeometry(1, 0), 0xbfeaff, { at: [x, y, 0.88], rot: [0.06, 0, a], scale: [0.02, l * 0.46, 0.05] }]);
+    }
+    g.add(solid(weld(deep, { kind: 'plain' }), VC()));
+    g.add(solid(weld(cut, { kind: 'plain' }), matte(0xffffff, { vc: true, glow: 0xffffff, power: 1.1 }), { cast: false }));
+    const a = halo(0x9fe0ff, 3.2, 0.16);
+    a.position.set(0.1, 1.4, 1.0);
+    g.add(a);
   },
   grave(g) {
     const rng = mulberry(9);
-    const p = [[boulder(rng, 1.25, 0.9, 1.0), 0x7b6b55, { at: [0, 0, -0.5] }], [block(0.8, 1.15, 0.2, 0.05), 0x8f8781, { at: [0, 0.57, 0.35] }], [block(0.06, 1.1, 0.14, 0.01), 0x8a6a4f, { at: [0.72, 0.55, 0.5], rot: [0.1, 0, -0.2] }], [block(0.34, 0.07, 0.09, 0.01), 0x5f4a3a, { at: [0.79, 0.86, 0.45], rot: [0.1, 0, -0.2] }], [block(0.05, 0.3, 0.05, 0.01), 0x4a3326, { at: [0.83, 1.04, 0.43], rot: [0.1, 0, -0.2] }]];
-    g.add(solid(weld(p), matte(0xffffff, { vc: true })));
+    const p = [[boulder(rng, 1.25, 0.9, 1.0), 0x6b5b45, { at: [0, 0, -0.5], kind: 'soil' }], [block(0.8, 1.15, 0.2, 0.05), 0x8f8781, { at: [0, 0.57, 0.35], rot: [-0.05, 0, 0.03] }], [block(1.0, 0.14, 0.4, 0.04), 0x837a74, { at: [0, 0.05, 0.36] }]];
+    // 插在土里的一把旧剑，系着红布
+    p.push([block(0.07, 1.0, 0.02, 0.008), 0xc8ccd2, { at: [0.72, 0.5, 0.5], rot: [0.1, 0, -0.2], kind: 'iron' }], [block(0.32, 0.06, 0.08, 0.01), 0xb8924a, { at: [0.82, 1.0, 0.55], rot: [0.1, 0, -0.2], kind: 'gold' }], [block(0.05, 0.27, 0.05, 0.01), 0x4a3326, { at: [0.853, 1.16, 0.566], rot: [0.1, 0, -0.2], kind: 'leather' }], [block(0.13, 0.36, 0.015, 0.005), 0xa8322a, { at: [0.95, 0.94, 0.58], rot: [0.1, 0.2, 0.25], kind: 'cloth' }]);
+    g.add(solid(weld(p, { sink: 0.65 }), VC()));
+    g.add(grass(rng, Array.from({ length: 12 }, () => { const a = rng() * 6.283; return [Math.cos(a) * (1.1 + rng() * 0.3), -0.04, -0.4 + Math.sin(a) * (0.9 + rng() * 0.3), 1.3 + rng()]; }), 0x7f8a48));
   },
   table(g) {
-    const p = [[new THREE.CylinderGeometry(0.75, 0.75, 0.09, 10), 0x7a5341, { at: [0, 0.78, 0] }], [new THREE.CylinderGeometry(0.1, 0.24, 0.76, 7), 0x5f3f32, { at: [0, 0.38, 0] }], [new THREE.CylinderGeometry(0.2, 0.13, 0.13, 8, 1, true), 0xe9dcc4, { at: [0, 0.89, 0] }]];
-    for (const [x, z, a] of [[0.05, 0.03, 0.4], [-0.06, -0.02, 1.1]]) p.push([block(0.08, 0.08, 0.08, 0.012), 0xf4efe2, { at: [x, 0.88, z], rot: [0.3, a, 0.2] }]);
-    for (let i = 0; i < 5; i++) p.push([new THREE.CylinderGeometry(0.05, 0.05, 0.025, 7), 0xd2a84c, { at: [0.4 + (i % 2) * 0.05, 0.84 + i * 0.025, 0.2 - (i % 3) * 0.03] }]);
-    const w = matte(0xffffff, { vc: true, side: THREE.DoubleSide });
-    g.add(solid(weld(p), w));
+    const p = [[cyl(0.75, 0.75, 0.09, 12), 0x7a5341, { at: [0, 0.78, 0], kind: 'wood' }], [cyl(0.24, 0.1, 0.76, 8), 0x5f3f32, { at: [0, 0.38, 0], kind: 'wood' }], [cyl(0.4, 0.36, 0.06, 8), 0x5f3f32, { at: [0, 0.03, 0], kind: 'wood' }], [cyl(0.12, 0.2, 0.13, 10), 0xe9dcc4, { at: [0, 0.89, 0], kind: 'glaze' }]];
+    for (const [x, z, a] of [[0.05, 0.03, 0.4], [-0.06, -0.02, 1.1]]) p.push([block(0.08, 0.08, 0.08, 0.012), 0xf4efe2, { at: [x, 0.98, z], rot: [0.3, a, 0.2], kind: 'bone' }]);
+    for (let i = 0; i < 9; i++) p.push([cyl(0.05, 0.05, 0.02, 9), 0xd2a84c, { at: [0.42 + (i % 3) * 0.085 - 0.04, 0.835 + Math.floor(i / 3) * 0.021, 0.2 - (i % 2) * 0.05], kind: 'gold' }]);
+    p.push([cyl(0.045, 0.06, 0.14, 8), 0x3f6a70, { at: [-0.45, 0.89, 0.15], kind: 'glaze' }]);
+    g.add(solid(weld(p, { sink: 0.7 }), VC()));
   },
 };
 
@@ -75,7 +125,8 @@ export class Vignette {
     this.set?.removeFromParent();
     this.set = null;
     this.stage.cine = null;
-    this.stage.dim(1);
+    if (this.dark) this.stage.setMood(this.view.env.mood, this.view.scene);
+    this.dark = false;
   }
   /** 铺一块地，人和东西往上放。 */
   floor(scene) {
@@ -131,7 +182,7 @@ export class Vignette {
   }
   frameTitle() {
     const p = this.stage.portrait;
-    this.stage.cine = p ? { target: V(0, 0.75, 0.2), dist: 27, pitch: 17, yaw: 0 } : { target: V(1.75, 1.12, 0.2), dist: 15.2, pitch: 13.5, yaw: -7 };
+    this.stage.cine = p ? { target: V(0, 2.6, 0.2), dist: 20, pitch: 4, yaw: 0, fov: 34 } : { target: V(1.35, 2.1, 0.2), dist: 11.6, pitch: 2.5, yaw: 4, fov: 34 };
   }
   choose(k, quiet = false) {
     for (const [id, a] of Object.entries(this.heroes)) {
@@ -156,7 +207,7 @@ export class Vignette {
       zhong: { npc: null, props: [['grave', 1.1, -0.5, -0.3]], me: [-0.6, 0.7, 0.5] },
       yao: { npc: ['yi', 1.2, 0.0, Math.PI + 0.3], props: [], me: [-0.9, 0.5, 0.2] },
     }[kind];
-    if (kind === 'rest') this.stage.dim(0.42);
+    if ((this.dark = kind === 'rest')) this.stage.setMood(nightOf(this.view.env.mood), scene + '夜');
     const me = this.put(hero, ...this.to(...S.me));
     me.hero = true;
     this.me = me;
@@ -168,7 +219,7 @@ export class Vignette {
   frameScene() {
     const p = this.stage.portrait;
     const low = this.kind === 'shop' || this.kind === 'rest'; // 这两页的面板高，人往上挪
-    this.stage.cine = p ? { target: V(0.35, low ? -1.75 : -0.75, 0.1), dist: 21, pitch: 23, yaw: -6 } : { target: V(2.5, 0.72, 0), dist: 14.5, pitch: 19, yaw: -9 };
+    this.stage.cine = p ? { target: V(0.35, low ? -0.6 : 0.4, 0.1), dist: 15.5, pitch: 10, yaw: -5, fov: 36 } : { target: V(2.45, 1.5, 0), dist: 10.8, pitch: 8, yaw: -7, fov: 34 };
   }
   relayout() {
     if (!this.set) return;

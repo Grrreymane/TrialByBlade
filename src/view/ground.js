@@ -1,6 +1,7 @@
 // 地面：一整片不规则石板（泰森多边形）。棋盘的格子就是正中那几十块，形状跟着六角格走，边角略有出入；
 // 外圈的石板更大、更旧、低一点。缝里有土，缝口长青苔。标格子用的那层颜色也在这里（一次画完，改颜色只动 uniform）。
-import { THREE, dress, mulberry, jitter, noise2, solid } from './mat.js';
+import { THREE, dress, mulberry, jitter, solid, at, many, matte, boulder } from './mat.js';
+import { leafGeo } from './trees.js';
 
 const clip = (poly, px, pz, nx, nz) => {
   const out = [];
@@ -71,62 +72,73 @@ function inset(poly, k) {
 }
 const area = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 
-let grainTex = null;
-/** 石头表面的细纹：几层能无缝拼接的噪声，冷暖略有不同。 */
-function grain() {
-  if (grainTex) return grainTex;
-  const N = 256;
-  const n1 = noise2(11), n2 = noise2(23), n3 = noise2(37);
-  const tile = (f, x, y, k) => {
-    // 四角混合，拼接处不露缝
-    const u = x / N, v = y / N;
-    const a = f(u * k, v * k), b = f((u + 1) * k, v * k), c = f(u * k, (v + 1) * k), d = f((u + 1) * k, (v + 1) * k);
-    const su = 1 - u, sv = 1 - v;
-    return (a * u + b * su) * v + (c * u + d * su) * sv;
-  };
-  const px = new Uint8Array(N * N * 4);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const a = tile(n1, x, y, 5) * 0.5 + tile(n2, x, y, 13) * 0.3 + tile(n3, x, y * 2.2, 41) * 0.2;
-    const s = (tile(n2, x * 0.35, y * 2.6, 60) - 0.5) * 0.5;
-    const v = 0.93 + (a - 0.5) * 0.17 + s * 0.05;
-    const warm = (tile(n3, x, y, 4) - 0.5) * 0.05;
-    const i = (y * N + x) * 4;
-    px[i] = Math.min(255, (v + warm) * 255);
-    px[i + 1] = Math.min(255, v * 255);
-    px[i + 2] = Math.min(255, (v - warm) * 255);
-    px[i + 3] = 255;
-  }
-  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  return (grainTex = t);
-}
-
-/** 收集三角形，最后一次变成网格。 */
+/** 收集三角形，最后一次变成网格。每个点除了颜色还记：离石板边多远（负的是侧面，不算边），以及取纹理的坐标。 */
 class Soup {
-  constructor() { this.p = []; this.c = []; }
-  tri(a, b, c, ca, cb = ca, cc = ca) {
+  constructor() { this.p = []; this.c = []; this.e = []; this.t = []; this.frame(0, 0, 0, 1); }
+  /** 接下来这块石板的纹理：绕 (ox, oz) 转 turn，再错开。 */
+  frame(ox, oz, turn, size, du = 0, dv = 0) { this.f = [ox, oz, Math.cos(turn) / size, Math.sin(turn) / size, du, dv]; }
+  tri(a, b, c, ca, cb = ca, cc = ca, ea = -1, eb = ea, ec = ea) {
     this.p.push(...a, ...c, ...b);
     for (const k of [ca, cc, cb]) this.c.push(k.r, k.g, k.b);
+    this.e.push(ea, ec, eb);
+    const [ox, oz, cs, sn, du, dv] = this.f;
+    for (const q of [a, c, b]) {
+      const x = q[0] - ox, z = q[2] - oz + q[1]; // 立面上靠高低拉开
+      this.t.push(x * cs - z * sn + du, x * sn + z * cs + dv);
+    }
   }
-  geo(uv = 0.15) {
+  geo() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    const t = new Float32Array((this.p.length / 3) * 2);
-    for (let i = 0; i < t.length / 2; i++) { t[i * 2] = this.p[i * 3] * uv; t[i * 2 + 1] = this.p[i * 3 + 2] * uv; }
-    g.setAttribute('uv', new THREE.BufferAttribute(t, 2));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2));
+    g.setAttribute('aEdge', new THREE.Float32BufferAttribute(this.e, 1));
     g.computeVertexNormals();
     return g;
   }
 }
 
 /**
- * pal: {stone:[…], outer:[…], soil, moss:[…], mossy 0～1, side, snow}
+ * 石板的材质：棱磨得发亮，缝边积灰、长苔，低洼的地方有水光（水是平的，照得见天）。
+ * pal.wet 湿到几成，pal.dirt 灰什么颜色，pal.creep 青苔爬上来几成。
+ */
+function slabMaterial(pal) {
+  const u = {
+    uDirt: { value: new THREE.Color(pal.dirt ?? 0x8a7a6c) }, uMoss: { value: new THREE.Color(pal.moss[0]) },
+    uWear: { value: new THREE.Vector4(pal.wet ?? 0, pal.creep ?? 0.4, pal.worn ?? 0.22, pal.dust ?? 0.7) },
+  };
+  const extra = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aEdge; varying float vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vEdge; uniform vec3 uDirt; uniform vec3 uMoss; uniform vec4 uWear;')
+      .replace('#include <lights_physical_fragment>', `{
+        float on = step(0.0, vEdge), e = max(vEdge, 0.0);
+        vec2 w = vLjWorld.xz;
+        float n2 = ljNoise(w * 6.7), n3 = ljNoise(w * 19.0 + 4.0);
+        float brk = (n2 - 0.5) * 0.11 + (n3 - 0.5) * 0.06;
+        float worn = (1.0 - smoothstep(0.0, 0.05, e + brk * 0.45)) * on;
+        diffuseColor.rgb *= 1.0 + worn * uWear.z;
+        float dirt = (1.0 - smoothstep(0.02, 0.3, e + brk * 1.6)) * on * (1.0 - worn * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uDirt * 1.5, dirt * uWear.w);
+        float mo = on * smoothstep(0.55, 0.75, ljNoise(w * 0.8 + 21.0) * 0.7 + n2 * 0.3 + (0.16 - e) * 1.5) * uWear.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.75 + 0.6 * n3), mo);
+        roughnessFactor = mix(roughnessFactor, 0.98, mo);
+        #if LJ_LEVEL > 0
+        float wet = uWear.x * smoothstep(0.5, 0.68, ljNoise(w * 0.37 + 11.0) * 0.72 + ljNoise(w * 1.3) * 0.28 - brk) * (1.0 - mo) * smoothstep(0.75, 0.95, abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y));
+        diffuseColor.rgb *= 1.0 - 0.45 * wet;
+        roughnessFactor = mix(roughnessFactor, 0.09, wet);
+        normal = normalize(mix(normal, nonPerturbedNormal, wet * 0.8));
+        #endif
+      }
+      #include <lights_physical_fragment>`);
+  };
+  extra.key = 'slab';
+  return dress(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }), { surf: 'stone', bump: 1.25, extra });
+}
+
+/**
+ * pal: {stone:[…], outer:[…], soil, moss:[…], mossy 0～1, wet, creep, worn, litter: [颜色…], pebble}
  * off(x, z)：这个地方没有地（崖外）。
  * 返回 {group, polys（每格的轮廓，[x,y,z] 一圈）}
  */
@@ -173,14 +185,16 @@ export function buildGround(B, terr, pal, seed = 7, off = null) {
     const base = col(isCell ? pal.stone[Math.floor(rng() * pal.stone.length)] : pal.outer[Math.floor(rng() * pal.outer.length)], isCell ? 0.016 : 0.028);
     const Q = inset(poly, 0.035), I = inset(poly, 0.24);
     const n = poly.length;
-    const rim = mul(base, isCell ? 1.05 : 1.02), side = mul(base, 0.55), near = mul(base, 0.955);
+    const rim = mul(base, isCell ? 1.05 : 1.02), side = mul(base, 0.6), foot = mul(base, 0.3), near = mul(base, 0.96);
+    S.frame(cx, cz, rng() * 6.283, isCell ? 2.5 : 3.1, rng(), rng());
+    const far = 0.24;
     for (let k = 0; k < n; k++) {
       const k2 = (k + 1) % n;
       const a = lift(poly[k], -0.03), b = lift(poly[k2], -0.03), qa = lift(Q[k]), qb = lift(Q[k2]), ia = lift(I[k]), ib = lift(I[k2]);
       const da = [a[0], y - 0.32, a[2]], db = [b[0], y - 0.32, b[2]];
-      S.tri(a, da, b, side); S.tri(b, da, db, side);
-      S.tri(qa, a, b, rim); S.tri(qa, b, qb, rim);
-      S.tri(ia, qa, qb, base, near, near); S.tri(ia, qb, ib, base, near, base);
+      S.tri(a, da, b, side, foot, side); S.tri(b, da, db, side, foot, foot);
+      S.tri(qa, a, b, rim, rim, rim, 0, 0, 0); S.tri(qa, b, qb, rim, rim, rim, 0, 0, 0);
+      S.tri(ia, qa, qb, base, near, near, far, 0.01, 0.01); S.tri(ia, qb, ib, base, near, base, far, 0.01, far);
     }
     // 顶面：从一个角散开的几大片，明暗差一点点，像凿出来的
     const k0 = Math.floor(rng() * n);
@@ -190,13 +204,12 @@ export function buildGround(B, terr, pal, seed = 7, off = null) {
     for (let k = 1; k < n - 1; k++) {
       const g = tone[(k > cut1 ? 1 : 0) + (k > cut2 ? 1 : 0)];
       const c = mul(base, g);
-      S.tri(lift(I[k0]), lift(I[(k0 + k) % n]), lift(I[(k0 + k + 1) % n]), c);
+      S.tri(lift(I[k0]), lift(I[(k0 + k) % n]), lift(I[(k0 + k + 1) % n]), c, c, c, far, far, far);
     }
     if (isCell) polys.push({ rim: Q.map((p) => lift(p, 0.014)), c: lift([cx, cz], 0.014) });
   }
   const group = new THREE.Group();
-  const stoneMat = dress(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: grain() }));
-  const slabs = solid(S.geo(), stoneMat, { cast: false });
+  const slabs = solid(S.geo(), slabMaterial(pal), { cast: false });
   slabs.name = 'slabs';
   group.add(slabs);
 
@@ -257,10 +270,42 @@ export function buildGround(B, terr, pal, seed = 7, off = null) {
     });
     if (rng() < 0.35) tufts.push([x, top, z, big]);
   }
-  const low = solid(under.geo(), dress(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })), { cast: false });
+  const low = solid(under.geo(), dress(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), { surf: pal.soft ?? 'soil' }), { cast: false });
   low.name = 'soil';
   group.add(low);
+  scatter(rng, group, [...joints.values()], sites, pal, off);
   return { group, polys, tufts, sites, ringEnd };
+}
+
+/** 散在地上的小东西：缝里的碎石子，风吹来的落叶（多半堆在缝边）。 */
+function scatter(rng, group, joints, sites, pal, off) {
+  if (pal.pebble) {
+    const tr = [], tint = [];
+    for (const J of joints) {
+      if (rng() > 0.4 || off?.(J.at[0], J.at[1])) continue;
+      for (let i = 0; i < 1 + rng() * 3; i++) {
+        const a = rng() * 6.283, d = rng() * 0.2;
+        tr.push(at(J.at[0] + Math.cos(a) * d, J.on ? -0.06 : -0.13, J.at[1] + Math.sin(a) * d, rng() * 6, 0.022 + rng() * 0.035));
+        tint.push(jitter(rng, pal.pebble, 0.07));
+      }
+    }
+    const g = boulder(rng, 1, 0.8, 1);
+    group.add(many(g, matte(0xffffff, { rough: 0.9 }), tr, { tints: tint, cast: false }));
+  }
+  if (pal.litter) {
+    const tr = [], tint = [];
+    const drop = (x, z, y) => {
+      if (off?.(x, z)) return;
+      tr.push(at(x, y, z, rng() * 6.283, 0.075 + rng() * 0.05, undefined, undefined, (rng() - 0.5) * 0.5, (rng() - 0.5) * 0.5));
+      tint.push(jitter(rng, pal.litter[Math.floor(rng() * pal.litter.length)], 0.07, 0.02));
+    };
+    for (const J of joints) {
+      const n = rng() < 0.3 ? 1 + Math.floor(rng() * 4) : 0;
+      for (let i = 0; i < n; i++) drop(J.at[0] + (rng() - 0.5) * 0.7, J.at[1] + (rng() - 0.5) * 0.7, J.on ? 0.015 : -0.05);
+    }
+    for (let i = 0; i < (pal.litterN ?? 90); i++) { const s = sites[Math.floor(rng() * sites.length)]; if (Math.hypot(s[0], s[1]) < 15) drop(s[0] + (rng() - 0.5) * 1.8, s[1] + (rng() - 0.5) * 1.8, 0.012); }
+    group.add(many(leafGeo(pal.leaf), matte(0xffffff, { side: THREE.DoubleSide, thin: 0.3, rough: 0.7 }), tr, { tints: tint, cast: false }));
+  }
 }
 
 // ---------- 标格子的那一层 ----------

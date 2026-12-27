@@ -6,7 +6,8 @@ import { Actor, lootMesh } from './actor.js';
 import { Trail, heat } from './trail.js';
 import { buildGround, Marks } from './ground.js';
 import { buildScene } from './scenes.js';
-import { grass, waterMaterial } from './props.js';
+import { waterMaterial } from './props.js';
+import { grass } from './trees.js';
 import { make } from './cast.js';
 import { FINISH, SHEATH } from './poses.js';
 import { board } from '../game/hex.js';
@@ -47,7 +48,6 @@ export class BattleView {
     this.scene = name;
     this.dust = this.stage.q.dust;
     this.env = buildScene(name, this.stage);
-    this.stage.setMood(this.env.mood);
     this.stage.scene.add(this.env.group);
     this.env.layout(this.stage.half);
   }
@@ -861,7 +861,7 @@ export class BattleView {
   /** 火药罐落地以后留在那，下一回合才炸。 */
   jar(e) {
     const p = this.pt(e.to);
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshLambertMaterial({ color: 0x33313a, flatShading: true, emissive: 0xff5a20, emissiveIntensity: 0.4 }));
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshStandardMaterial({ color: 0x33313a, flatShading: true, roughness: 0.45, emissive: 0xff5a20, emissiveIntensity: 0.4 }));
     m.position.set(p.x + 0.5, 0.17, p.z + 0.32);
     m.castShadow = true;
     this.fx.root.add(m);

@@ -94,6 +94,7 @@ export class Figure {
     this.joints = {};
     this.dims = RIG;
     this._mats = new Map();
+    this._solid = true;
     // 飘动的东西（下摆、尾巴、红缨）跟着身子的动向晃
     this._sway = new THREE.Vector3();
     this._swayVel = new THREE.Vector3();
@@ -115,17 +116,18 @@ export class Figure {
     }
   }
 
-  /** 整个人的不透明度（倒下以后淡出）。 */
+  /** 倒下以后一块块化掉：a 1 是整个人，0 没了。 */
   setOpacity(a) {
-    const whole = a >= 0.999;
     for (const m of this._mats.values()) {
-      m.transparent = !whole;
-      m.opacity = a;
-      m.depthWrite = whole;
+      const art = m.userData.art;
+      if (!art) continue;
+      art.uGone.value = 1 - a;
+      if (art.thin) m.visible = a > 0.7; // 弓弦太细，到时候直接收掉
     }
-    this.root.traverse((o) => {
-      if (o.isMesh) o.castShadow = o.userData.cast !== false && a > 0.5;
-    });
+    if (a > 0.5 !== this._solid) {
+      this._solid = a > 0.5;
+      this.root.traverse((o) => { if (o.isMesh) o.castShadow = o.userData.cast !== false && this._solid; });
+    }
     this.root.visible = a > 0.01;
   }
 

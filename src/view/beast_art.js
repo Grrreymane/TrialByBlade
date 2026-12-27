@@ -1,7 +1,7 @@
 // 兽人造型：照三张设计稿（正面、侧面、背面）算好的网格和贴图（tools/beast/ 离线生成 → beast_art/）。
 // 身体是一个封闭的蒙皮网格，绑在 figure.js 的关节上；兵器单独一件。贴图里带着画的明暗，再受场景的光。
 import * as THREE from 'three';
-import { dress } from './mat.js';
+import { lively, mark, surfOf } from './mat.js';
 import { RIG } from './poses.js';
 import MODELS from './beast_art/models.json';
 import tigerArt from './beast_art/tiger.webp';
@@ -41,12 +41,9 @@ const srgb = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const unpack = (b, lo, hi) => Float32Array.from(u16(b), (v, i) => lo[i % 3] + (v / 65535) * (hi[i % 3] - lo[i % 3]));
 const unit = (b) => Float32Array.from(u16(b), (v) => v / 65535);
 
-/** 角色有几成照原画的颜色直接出来，不受光。夜里的场景调低。 */
-export const ART_SELF = { value: 0.5 };
-
 const DYE = /* glsl */ `
 flat varying float vPart; uniform vec3 uPants;
-uniform vec3 uDyeFrom; uniform vec3 uDyeTo; uniform vec3 uFur; uniform float uFurSat; uniform vec3 uFlash; uniform float uFlashAmt; uniform float uSelf;
+uniform vec3 uDyeFrom; uniform vec3 uDyeTo; uniform vec3 uFur; uniform float uFurSat;
 vec3 ljHsv(vec3 c) {
   vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
   vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
@@ -76,8 +73,8 @@ const CLOTH = { tiger: [0.68, 0.09, 0.2], wolf: [0.03, 0.06, 0.68], fox: [0.135,
  * 贴原画的材质（每个人物一份，闪白、淡出是各人各的）。
  * dye: {hue, sat, val} 衣服换成什么颜色（hue 0～1，sat、val 是倍数）；fur: 毛色乘什么；furSat: 毛色留几成浓淡。
  */
-export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1, pants = 1 } = {}) {
-  const m = new THREE.MeshLambertMaterial({ map: textures.get(species), vertexColors: true, flatShading: true });
+export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1, pants = 1 } = {}, arms = false) {
+  const m = new THREE.MeshStandardMaterial({ map: textures.get(species), vertexColors: true, flatShading: true });
   const from = CLOTH[species];
   const u = {
     uDyeFrom: { value: new THREE.Vector3(from[0], dye ? from[1] : 0, dye ? from[2] : 9) },
@@ -85,9 +82,6 @@ export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1, p
     uFur: { value: new THREE.Color(fur) },
     uFurSat: { value: furSat },
     uPants: { value: typeof pants === 'number' && pants <= 8 ? new THREE.Vector3(pants, pants, pants) : new THREE.Vector3(...pants) },
-    uFlash: { value: new THREE.Color(0, 0, 0) },
-    uFlashAmt: { value: 0 },
-    uSelf: ART_SELF,
   };
   const extra = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -97,12 +91,18 @@ export function artMaterial(species, { dye = null, fur = 0xffffff, furSat = 1, p
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + DYE)
       .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = ljDye(diffuseColor.rgb);')
-      // 贴图里已经画了明暗，光只管一半，另一半照原画的样子出来
-      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * (1.0 - uSelf) + diffuseColor.rgb * uSelf * 1.12;\n#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFlash, uFlashAmt);');
+      // 兵器：画里发白、不带颜色的地方是钢
+      .replace('#include <lights_physical_fragment>', `${arms ? `{
+        float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+        float st = smoothstep(0.2, 0.36, hi) * (1.0 - smoothstep(0.22, 0.4, (hi - lo) / (hi + 0.001)));
+        metalnessFactor = st;
+        roughnessFactor = mix(roughnessFactor, 0.24, st);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.9), st * 0.7);
+      }` : ''}
+      #include <lights_physical_fragment>`);
   };
-  extra.key = 'art';
-  dress(m, { extra });
-  m.userData.art = u;
+  extra.key = arms ? 'arms' : 'art';
+  m.userData.art = lively(m, { surf: 'attr', uv: 'vMapUv * 5.5', extra });
   return m;
 }
 
@@ -221,10 +221,10 @@ const STRING_WIDTH = 0.006;
 function buildArms(fig, species) {
   const a = MODELS[species].arms;
   if (!armsCache.has(species)) {
-    armsCache.set(species, { main: packed(new THREE.BufferGeometry(), a), tassel: a.tassel ? packed(new THREE.BufferGeometry(), a.tassel) : null });
+    armsCache.set(species, { main: mark(packed(new THREE.BufferGeometry(), a), 'wood'), tassel: a.tassel ? mark(packed(new THREE.BufferGeometry(), a.tassel), 'cloth') : null });
   }
   const geo = armsCache.get(species);
-  const material = artMaterial(species, { fur: fig.look.steel ?? 0xffffff });
+  const material = artMaterial(species, { fur: fig.look.steel ?? 0xffffff }, true);
   fig._mats.set('beastArms', material);
   const g = new THREE.Group();
   const mesh = new THREE.Mesh(geo.main, material);
@@ -255,7 +255,7 @@ function buildArms(fig, species) {
     // 弦：一根细线（离得远也至少有一个像素）加两段和设计稿一样粗的细条（离得近时看得出粗细）。
     // 这两份材质不贴原画，给它们配一份空的闪白开关，好和别的材质一起淡出（Figure.setFlash / setOpacity）。
     const tone = new THREE.Color().setRGB(a.string[0], a.string[1], a.string[2], THREE.SRGBColorSpace);
-    const noFlash = () => ({ uFlash: { value: new THREE.Color() }, uFlashAmt: { value: 0 } });
+    const noFlash = () => ({ uFlash: { value: new THREE.Color() }, uFlashAmt: { value: 0 }, uGone: { value: 0 }, thin: true });
     const lineMat = new THREE.LineBasicMaterial({ color: tone });
     const cordMat = new THREE.MeshBasicMaterial({ color: tone });
     lineMat.userData.art = noFlash();
@@ -368,6 +368,11 @@ function bindSkin(fig, species, handRest) {
     else if (q.name === 'sashEnds' || q.name === 'quiver') part[v] = 2;
   }
   g.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
+  // 毛是毛，衣服裤子是布：反光和细纹跟着材料走
+  const surf = new Uint8Array(n * 4);
+  const [hair, cloth] = [surfOf('fur'), surfOf('cloth')];
+  for (let i = 0; i < n; i++) surf.set(part[i] ? cloth : hair, i * 4);
+  g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
   g.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   g.setIndex(new THREE.BufferAttribute(u16(k.idx), 1));

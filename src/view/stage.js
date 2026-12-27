@@ -1,34 +1,19 @@
 // 台子：渲染器、镜头、灯、画质。棋盘放在 this.board 里（竖屏时整块转 90°，长边朝上）；场景的摆设跟着镜头，不跟棋盘。
-import { THREE, TIME, CLOUD } from './mat.js';
+import { THREE, TIME, CLOUD, AIR, ART_SELF, setLevel } from './mat.js';
+import { bakeSurfaces } from './bake.js';
+import { Sky } from './sky.js';
 import { Post } from './post.js';
-import { ART_SELF } from './beast_art.js';
+
 
 export const QUALITY = {
-  high: { name: '高', dpr: 2, shadow: 4096, msaa: 4, ao: true, post: true, dust: 1 },
-  mid: { name: '中', dpr: 1.6, shadow: 2048, msaa: 4, ao: false, post: true, dust: 0.6 },
-  low: { name: '低', dpr: 1.1, shadow: 1024, msaa: 0, ao: false, post: false, dust: 0.3 },
+  high: { name: '高', dpr: 2, shadow: 4096, msaa: 4, ao: true, post: true, dust: 1, level: 2, rich: 1 },
+  mid: { name: '中', dpr: 1.6, shadow: 2048, msaa: 4, ao: false, post: true, dust: 0.6, level: 1, rich: 0.75 },
+  low: { name: '低', dpr: 1.1, shadow: 1024, msaa: 0, ao: false, post: false, dust: 0.3, level: 0, rich: 0.5 },
 };
 
 const HX = 6.93, HZ = 4; // 棋盘半长、半宽
+const FOV = 24; // 下棋时的镜头：很长，几乎不变形。过场另给
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-
-/** 天：上深下浅的一片，底边和雾同色。 */
-function skyOf(m, k = 1) {
-  const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 128;
-  const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 128);
-  const css = (h) => '#' + new THREE.Color(h).multiplyScalar(k).getHexString();
-  g.addColorStop(0, css(m.top ?? m.back));
-  g.addColorStop(0.34, css(m.fog));
-  g.addColorStop(1, css(m.fog));
-  x.fillStyle = g;
-  x.fillRect(0, 0, 4, 128);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
 export class Stage {
   constructor(host, quality = 'mid') {
@@ -40,11 +25,12 @@ export class Stage {
     r.domElement.className = 'gl';
     host.appendChild(r.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(24, 1, 1, 200);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200);
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.6);
-    this.scene.add(this.sun, this.sun.target, this.sky);
+    this.scene.add(this.sun, this.sun.target);
+    bakeSurfaces(r);
+    this.sky = new Sky(r, this.scene);
     this.board = new THREE.Group();
     this.scene.add(this.board);
     this.post = new Post(r);
@@ -62,6 +48,7 @@ export class Stage {
   setQuality(name) {
     this.quality = name;
     this.q = QUALITY[name];
+    setLevel(this.q.level);
     const m = this.sun.shadow;
     if (m.mapSize.x !== this.q.shadow) {
       m.mapSize.set(this.q.shadow, this.q.shadow);
@@ -71,18 +58,27 @@ export class Stage {
     this.resize();
   }
 
-  /** 场景的光：{sun, power, from:[x,y,z], sky, ground, fill, fog, near, far, back, cloud, grade…} */
-  setMood(m) {
+  /**
+   * 场地的光。sun 颜色、power 多亮、from 从哪来；sky 天（见 sky.js）；bounce 地面反上来的颜色；fill 四周的光多亮；
+   * fog、near、far 雾；sunFog 朝太阳那边的雾；mist 贴地的薄雾；rim 轮廓光；key 专门照人的灯；pen 影子的边；cloud、leaf 云影和树影；其余是调色。
+   */
+  setMood(m, name = 'x') {
     this.mood = m;
     this.sun.color.set(m.sun);
     this.sun.intensity = m.power;
     this.sun.position.set(...m.from).multiplyScalar(1.6);
-    this.sky.color.set(m.sky);
-    this.sky.groundColor.set(m.ground);
-    this.sky.intensity = m.fill;
-    this.scene.background = skyOf(m);
+    this.sky.set(name, m);
+    this.scene.environmentIntensity = m.fill;
     this.scene.fog = new THREE.Fog(m.fog, 1, 100);
+    AIR.sunDir.value.set(...m.from).normalize();
+    AIR.look.value.set(...(m.sky?.at ?? m.from)).normalize();
+    AIR.sunFog.value.set(...new THREE.Color(m.sunFog?.[0] ?? m.sun).toArray(), m.sunFog?.[1] ?? 0);
+    AIR.rim.value.set(m.rim?.[0] ?? 0x8899bb).multiplyScalar(m.rim?.[1] ?? 1);
+    AIR.key.value.set(m.key?.[0] ?? 0xffffff).multiplyScalar(m.key?.[1] ?? 0.4);
+    AIR.pen.value.setRGB(...(m.pen ?? [0.14, 0.03, -0.05]));
+    AIR.mist.value.set(...(m.mist ?? [1, 0]));
     CLOUD.power.value = m.cloud ?? 0;
+    CLOUD.leaf.value = m.leaf ?? 0;
     const u = this.post.u;
     u.uLow.value.set(...(m.low ?? [1, 1, 1]));
     u.uHigh.value.set(...(m.high ?? [1, 1, 1]));
@@ -91,17 +87,10 @@ export class Stage {
     u.uSat.value = m.sat ?? 1.04;
     u.uContrast.value = m.contrast ?? 1.05;
     u.uExposure.value = m.exposure ?? 1;
+    AIR.far.value.set(m.farTint ?? 0xffffff);
+    AIR.beam.value = m.beam ?? 1;
+    ART_SELF.value = m.self ?? 0.2;
     this.resize();
-  }
-
-  /** 天色暗下来（客栈里只剩火光）。k 1 是原样。 */
-  dim(k) {
-    if (!this.mood) return;
-    this.sun.intensity = this.mood.power * k * k;
-    this.sky.intensity = this.mood.fill * k;
-    ART_SELF.value = (this.mood.self ?? 0.5) * k;
-    this.scene.background = skyOf(this.mood, k);
-    this.scene.fog.color.set(this.mood.fog).multiplyScalar(k);
   }
 
   get portrait() { return this.w / this.h < 0.95; }
@@ -127,6 +116,7 @@ export class Stage {
   /** 找一个镜头位置：整块棋盘（连同人的头顶）正好放进界面留出来的那块地方。 */
   frameBoard() {
     const cam = this.camera;
+    cam.fov = FOV;
     const [hx, hz] = this.half;
     this.pitch = this.portrait ? 54 : 51;
     const I = this.w / this.h < 0.95 ? { top: 74, bottom: 118, left: 6, right: 6 } : this.h < 480 ? { top: 44, bottom: 10, left: 56, right: 84 } : { top: 82, bottom: 96, left: 14, right: 14 };
@@ -209,14 +199,16 @@ export class Stage {
     F.at.lerp(F.to, 1 - Math.exp(-7 * real));
     const z = 1 + (F.zoom - 1) * F.on;
     // 平时框住整块棋盘；过场（首页、客栈、奇遇）用 cine 给的机位，两者之间滑过去
-    const G = this.cine ?? { target: this.fit.target, dist: this.fit.dist, pitch: this.pitch, yaw: 0 };
-    const K = this.cur ?? (this.cur = { target: G.target.clone(), dist: G.dist, pitch: G.pitch, yaw: G.yaw ?? 0 });
+    const G = this.cine ?? { target: this.fit.target, dist: this.fit.dist, pitch: this.pitch, yaw: 0, fov: FOV };
+    const K = this.cur ?? (this.cur = { target: G.target.clone(), dist: G.dist, pitch: G.pitch, yaw: G.yaw ?? 0, fov: G.fov ?? FOV });
     const g = this.jump ? 1 : 1 - Math.exp(-real * 5);
     this.jump = false;
     K.target.lerp(G.target, g);
     K.dist += (G.dist - K.dist) * g;
     K.pitch += (G.pitch - K.pitch) * g;
     K.yaw += ((G.yaw ?? 0) - K.yaw) * g;
+    K.fov += ((G.fov ?? FOV) - K.fov) * g;
+    this.camera.fov = K.fov;
     if (this.scene.fog && this.mood) {
       this.scene.fog.near = K.dist + (this.mood.near ?? 6);
       this.scene.fog.far = K.dist + (this.mood.far ?? 40);
@@ -232,6 +224,7 @@ export class Stage {
   }
 
   render() {
+    this.sky.mesh.position.copy(this.camera.position);
     if (this.q.post) this.post.render(this.scene, this.camera, this.time);
     else this.renderer.render(this.scene, this.camera);
   }

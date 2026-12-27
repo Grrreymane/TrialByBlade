@@ -35,7 +35,7 @@ class Bits {
       m.renderOrder = 7;
       return m;
     };
-    this.chip = mk(new THREE.TetrahedronGeometry(1, 0).scale(1, 0.35, 0.7), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }));
+    this.chip = mk(new THREE.TetrahedronGeometry(1, 0).scale(1, 0.35, 0.7), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.8 }));
     this.chip.castShadow = false;
     this.spark = mk(new THREE.PlaneGeometry(1, 0.12), basic(0xffffff, { blending: THREE.AdditiveBlending }));
     const puff = new THREE.IcosahedronGeometry(1, 0);
@@ -400,7 +400,7 @@ export class Fx {
   }
   /** 扔出去的火药罐。 */
   async lob(from, to, sec = 0.5) {
-    const m = this.take('bomb', () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshLambertMaterial({ color: 0x33313a, flatShading: true })));
+    const m = this.take('bomb', () => new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshStandardMaterial({ color: 0x33313a, flatShading: true, roughness: 0.45 })));
     m.castShadow = true;
     await this.clock.run(sec, (t) => {
       m.position.set(from.x + (to.x - from.x) * t, 1.1 + (0.18 - 1.1) * t + Math.sin(t * Math.PI) * 2.3, from.z + (to.z - from.z) * t);

@@ -1,19 +1,28 @@
 // 各色人物的头、帽子、兵器和披挂：低多边形，一片一片上色，和三个主角的画法一个路子。
 // 坐标和身架一样：朝前 +X，上 +Y，右 +Z，单位米。头的原点在脖子根。
-import { THREE, dress, mulberry } from './mat.js';
-import { ART_SELF } from './beast_art.js';
+import { THREE, lively, lay, surfOf, mulberry } from './mat.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _n = V(0, 0, 0);
+
+const STEEL = 0xe2e6ea, STEEL2 = 0xb4b9c0, IRON = 0x7d808a, WOOD = 0x7b5a40, WRAP = 0x4a3326, GOLD = 0xe0b45c;
+/** 看颜色就知道是什么材料的。 */
+const METAL = new Map([
+  ...[STEEL, STEEL2, 0x9aa0a8].map((c) => [c, 'steel']), ...[IRON, 0x64666f, 0x9094a0, 0x6b6a70, 0x54535a].map((c) => [c, 'iron']),
+  ...[GOLD, 0xd9a94a, 0xf0c95c, 0xe6b54c].map((c) => [c, 'gold']), [WOOD, 'wood'], [WRAP, 'leather'],
+]);
 
 /** 攒三角形。每一片的颜色抖一点，朝下的暗、朝上的亮，像画上去的。 */
 export class Clay {
   constructor(seed = 1) {
     this.p = [];
     this.c = [];
+    this.s = [];
     this.rng = mulberry(seed);
-    this.k = 1;
+    this.m = 'fur'; // 接下来捏的是什么材料（铁、金、木这些看颜色就认得出来，见 METAL）
   }
+  /** 换一种材料接着捏。 */
+  as(kind) { this.m = kind; return this; }
   tri(a, b, c, hex, center, flat = 0) {
     _a.subVectors(b, a);
     _b.subVectors(c, a);
@@ -26,6 +35,8 @@ export class Clay {
     const col = new THREE.Color(hex);
     const s = flat ? 1 : (0.93 + 0.13 * _n.y + 0.05 * _n.x) * (0.96 + this.rng() * 0.08);
     for (let i = 0; i < 3; i++) this.c.push(col.r * s, col.g * s, col.b * s);
+    const k = surfOf(flat ? 'glaze' : METAL.get(hex) ?? this.m); // 眼睛是亮的
+    for (let i = 0; i < 3; i++) this.s.push(...k);
   }
   quad(a, b, c, d, hex, center, flat) {
     this.tri(a, b, c, hex, center, flat);
@@ -144,6 +155,8 @@ export class Clay {
     const p = Float32Array.from(this.p, (v, i) => v * scale + at[i % 3]);
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('aSurf', new THREE.BufferAttribute(Uint8Array.from(this.s), 4, true));
+    lay(g, 0.5);
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return g;
@@ -152,17 +165,8 @@ export class Clay {
 
 /** 这些零件用的材质：每个人物一份（闪白、淡出各管各的）。 */
 export function clayMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-  const u = { uFlash: { value: new THREE.Color(0, 0, 0) }, uFlashAmt: { value: 0 }, uSelf: ART_SELF };
-  const extra = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uFlash; uniform float uFlashAmt; uniform float uSelf;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * (1.0 - uSelf) + diffuseColor.rgb * uSelf * 1.12;\n#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFlash, uFlashAmt);');
-  };
-  extra.key = 'clay';
-  dress(m, { extra });
-  m.userData.art = u;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+  m.userData.art = lively(m, { surf: 'attr' });
   return m;
 }
 
@@ -327,7 +331,6 @@ export const HATS = {
   },
 };
 
-const STEEL = 0xcfd2d6, STEEL2 = 0x9ea3aa, IRON = 0x5d5f68, WOOD = 0x7b5a40, WRAP = 0x4a3326, GOLD = 0xc79a45;
 
 /** 兵器：握在手心，+X 朝尖。返回 {tip, base}。 */
 export const ARMS = {
@@ -354,7 +357,7 @@ export const ARMS = {
   },
   mace(c) {
     c.tube([[-0.2, 0, 0], [0.42, 0, 0]], [0.026, 0.026], WOOD, 6);
-    c.loft([[0.4, 0, 0.1, 0.1], [0.48, 0, 0.2, 0.2], [0.62, 0, 0.25, 0.25], [0.76, 0, 0.2, 0.2], [0.84, 0, 0.09, 0.09]], (i, v, h) => (Math.round((Math.atan2(h, v) / Math.PI) * 4) % 2 ? 0x6d7079 : 0x8b8e97), { n: 8 });
+    c.loft([[0.4, 0, 0.1, 0.1], [0.48, 0, 0.2, 0.2], [0.62, 0, 0.25, 0.25], [0.76, 0, 0.2, 0.2], [0.84, 0, 0.09, 0.09]], (i, v, h) => (Math.round((Math.atan2(h, v) / Math.PI) * 4) % 2 ? IRON : 0x9094a0), { n: 8 });
     c.loft([[0.595, 0, 0.262, 0.262], [0.645, 0, 0.262, 0.262]], GOLD, { n: 8, caps: false });
     c.loft([[0.38, 0, 0.07, 0.07], [0.44, 0, 0.11, 0.11]], GOLD, { n: 7 });
     return { tip: 0.95, base: 0.4 };
@@ -402,7 +405,7 @@ function blade(c, pts, t) {
       c.quad(V(x0, b0, s * t), V(x1, b1, s * t * 0.8), V(x1, m1, s * t * 0.8), V(x0, m0, s * t), STEEL2, o);
       c.quad(V(x0, m0, s * t), V(x1, m1, s * t * 0.8), V(x1, e1, 0), V(x0, e0, 0), STEEL, o);
     }
-    c.quad(V(x0, b0, t), V(x1, b1, t * 0.8), V(x1, b1, -t * 0.8), V(x0, b0, -t), 0x7d828a, V((x0 + x1) / 2, m0, 0));
+    c.quad(V(x0, b0, t), V(x1, b1, t * 0.8), V(x1, b1, -t * 0.8), V(x0, b0, -t), 0x9aa0a8, V((x0 + x1) / 2, m0, 0));
   }
 }
 
@@ -410,12 +413,12 @@ function blade(c, pts, t) {
 export const GEAR = {
   pads(c, S, { hex = IRON, rim = GOLD } = {}) {
     c.pair((k) => {
-      c.loft([[S.y - 0.1, S.x, 0.13, 0.15], [S.y + 0.01, S.x, 0.125, 0.145], [S.y + 0.1, S.x, 0.06, 0.09]], (i) => (i ? hex : 0x4b4c55), { axis: 'y', z: k * (S.z + 0.045), n: 7 });
+      c.loft([[S.y - 0.1, S.x, 0.13, 0.15], [S.y + 0.01, S.x, 0.125, 0.145], [S.y + 0.1, S.x, 0.06, 0.09]], (i) => (i ? hex : 0x64666f), { axis: 'y', z: k * (S.z + 0.045), n: 7 });
       c.loft([[S.y - 0.125, S.x, 0.135, 0.155], [S.y - 0.1, S.x, 0.137, 0.157]], rim, { axis: 'y', z: k * (S.z + 0.045), n: 7, caps: false });
     });
   },
   plate(c, S, { hex = IRON, rim = GOLD } = {}) {
-    c.loft([[S.y - 0.42, 0.01, S.z * 0.86, 0.2], [S.y - 0.2, 0.02, S.z * 0.98, 0.235], [S.y - 0.02, 0.0, S.z * 0.86, 0.2]], (i, v) => (v > 0.9 ? 0x74767f : hex), { axis: 'y', n: 8, caps: false });
+    c.loft([[S.y - 0.42, 0.01, S.z * 0.86, 0.2], [S.y - 0.2, 0.02, S.z * 0.98, 0.235], [S.y - 0.02, 0.0, S.z * 0.86, 0.2]], (i, v) => (v > 0.9 ? 0x9094a0 : hex), { axis: 'y', n: 8, caps: false });
     c.loft([[S.y - 0.44, 0.01, S.z * 0.88, 0.205], [S.y - 0.41, 0.01, S.z * 0.88, 0.205]], rim, { axis: 'y', n: 8, caps: false });
     c.ball([0.24, S.y - 0.19, 0], 0.055, rim, [0.5, 1, 1]);
   },
@@ -455,7 +458,7 @@ export function shield(c) {
   const A = ring(R, 0), B = ring(R * 0.86, -0.05), D = ring(R * 0.36, -0.1);
   for (let k = 0; k < n; k++) {
     const j = (k + 1) % n;
-    c.quad(A[k], A[j], B[j], B[k], 0x5d5f68, o);
+    c.quad(A[k], A[j], B[j], B[k], IRON, o);
     c.quad(B[k], B[j], D[j], D[k], k % 2 ? 0x8d3a2c : 0x7c3226, o);
     c.tri(D[k], D[j], V(0, 0, -0.17), GOLD, o);
     c.tri(A[k], V(0, 0, 0), A[j], 0x6b4d36, V(0, 0, -0.3));
