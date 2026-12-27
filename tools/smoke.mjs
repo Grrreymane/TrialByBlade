@@ -112,10 +112,11 @@ await check('路线图：点一个能走的节点，开打', async () => {
   await calm(p);
   assert.equal(await mode(p), 'plan');
   assert.equal(await p.evaluate(() => window.__app.view.fx.live.size), 0, '上一场的特效还留在场上');
-  // 镜头还在飞的时候碰一下：马上落定，不当成画线
-  await p.mouse.move(...(await at(p, 16)));
+  // 镜头还在飞的时候随便碰一下（底下那条操作栏的位置也算）：马上落定，不当成画线
+  assert.ok((await p.evaluate(() => window.__app.stage.flying)) > 0);
+  await p.mouse.move(700, 690);
   await p.mouse.down();
-  await p.mouse.move(...(await at(p, 18)), { steps: 4 });
+  await p.mouse.move(420, 380, { steps: 4 });
   await p.mouse.up();
   assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 0);
   await step(p, 0.3);

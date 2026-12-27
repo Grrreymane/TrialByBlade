@@ -20,7 +20,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 /* ---------- 战斗 ---------- */
 .hud { position: absolute; inset: 0; transition: opacity .35s; }
 .hud.off { opacity: 0; pointer-events: none; }
-.hud .top, .hud .low { transition: opacity .4s, transform .45s cubic-bezier(.2, .8, .3, 1); } .hud.away .top, .hud.away .low { opacity: 0; pointer-events: none; } .hud.away .top { transform: translateY(-22px); } .hud.away .low { transform: translateY(22px); } .hud.away ~ .words { opacity: 0; }
+.hud .top, .hud .low { transition: opacity .4s, transform .45s cubic-bezier(.2, .8, .3, 1); } .hud.away .top, .hud.away .low { opacity: 0; } .hud.away * { pointer-events: none !important; } .hud.away .top { transform: translateY(-22px); } .hud.away .low { transform: translateY(22px); } .hud.away ~ .words { opacity: 0; }
 .hud.off button { pointer-events: none !important; }
 .hud .top { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
 .hud .top > .key { justify-self: end; }
