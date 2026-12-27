@@ -1,6 +1,6 @@
 """火药郎 鼠、力士 熊、刺客 黑猫、郎中 羊、铁甲 牛、飞贼 黄鼠狼、鼓手 獾。"""
 import numpy as np, kit, dress as d, body as b, canid
-from person import At, head, horn, torso, shirt, legs, arms, skirt, pads, lamellar, rows_panel, rims, left_hand
+from person import At, head, horn, torso, shirt, coat, legs, arms, skirt, pads, lamellar, rows_panel, rims, left_hand
 from folk1 import BASE
 from sdf import ell
 from kit import hull
@@ -11,7 +11,7 @@ def ring_pts(c, r, n, y, a0=0., rz=None): return [(c[0] + r * np.cos(a0 + 2 * np
 # ---------- 火药郎：鼠。小个子，大耳朵，背一桶火药和一排起火 ----------
 class huo:
     J = d.joints(leg=.60, hipz=.10, foot=.185, sh=(-.035, 1.045, .185), upper=.25, fore=.225, out=.22, neck=(.025, 1.15), tail=(-.14, .64), ankle=.11)
-    PAL = dict(BASE, fur=0x9a8d82, fur2=0x83776d, pale=0xe0d3c4, nose=0xc4958a, ear=0xcfa497, cloth=0xb8753a, cloth2=0xa36630, trim=0x5a4a40, sash=0x4c5a55, sash2=0x404c48, pants=0x5f5048, pants2=0x51443d, leather=0x74503c, leather2=0x5e4030, keg=0x8d6440, keg2=0x7a5536, red=0xb0402e, red2=0x95362a, paper=0xe2cf9e, cord=0xd8c69c, fire=0xffc25a, iron=0x3d3b44)
+    PAL = dict(BASE, fur=0x948980, fur2=0x7d746c, pale=0xd7c6b6, nose=0xc4958a, ear=0xc59e92, cloth=0x936b48, cloth2=0x845f3e, trim=0x514640, sash=0x48514e, sash2=0x3d4442, pants=0x514742, pants2=0x453c38, leather=0x684d3e, leather2=0x543d31, keg=0x7d5e43, keg2=0x6c5039, red=0x8f493d, red2=0x793e36, paper=0xd0be97, cord=0xcab893, fire=0xffc25a, iron=0x3b3a3e)
     TAIL = [(-.13, .66, 0, .022), (-.25, .53, .02, .020), (-.39, .46, .06, .018), (-.52, .50, .11, .014), (-.60, .63, .13, .010), (-.61, .75, .12, .003)]
     RIG = dict(style='sword', arms='bomb', height=1.42, gripReach=.105, extra={**d.skirt_bones(J, .83, .07, .085), **d.tail_bones(J, TAIL)})
     def build():
@@ -28,10 +28,10 @@ class huo:
             eye=([(7.4, 16.2, 7.4), (9.4, 16.4, 5.0), (10.2, 15.0, 4.4), (9.4, 13.4, 5.6), (7.6, 13.6, 7.2)], None, None, [(8.3, 15.9, 6.6), (9.1, 15.9, 5.8), (9.1, 15, 5.9), (8.4, 15, 6.7)]),
             ear=dict(root=(-1.5, 17.6, 6.0), tip=(-4, 26, 11.4), fwd=(.88, .1, .45), outline=[(-2.4, -.5), (2.4, -.5), (6.0, 3.2), (6.8, 8), (4.2, 12.4), (0, 13.8), (-4.2, 12.4), (-6.8, 8), (-6.0, 3.2)], depth=2.4, rim=.74, colors=('ear', 'fur', 'fur2')))
         d.neck(M, J, [(-.01, 1.06, .075, .085), (.015, 1.15, .064, .070), (.03, 1.25, .062, .064)], n=8)
-        T = torso(J, belt, sw=.195, df=.125, db=.12, ww=.155, wf=.135, wb=.11, hw=.165, more=(ell((.04, .95, 0), (.11, .11, .13)),)); shirt(M, T, J, belt, v=.24, vw=.085, tris=150, sw=.195, wf=.135, wb=.11, df=.125, trimw=.04, inner='pale')
+        T = torso(J, belt, sw=.195, df=.125, db=.12, ww=.155, wf=.135, wb=.11, hw=.165, more=(ell((.04, .95, 0), (.11, .11, .13)),)); shirt(M, T, J, belt, v=.24, vw=.085, sw=.195, wf=.135, wb=.11, df=.125, trimw=.04, inner='pale')
         arms(M, J, .070, 'bare', fore=(.043, .042), hand=(.92, .105, True), n=7); d.arm_tiers(M, J, 'capsl', [[(-.17, .04, .042, (0, 0, -.045)), (-.04, .076, .074, (0, 0, -.016)), (.18, .086, .084), (.30, .082, .080), (.33, .05, .05)]], 'cloth', n=8, seed=2)
         d.belt(M, T, belt - .036, belt + .036, 'sash', thick=.016, seg=13); skirt(M, belt, .66, (.135, .152), flare=1.24)
-        legs(M, J, belt, g=.115, ww=.152, wf=.13, wb=.108, hw=.16, wrap=(.050, .052, .040, .043), ys=((.205, .006), (.16, .005)), foot=('paw', 20, .90, 4, True), footc='nose', colors=('wrap', 'wrap2'), seg=8)
+        legs(M, J, belt, g=.115, ww=.152, wf=.13, wb=.108, hw=.16, wrap=(.050, .052, .040, .043), ys=(.205, .16), foot=('paw', 20, .90, 4, True), footc='nose', colors=('wrap', 'wrap2'), seg=8)
         d.tail(M, s.TAIL, lambda *a: 'ear', n=5, seg=10)
         # 背上：横着的一只火药桶，上头插五支起火
         c = np.array([-.235, .985, 0]); zs = (-.175, -.165, -.10, 0, .10, .165, .175); rs = (.095, .105, .122, .130, .122, .105, .095)
@@ -45,7 +45,7 @@ class huo:
 # ---------- 力士：熊。大肚子，敞着坎肩，铁护腕，大瓜锤 ----------
 class chui:
     J = d.joints(leg=.68, hipz=.16, foot=.265, sh=(-.045, 1.335, .325), upper=.33, fore=.285, out=.25, neck=(.05, 1.45), tail=(-.21, .78), ankle=.125)
-    PAL = dict(BASE, fur=0x7d573d, fur2=0x684733, pale=0xc6a07a, nose=0x2c2624, ear=0xa87a5a, iris=0x2a1c16, cloth=0x9a6a3c, cloth2=0x875b33, trim=0xcdb184, sash=0x8c3a2e, sash2=0x7a3228, pants=0x514740, pants2=0x443b36, iron=0x858892, iron2=0x6f727c)
+    PAL = dict(BASE, fur=0x735641, fur2=0x604637, pale=0xbb9a7a, nose=0x2c2624, ear=0x9c785e, iris=0x2a1c16, cloth=0x7f6246, cloth2=0x6f543c, trim=0xbea580, sash=0x734038, sash2=0x643731, pants=0x453f3a, pants2=0x3d3733, iron=0x818388, iron2=0x6d6e72)
     RIG = dict(style='sword', arms='mace', height=1.80, gripReach=.150, extra=d.skirt_bones(J, .915, .13, .14, sash=(.265, .92, -.02)))
     def build():
         s, M = chui, kit.Mesh(); J = s.J; H = At(J['neck'], 1.22); belt = .945
@@ -62,19 +62,19 @@ class chui:
         d.neck(M, J, [(-.03, 1.33, .15, .17), (.02, 1.44, .125, .135), (.05, 1.56, .115, .12)], n=9)
         T = torso(J, belt, sw=.335, df=.20, db=.19, ww=.265, wf=.25, wb=.165, hw=.265, more=(ell((.095, 1.075, 0), (.195, .19, .235)), ell((.09, 1.26, .12), (.11, .10, .12)), ell((.09, 1.26, -.12), (.11, .10, .12))), k=.06, slope=.74)
         # 坎肩敞着：毛肚皮露在外头
-        p = M.add('shirt', *kit.lowpoly(T, 260, .012), 'cloth', b.rigid('torso')); kit.paint(p, [(-.13, 1.50), (.13, 1.50), (.155, 1.28), (.175, 1.10), (.15, belt - .03), (-.15, belt - .03), (-.175, 1.10), (-.155, 1.28)], ('z', 'y'), 'pale', facing=(1, .2, 0), fmin=.12); kit.tidy(p)
+        p = coat(M, T, J, belt); kit.paint(p, [(-.13, 1.50), (.13, 1.50), (.155, 1.28), (.175, 1.10), (.15, belt - .03), (-.15, belt - .03), (-.175, 1.10), (-.155, 1.28)], ('z', 'y'), 'pale', facing=(1, .2, 0), fmin=.12); kit.tidy(p)
         for sg in (1, -1): d.collar(M, T, [(-.17, 1.44, -.02 * sg), (-.13, 1.455, .08 * sg), (-.01, 1.45, .15 * sg), (.12, 1.35, .145 * sg), (.22, 1.20, .17 * sg), (.27, 1.06, .175 * sg), (.255, belt + .03, .155 * sg)], [.05, .055, .06, .06, .058, .056, .05], 'trim', .02, 13, f'collar{sg}')
         d.arm_tiers(M, J, 'capsl', [[(-.09, .066, .072, (0, 0, -.115)), (.0, .136, .134, (0, 0, -.05)), (.17, .158, .154, (0, 0, -.008)), (.32, .152, .150), (.35, .10, .10)]], 'cloth', n=9, seed=2)
         arms(M, J, .138, 'bare', fore=(.096, .094), hand=(1.34, .150, True), n=9, bracer='iron'); rims(M, J, ((1.24, .118), (1.82, .101)), 'iron2')
         d.belt(M, T, belt - .062, belt + .062, 'sash', thick=.024, seg=18, tilt=(-.02, 0)); d.sash(M, .262, belt - .01, -.03, L=.34, k=1.0); r = (.25, .268)
         skirt(M, belt - .03, .66, r, back=.175, flare=1.16, n=4)
-        legs(M, J, belt - .03, g=.168, ww=.258, wf=.235, wb=.16, hw=.262, wrap=(.084, .086, .068, .072), ys=((.235, .008), (.18, .006)), foot=('paw', 24, 1.22, 4, True), seg=10)
+        legs(M, J, belt - .03, g=.168, ww=.258, wf=.235, wb=.16, hw=.262, wrap=(.084, .086, .068, .072), ys=(.235, .18), foot=('paw', 24, 1.22, 4, True), seg=10)
         M.add('tail', *hull([(-.20 + x, .80 + y, z) for x, y, z in ((0, .05, 0), (-.06, .02, 0), (-.05, -.04, 0), (-.02, 0, .045), (-.02, 0, -.045), (0, -.05, 0))]), 'fur', 'body'); return M
 
 # ---------- 刺客：黑猫。夜行衣，蒙着脸，红围巾拖两条 ----------
 class ci:
     J = d.joints(leg=.80, hipz=.095, foot=.18, sh=(-.045, 1.275, .185), upper=.285, fore=.26, out=.15, neck=(.005, 1.38), tail=(-.13, .84), ankle=.115)
-    PAL = dict(BASE, fur=0x43404c, fur2=0x36343f, ear=0x8a6a72, iris=0xd9d45c, cloth=0x57506e, cloth2=0x4a445f, trim=0x7d7698, sash=0x35313f, sash2=0x2c2934, pants=0x403c4c, pants2=0x35323f, wrap=0x6b6478, wrap2=0x5a5466, scarf=0xa8403c, scarf2=0x8f3533, leather=0x4a3a38, leather2=0x3a2e2d)
+    PAL = dict(BASE, fur=0x423f49, fur2=0x35343c, ear=0x836a70, iris=0xd9d45c, cloth=0x534e61, cloth2=0x464353, trim=0x78738b, sash=0x322f38, sash2=0x29272e, pants=0x393741, pants2=0x35333d, wrap=0x65616e, wrap2=0x56525d, scarf=0x8a4b48, scarf2=0x753f3d, leather=0x443836, leather2=0x352c2c)
     TAIL = [(-.13, .87, 0, .028), (-.25, .78, .01, .029), (-.37, .75, .03, .027), (-.48, .83, .06, .026), (-.53, .97, .08, .025), (-.49, 1.10, .09, .022), (-.41, 1.13, .09, .010)]
     RIG = dict(style='sword', arms='dagger', height=1.68, gripReach=.108, extra={**d.skirt_bones(J, 1.035, .065, .085), **d.tail_bones(J, TAIL), 'cloak': ['torso', [-.10, .50, 0]]})
     def build():
@@ -87,14 +87,14 @@ class ci:
             eye=([(6.0, 17.0, 8.4), (9.0, 15.8, 5.8), (10.6, 13.9, 3.0), (9.6, 13.2, 5.0), (7.2, 13.8, 7.8)], [(6.8, 16.2, 7.8), (9.0, 15.2, 5.6), (9.8, 14.0, 4.0), (9.2, 13.7, 5.4), (7.5, 14.3, 7.4)], [(8.0, 15.5, 6.8), (8.6, 15.2, 6.1), (8.7, 14.0, 6.0), (8.1, 14.1, 6.7)]),
             ear=dict(root=(-1, 18.4, 5.6), tip=(-1.4, 27.5, 8.8), fwd=(.9, 0, .42), outline=[(-4.2, -.8), (4.2, -.8), (3.6, 3.6), (0, 11), (-3.8, 3.6)], depth=2.6, rim=.68, colors=('ear', 'fur', 'fur2')))
         d.neck(M, J, [(-.03, 1.29, .075, .085), (-.01, 1.38, .062, .066), (.01, 1.47, .06, .06)], n=8)
-        T = torso(J, belt, sw=.195, df=.115, db=.115, ww=.135, wf=.105, wb=.10, hw=.15, more=(ell((.045, 1.20, .075), (.065, .08, .085)), ell((.045, 1.20, -.075), (.065, .08, .085)))); shirt(M, T, J, belt, v=.20, vw=.075, tris=170, sw=.195, wf=.105, wb=.10, df=.115, trimw=.036)
+        T = torso(J, belt, sw=.195, df=.115, db=.115, ww=.135, wf=.105, wb=.10, hw=.15, more=(ell((.045, 1.20, .075), (.065, .08, .085)), ell((.045, 1.20, -.075), (.065, .08, .085)))); shirt(M, T, J, belt, v=.20, vw=.075, sw=.195, wf=.105, wb=.10, df=.115, trimw=.036)
         # 围巾：一圈，脑后拖两条（跟着动向飘）
         V, F, L = d.loft([(-.015, 1.305, 0), (-.012, 1.335, 0), (-.004, 1.375, 0), (.0, 1.405, 0), (.0, 1.41, 0)], [(.105, .125), (.135, .150), (.128, .132), (.098, .098), (.07, .07)], n=10, up=(1, 0, 0), jit=.04, seed=3, full=True); M.add('scarf', V, F, np.array(['scarf' if l != 1 else 'scarf2' for l in L], object), 'torso')
         for i, (z, L, dz) in enumerate(((.035, .56, .10), (-.03, .44, -.07))): rows_panel(M, f'scarftail{i}', [[(-.12 - .22 * t - .03 * (k == 1), 1.36 - L * t * .82 - (.03 if t == 1 and k == 1 else 0), z + dz * t + (k - 1) * lerp(.026, .052, t)) for k in range(3)] for t in (0, .35, .7, 1)], .012, 'scarf2' if i else 'scarf', 'cloak')
         arms(M, J, .066, 'tight', cloth='cloth', fore=(.044, .043), hand=(.92, .108, True), n=8); w = b.arm_w(J, 'R')
         for i, t in enumerate((1.22, 1.42, 1.62, 1.80)): M.add(f'armwrap{i}', *d.limb(J, [(t - .085, .050 - i * .003, .049 - i * .003), (t, .056 - i * .003, .055 - i * .003), (t + .085, .049 - i * .003, .048 - i * .003)], n=8, seed=i, jit=.02), 'wrap' if i % 2 else 'wrap2', w, mirror=True)
         d.belt(M, T, belt - .032, belt + .034, 'sash', thick=.014, seg=12); skirt(M, belt, .885, (.108, .138), flare=1.30)
-        legs(M, J, belt, g=.104, ww=.134, wf=.104, wb=.10, hw=.148, wrap=(.052, .054, .040, .044), ys=((.33, .006), (.285, .006), (.24, .005), (.195, .005), (.155, .005)), foot=('paw', 18, .90, 4, True), seg=8, shape='lantern')
+        legs(M, J, belt, g=.104, ww=.134, wf=.104, wb=.10, hw=.148, wrap=(.052, .054, .040, .044), ys=(.33, .285, .24, .195, .155), foot=('paw', 18, .90, 4, True), seg=8, shape='lantern')
         d.tail(M, s.TAIL, lambda q, l, k, u: 'fur2' if q > .78 else 'fur', n=6, seg=12)
         # 背上斜插一把短刀
         A, B = np.array([-.175, 1.40, -.13]), np.array([-.155, 1.02, .12]); t = B - A; tube(M, 'sheath', [A + t * k for k in (.10, .13, .95, 1.0)], [.022, .027, .021, .012], 'leather', 'torso', n=5); tube(M, 'hilt', [A - t * .20, A + t * .06], [.017, .017], 'grip', 'torso', n=6); tube(M, 'hguard', [A + t * .055, A + t * .085], [.042, .042], 'gold', 'torso', n=6)
@@ -103,7 +103,7 @@ class ci:
 # ---------- 郎中：山羊。长须，大袖长袍，背药篓，拄一根挂葫芦的拐 ----------
 class yi:
     J = d.joints(leg=.75, hipz=.105, foot=.165, sh=(-.04, 1.265, .20), upper=.29, fore=.26, out=.18, neck=(.015, 1.37), tail=(-.15, .8), ankle=.11)
-    PAL = dict(BASE, fur=0xe6dccb, fur2=0xcfc3b0, pale=0xf3ebdd, nose=0xb98a80, ear=0xd9b3a4, iris=0xd8b25a, horn=0xa08b70, horn2=0x7e6c56, beard=0xf6f1e8, cloth=0x6a978b, cloth2=0x5b857a, trim=0xe8dfca, sash=0x7c5b42, sash2=0x6a4d38, pants=0xcfc4ae, pants2=0xb9ae99, leather=0x5a463a, leather2=0x4b3a30, straw=0xb99a5e, straw2=0x9c8049, leaf=0x7c9652, leaf2=0x65804a, gourd=0xc9913f, red=0xa8402f, wood=0x80593f)
+    PAL = dict(BASE, fur=0xddcebb, fur2=0xc6b9a6, pale=0xebdbc8, nose=0xb98a80, ear=0xcfab9c, iris=0xd8b25a, horn=0x91826e, horn2=0x706557, beard=0xeadccc, cloth=0x617b74, cloth2=0x5a746d, trim=0xdbcdb6, sash=0x6a5545, sash2=0x5a483b, pants=0xbbae98, pants2=0xa69c89, leather=0x52433a, leather2=0x443730, straw=0x9f8a61, straw2=0x817152, leaf=0x6f7e57, leaf2=0x5d6c4e, gourd=0xa8824b, red=0x89483d, wood=0x725541)
     RIG = dict(style='bow', arms='staff', height=1.72, gripReach=.108, extra={**d.skirt_bones(J, 1.0, .08, .10, sash=(.128, 1.02, -.02))})
     def build(goods=True):
         s, M = yi, kit.Mesh(); J = s.J; H = At(J['neck'], 1.04); belt = 1.03
@@ -120,7 +120,7 @@ class yi:
             ear=dict(root=(-1, 16.4, 7.4), tip=(-3.4, 12.6, 16), fwd=(.85, -.2, .1), outline=[(-1.6, 0), (1.6, 0), (2.8, 3.6), (1.6, 8), (0, 10), (-1.6, 8), (-2.8, 3.6)], depth=1.6, rim=.7, colors=('ear', 'fur', 'fur2')))
         horn(M, H.pts((2, 20, 3.2), (.6, 25.4, 4.6), (-4, 30, 6.2), (-10, 31, 8), (-15, 27.6, 10), (-17, 22.8, 11)), [.027, .025, .021, .016, .010, .003], 'horn', n=6, tipc='horn2')
         d.neck(M, J, [(-.03, 1.28, .080, .088), (-.01, 1.37, .066, .070), (.015, 1.46, .062, .062)], n=8)
-        T = torso(J, belt, sw=.205, df=.12, db=.12, ww=.155, wf=.125, wb=.11, hw=.165); shirt(M, T, J, belt, v=.20, vw=.080, tris=160, sw=.205, wf=.125, wb=.11, df=.12, trimw=.050, inner='pale')
+        T = torso(J, belt, sw=.205, df=.12, db=.12, ww=.155, wf=.125, wb=.11, hw=.165); shirt(M, T, J, belt, v=.20, vw=.080, sw=.205, wf=.125, wb=.11, df=.12, trimw=.050, inner='pale')
         arms(M, J, .080, 'wide', fore=(.044, .044), hand=(.92, .108, False), n=8)
         d.belt(M, T, belt - .036, belt + .036, 'sash', thick=.015, seg=13); d.sash(M, .128, belt, -.02, L=.42, k=.66)
         skirt(M, belt, .30, (.127, .152), back=.118, flare=1.72, front=(-14, 24), n=5, wave=1.3); legs(M, J, belt, g=.105, ww=.15, wf=.122, wb=.108, hw=.16, ys=None, foot=('boot', 16, .92, .02, 1.42), shape='straight', seg=8)
@@ -135,7 +135,7 @@ class yi:
 # ---------- 铁甲：牛。两只大横角，一身札甲，大斧 ----------
 class jia:
     J = d.joints(leg=.755, hipz=.15, foot=.255, sh=(-.045, 1.385, .30), upper=.335, fore=.28, out=.2, neck=(.035, 1.495), tail=(-.19, .86), ankle=.13)
-    PAL = dict(BASE, fur=0x745444, fur2=0x5f4438, pale=0xc4a590, nose=0x3a2d2a, ear=0xb08874, iris=0xc98a3a, horn=0xe0d3bb, horn2=0x6a5a4c, hair=0x3f302a, iron=0x8b9099, iron2=0x747983, cloth=0x86463a, cloth2=0x743b31, trim=0xc79a55, sash=0x54423a, sash2=0x473730, pants=0x4f4b52, pants2=0x434047, leather=0x5a4338, leather2=0x4a362d)
+    PAL = dict(BASE, fur=0x6c5347, fur2=0x58433a, pale=0xbb9f8c, nose=0x3a2d2a, ear=0xa78575, iris=0xc98a3a, horn=0xd3c3ab, horn2=0x5f554c, hair=0x3b2f2b, iron=0x878a8e, iron2=0x727479, cloth=0x6f4941, cloth2=0x603e38, trim=0xaf8e5c, sash=0x493e39, sash2=0x3e3430, pants=0x454347, pants2=0x3b393e, leather=0x514038, leather2=0x43342d)
     RIG = dict(style='sword', arms='axe', height=1.86, gripReach=.140, extra=d.skirt_bones(J, .985, .11, .13))
     def build():
         s, M = jia, kit.Mesh(); J = s.J; H = At(J['neck'], 1.16); belt = 1.005
@@ -153,7 +153,7 @@ class jia:
         horn(M, H.pts((0, 19.4, 6.5), (0, 20.8, 12), (1.2, 23.4, 18.4), (3.4, 28.6, 22), (5, 34.6, 21)), [.040, .038, .030, .019, .003], 'horn', n=7, tipc='horn2')
         V, F, L = d.loft(H.pts((18, 8.4, 1.4), (19.8, 6.4, 2.0), (20, 4.2, 0), (19.8, 6.4, -2.0), (18, 8.4, -1.4)), [.005] * 5, n=4, full=True, up=(1, 0, .01)); M.add('nosering', V, F, 'gold', 'head')
         d.neck(M, J, [(-.04, 1.37, .14, .16), (.0, 1.48, .118, .125), (.035, 1.60, .108, .11)], n=9)
-        T = torso(J, belt, sw=.31, df=.185, db=.18, ww=.215, wf=.175, wb=.155, hw=.235, more=(ell((.07, 1.29, .11), (.10, .11, .12)), ell((.07, 1.29, -.11), (.10, .11, .12)))); p = M.add('shirt', *kit.lowpoly(T, 170, .012), 'cloth', b.rigid('torso')); d.cut_v(p, 1.52, 1.38, .10, color='fur')
+        T = torso(J, belt, sw=.31, df=.185, db=.18, ww=.215, wf=.175, wb=.155, hw=.235, more=(ell((.07, 1.29, .11), (.10, .11, .12)), ell((.07, 1.29, -.11), (.10, .11, .12)))); p = coat(M, T, J, belt); d.cut_v(p, 1.52, 1.38, .10, color='fur')
         lamellar(M, T, belt + .04, 1.40, ('iron', 'iron2'), rows=5, seg=18, thick=.022)
         for x, sg in ((.255, 1), (-.225, -1)): V, F, L = d.loft([(x - .055 * sg, 1.245, 0), (x - .02 * sg, 1.245, 0), (x, 1.245, 0), (x + .012 * sg, 1.245, 0)], [.090, .092, .070, .034], n=10, up=(0, 1, 0), spin=0, full=True); M.add('mirror', V, F, np.array(['trim' if l in (-1, 0) else 'steel2' if l == 1 else 'steel' for l in L], object), 'torso')
         V, F, L = d.loft([(-.035, 1.385, 0), (-.03, 1.425, 0), (-.015, 1.475, 0), (-.012, 1.48, 0)], [(.165, .215), (.172, .205), (.150, .168), (.12, .13)], n=12, up=(1, 0, 0), spin=0, full=True); M.add('gorget', V, F, np.array(['iron2' if l == 0 else 'iron' if l == 1 else 'leather' for l in L], object), 'torso')
@@ -169,7 +169,7 @@ class jia:
 # ---------- 飞贼：黄鼠狼。身子细长，黑布蒙眼，背一大包银子 ----------
 class zei:
     J = d.joints(leg=.645, hipz=.095, foot=.17, sh=(-.03, 1.165, .172), upper=.27, fore=.25, out=.18, neck=(.02, 1.27), tail=(-.13, .69), ankle=.11)
-    PAL = dict(BASE, fur=0xb98448, fur2=0xa1713c, pale=0xf0dfc0, nose=0x3a2c28, ear=0xd9ab84, iris=0xf4e39a, mask=0x2e2c34, cloth=0x4c6a68, cloth2=0x415c5a, trim=0x8fa39a, sash=0x8c5a34, sash2=0x7a4d2c, pants=0x3f4a4c, pants2=0x353f41, wrap=0x8d8676, wrap2=0x7b7567, sack=0xcdb283, sack2=0xb89c6d, patch=0xa06a4a, cord=0x8a5a3a, dark=0x5a4030)
+    PAL = dict(BASE, fur=0xa97f50, fur2=0x926d44, pale=0xe7d1b2, nose=0x3a2c28, ear=0xcda482, iris=0xf4e39a, mask=0x2e2c34, cloth=0x4b5d5c, cloth2=0x40504f, trim=0x889790, sash=0x74553d, sash2=0x654934, pants=0x394041, pants2=0x343b3c, wrap=0x817d72, wrap2=0x716d64, sack=0xb7a17c, sack2=0xa38e6b, patch=0x866552, cord=0x765743, dark=0x533f33)
     TAIL = [(-.12, .71, 0, .034), (-.22, .60, .01, .050), (-.35, .53, .04, .060), (-.49, .54, .08, .060), (-.60, .63, .12, .048), (-.67, .75, .14, .008)]
     RIG = dict(style='sword', arms='none', height=1.52, gripReach=.105, extra={**d.skirt_bones(J, .91, .065, .08), **d.tail_bones(J, TAIL)})
     def build():
@@ -187,10 +187,10 @@ class zei:
             ear=dict(root=(-3, 15.4, 6.2), tip=(-4.6, 20, 9.6), fwd=(.85, .05, .5), outline=[(-2.6, -.6), (2.6, -.6), (3.8, 2), (2.6, 4.8), (0, 5.8), (-2.6, 4.8), (-3.8, 2)], depth=1.8, rim=.66, colors=('ear', 'fur', 'fur2')))
         for q in ([(-12.4, 12, .6), (-12.4, 10.6, 1.2), (-19, 6.6, 4), (-20, 9.4, 3.4)], [(-12.4, 11.6, -.6), (-12.4, 10.4, -.8), (-18, 3.6, -3), (-19.4, 5.8, -3.6)]): M.add('knottail', *kit.flat_poly(H.pts(*q), .006), 'mask', 'head')
         d.neck(M, J, [(-.02, 1.18, .072, .080), (.0, 1.27, .062, .064), (.02, 1.36, .060, .060)], n=8, color='pale')
-        T = torso(J, belt, sw=.18, df=.11, db=.11, ww=.130, wf=.105, wb=.095, hw=.145); shirt(M, T, J, belt, v=.17, vw=.068, tris=150, sw=.18, wf=.105, wb=.095, df=.11, trimw=.034, inner='pale')
+        T = torso(J, belt, sw=.18, df=.11, db=.11, ww=.130, wf=.105, wb=.095, hw=.145); shirt(M, T, J, belt, v=.17, vw=.068, sw=.18, wf=.105, wb=.095, df=.11, trimw=.034, inner='pale')
         arms(M, J, .062, 'tight', fore=(.041, .040), hand=(.9, .105, True), n=7)
         d.belt(M, T, belt - .034, belt + .036, 'sash', thick=.015, seg=12); skirt(M, belt, .70, (.112, .142), flare=1.40, front=(-8, 18))
-        legs(M, J, belt, g=.104, ww=.128, wf=.102, wb=.094, hw=.142, wrap=(.048, .050, .038, .042), ys=((.25, .006), (.205, .005), (.16, .005)), foot=('paw', 18, .88, 4, True), seg=8)
+        legs(M, J, belt, g=.104, ww=.128, wf=.102, wb=.094, hw=.142, wrap=(.048, .050, .038, .042), ys=(.25, .205, .16), foot=('paw', 18, .88, 4, True), seg=8)
         d.tail(M, s.TAIL, lambda q, l, k, u: 'dark' if q > .76 else ('fur' if (k // 2) % 3 else 'fur2'), n=8, seg=10, shag=.05)
         # 包袱：鼓鼓囊囊一大包，扎口打结，结从左肩搭到胸前
         c = np.array([-.265, 1.06, .03]); rows = [(-.215, .06), (-.175, .145), (-.07, .200), (.06, .190), (.15, .125), (.20, .055), (.225, .035), (.26, .060)]; R = [[c + np.array([np.cos(a) * r * .92 - y * .16, y, np.sin(a) * r * 1.12]) for a in 2 * np.pi * (np.arange(9) + .5 * (i % 2)) / 9] for i, (y, r) in enumerate(rows)]; g = np.random.default_rng(6); R = [[q + g.uniform(-.010, .010, 3) for q in r] for r in R]
@@ -200,7 +200,7 @@ class zei:
 # ---------- 鼓手：獾。脸上两道黑，肚子前挂一面大红鼓 ----------
 class gu:
     J = d.joints(leg=.63, hipz=.14, foot=.24, sh=(-.035, 1.165, .265), upper=.285, fore=.255, out=.26, neck=(.045, 1.27), tail=(-.19, .70), ankle=.115)
-    PAL = dict(BASE, fur=0x6f6a66, fur2=0x5c5855, pale=0xefe7da, stripe=0x2d2a2c, nose=0x231f20, ear=0xefe7da, iris=0xd99a3c, cloth=0xb08a45, cloth2=0x9b783a, trim=0x7c3a30, sash=0x7c3a30, sash2=0x6a3129, pants=0x54494a, pants2=0x473d3e, drum=0xb03c2e, drum2=0x9a3327, skin=0xeadfc4, skin2=0xd9caa6, red=0xb03c2e, leather=0x5f4436, leather2=0x4d372c)
+    PAL = dict(BASE, fur=0x6b6764, fur2=0x595553, pale=0xe7d7c6, stripe=0x2d2a2c, nose=0x231f20, ear=0xe7d7c6, iris=0xd99a3c, cloth=0x8d774e, cloth2=0x7f6a45, trim=0x693f39, sash=0x673e37, sash2=0x58342f, pants=0x494142, pants2=0x3d3737, drum=0x8f463d, drum2=0x7c3d35, skin=0xddcdb1, skin2=0xcbbb9b, red=0x8f463d, leather=0x554137, leather2=0x45352c)
     RIG = dict(style='sword', arms='stick', height=1.60, gripReach=.122, extra=d.skirt_bones(J, .86, .12, .12))
     def build():
         s, M = gu, kit.Mesh(); J = s.J; H = At(J['neck'], 1.16); belt = .875
@@ -215,10 +215,10 @@ class gu:
             eye=([(8.7, 16.3, 7.4), (10.2, 15.9, 6.2), (11.0, 14.8, 5.5), (10.1, 14.0, 6.3), (9, 14.4, 7.4)], None, [(9.4, 15.9, 7.0), (10.1, 15.7, 6.4), (10.1, 14.7, 6.4), (9.5, 14.8, 7.0)], [(9.5, 15.8, 6.95), (9.8, 15.7, 6.7), (9.8, 15.3, 6.7), (9.5, 15.3, 6.95)]), colors=('iris', 'iris', 'line', 'white'),
             ear=dict(root=(-3.4, 16, 8.2), tip=(-5, 20.4, 11.6), fwd=(.85, .1, .5), outline=[(-2.6, -.6), (2.6, -.6), (3.9, 2), (2.7, 4.8), (0, 5.8), (-2.7, 4.8), (-3.9, 2)], depth=2, rim=.62, colors=('stripe', 'pale', 'fur')))
         d.neck(M, J, [(-.03, 1.16, .115, .13), (.01, 1.26, .098, .105), (.045, 1.37, .09, .092)], n=9)
-        T = torso(J, belt, sw=.27, df=.17, db=.16, ww=.225, wf=.20, wb=.145, hw=.235, more=(ell((.06, .99, 0), (.16, .15, .20)),), slope=.70); shirt(M, T, J, belt, v=.19, vw=.10, tris=170, sw=.27, wf=.20, wb=.145, df=.17, trimw=.046, folds=False)
+        T = torso(J, belt, sw=.27, df=.17, db=.16, ww=.225, wf=.20, wb=.145, hw=.235, more=(ell((.06, .99, 0), (.16, .15, .20)),), slope=.70); shirt(M, T, J, belt, v=.19, vw=.10, sw=.27, wf=.20, wb=.145, df=.17, trimw=.046)
         arms(M, J, .106, 'short', fore=(.068, .066), hand=(1.06, .122, True), n=8)
         d.belt(M, T, belt - .042, belt + .042, 'sash', thick=.018, seg=16); skirt(M, belt, .62, (.202, .228), back=.152, flare=1.18)
-        legs(M, J, belt, g=.142, ww=.218, wf=.19, wb=.14, hw=.228, wrap=(.070, .072, .056, .060), ys=((.215, .007), (.165, .005)), foot=('paw', 24, 1.04, 4, True), seg=9)
+        legs(M, J, belt, g=.142, ww=.218, wf=.19, wb=.14, hw=.228, wrap=(.070, .072, .056, .060), ys=(.215, .165), foot=('paw', 24, 1.04, 4, True), seg=9)
         [M.add(f'tail{i}', *canid.tuft((-.17, .73, z * .4), (-.35 - .02 * (z == 0), .60 - .03 * (z == 0), z), .085, .05), 'pale' if z == 0 else 'fur', 'tail') for i, z in enumerate((-.05, 0, .05))]
         # 鼓：斜挎在肚子前，鼓面朝上微微朝前
         o = np.array([.335, .905, 0]); a = np.radians(24); up = np.array([np.sin(a), np.cos(a), 0]); f = np.array([np.cos(a), -np.sin(a), 0]); z = np.array([0, 0, 1.]); n = 12; ring = lambda h, r: [o + up * h + (f * np.cos(q) + z * np.sin(q)) * r for q in 2 * np.pi * np.arange(n) / n]

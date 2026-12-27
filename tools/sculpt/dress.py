@@ -105,7 +105,7 @@ def wraps(M, J, r0, r1, ys, colors=('wrap', 'wrap2'), top=1.16, seg=11, h=(.030,
     M.add('shin', *limb(J, [(top, *r0), (1.6, *[lerp(a, c, .6) for a, c in zip(r0, r1)]), (2.0, *r1), (2.12, *r1)], 'leg', n=seg, seed=1), under or colors[1], lw, mirror=True)
     for i, (y, t) in enumerate(ys):
         c = K + (N - K) * ((K[1] - y) / (K[1] - N[1])); M.add(f'wrap{i}', *b.band(shin, y - h[0], y + h[1], thick, seg, tilt=(t * (1 if i % 2 else -1) * 1.3, .008 * (-1) ** i), center=(c[0], c[2]), jit=.002, seed=i), colors[i % 2], lw, mirror=True)
-def belt(M, s, y0, y1, color='sash', thick=.024, seg=18, tilt=(-.01, 0), jit=.005, seed=3, center=(0, 0)): M.add('belt', *b.band(s, y0, y1, thick, seg, tilt=tilt, center=center, jit=jit, seed=seed), color, b.rigid('body'))
+def belt(M, s, y0, y1, color='sash', thick=.024, seg=18, tilt=(-.01, 0), jit=.002, seed=3, center=(0, 0)): M.add('belt', *b.band(s, y0, y1, thick, min(seg, 12), tilt=tilt, center=center, jit=jit, seed=seed), color, b.rigid('body'))
 def girdle(M, y0, y1, r, back, color='sash', n=12, thick=.012, seed=3):
     """一圈腰带：r (前面, 左右) 半径，back 后面。"""
     g = np.random.default_rng(seed); R = []

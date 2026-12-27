@@ -24,7 +24,7 @@ for (const [kind, names] of Object.entries({
 const GRAIN = { fur: 0.1, cloth: 0.12, leather: 0.2, bone: 0.1, wood: 0.3, leaf: 0.2, steel: 0.16, iron: 0.4, gold: 0.2, glaze: 0 };
 
 /** 场上的光和调色会把深色的布越染越艳：先收一点浓淡、提一点亮，画出来才和设计稿一样素。[浓淡留几成, 亮度乘几]。 */
-const CALM = { cloth: [0.62, 1.2], leather: [0.7, 1.15], fur: [0.78, 1.02], wood: [0.8, 1.1] };
+const CALM = { cloth: [0.62, 1.2], leather: [0.7, 1.15], fur: [0.68, 1.02], wood: [0.8, 1.1] };
 /** 越暗的布和皮在场上越会发黑发艳：再素一点、再亮一点。l 是这个颜色有多亮。 */
 const murky = (l) => Math.min(1, Math.max(0, (0.11 - l) / 0.06));
 

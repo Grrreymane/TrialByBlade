@@ -9,8 +9,8 @@ export const LOOKS = {
 
   // 刀客 猴（三种毛色衣色）、枪手 斗笠黄犬、弓手 兔、盾卫 龟、火药郎 鼠、力士 熊、刺客 黑猫、郎中 羊、铁甲 牛
   lou: { body: 'lou', scale: 1.13 },
-  lou1: { body: 'lou', scale: 1.13, pal: { cloth: 'a5804c', cloth2: '927040', sash: '4f5a5e', sash2: '434d52', band: '486a74', band2: '3e5c66', fur: '5f4634', fur2: '503a2b' } },
-  lou2: { body: 'lou', scale: 1.13, pal: { cloth: '737a8c', cloth2: '656b7c', sash: '8a6a3a', sash2: '7a5c32', band: 'c79a4a', band2: 'b0873e', fur: '94694a', fur2: '7f583d' } },
+  lou1: { body: 'lou', scale: 1.13, pal: { cloth: '887253', cloth2: '796548', sash: '4b5254', sash2: '404649', band: '495e64', band2: '3f5258', fur: '584537', fur2: '4a392d' } },
+  lou2: { body: 'lou', scale: 1.13, pal: { cloth: '676b75', cloth2: '61646e', sash: '735f41', sash2: '665339', band: 'ab8a51', band2: '91774a', fur: '88674f', fur2: '755742' } },
   qiang: { body: 'qiang', scale: 1.1 },
   gong: { body: 'gong', scale: 1.14 },
   dun: { body: 'dun', scale: 1.16 },
@@ -33,8 +33,8 @@ export const LOOKS = {
 
   // 路上遇见的人：掌柜、庙祝、老乞丐、庄家
   shopman: { body: 'shopman', scale: 1.16 },
-  monk: { body: 'yi', scale: 1.1, pal: { cloth: 'b98a4c', cloth2: 'a4783f', trim: '7c3a2e', sash: '6b4a36', sash2: '5a3d2c', fur: 'd8cfc2', horn: '8a7a68', horn2: '6c5e50' } },
-  beggar: { body: 'lou', scale: 1.08, style: 'bow', arms: 'staff', pal: { cloth: '8a7d66', cloth2: '776b56', trim: '6d5f4a', sash: '5d5244', sash2: '4f463a', fur: '9a938a', fur2: '857e76', face: 'd8b49a', face2: 'c49f86', band: '7a6a52', band2: '695b46', pants: '62584a', pants2: '534a3e', gourd: 'c9913f', cord: 'c8b48c', red: 'a8402f', wood: '6e5138', grip: '5a4636' } },
-  dealer: { body: 'ci', scale: 1.12, arms: 'none', pal: { cloth: '8f3440', cloth2: '7a2c36', trim: 'd0a552', sash: 'c79a45', sash2: 'ae863a', scarf: 'c79a45', scarf2: 'ae863a', fur: 'd8b48c', fur2: '8a5a3c', ear: 'd99c8c', iris: '6fae6a', pants: '3d3438', pants2: '332b2f', wrap: '6b4a44', wrap2: '5c3f3a', leather: '4a3a38' } },
+  monk: { body: 'yi', scale: 1.1, pal: { cloth: '8d724e', cloth2: '876c4a', trim: '693f37', sash: '5b4639', sash2: '4c3a2f', fur: 'd0c3b5', horn: '7d7267', horn2: '61584f' } },
+  beggar: { body: 'lou', scale: 1.08, style: 'bow', arms: 'staff', pal: { cloth: '797163', cloth2: '686154', trim: '61584b', sash: '524b42', sash2: '464038', fur: '948e87', fur2: '807a74', face: 'ceac94', face2: 'ba9a84', band: '6a6051', band2: '5b5346', pants: '544d44', pants2: '474139', gourd: 'a8824b', cord: 'baa887', red: '89483d', wood: '624d3a', grip: '514236' } },
+  dealer: { body: 'ci', scale: 1.12, arms: 'none', pal: { cloth: '753e45', cloth2: '64353b', trim: 'b7975a', sash: 'a8894e', sash2: '8f7646', scarf: '957a47', scarf2: '8e7648', fur: 'cdac89', fur2: '7e5942', ear: 'ce9789', iris: '6fae6a', pants: '3b3538', pants2: '3c3538', wrap: '5f4a46', wrap2: '513f3c', leather: '443836' } },
 };
 export const make = (look) => new Figure(typeof look === 'string' ? LOOKS[look] : look);
