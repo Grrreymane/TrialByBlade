@@ -1,6 +1,5 @@
 """一个人的身子：按身材和穿着一次搭好（各人各的在 folk*.py）。"""
 import numpy as np, kit, dress as d, body as b, canid
-from sdf import ell, cap, box, column, union, rot
 lerp = b.lerp
 class At:
     """头用的坐标：原点在脖子的关节，单位厘米，x 前、y 上、z 右。k 整个放大多少。"""

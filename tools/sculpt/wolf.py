@@ -57,6 +57,3 @@ def build():
     d.brush(M, TAIL, 'fur', TUFTS, tipc='dark', tipat=.86)
     return M
 RIG = dict(style='spear', arms='spear', height=1.883, gripReach=.1198, gripDiag=10, extra={**d.skirt_bones(J, 1.09, .08, .1, sash=(.175, 1.10, -.02)), **d.tail_bones(J, TAIL)})
-if __name__ == '__main__':
-    import look, time
-    look.reset(); t = time.time(); M = build(); print('做完', round(time.time() - t, 1), 's  面数', M.count()); d.show(M, PAL, '/tmp/ref/wolf.png')

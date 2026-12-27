@@ -2,8 +2,8 @@
 import numpy as np, kit, dress as d, body as b, canid
 from person import At, head, horn, torso, shirt, legs, arms, skirt, pads, lamellar, rows_panel, cape, cloak_bone, lion_ring, rims, left_hand
 from folk1 import BASE
-from folk2 import tube, ring_pts
-from sdf import ell, cap, rot, box
+from folk2 import tube
+from sdf import ell
 from kit import hull
 lerp = b.lerp
 def lam_bone(y0, y1, bone='skFR'): return lambda P: [b.mixw(('body', 1 - q), (bone, q)) for q in b.step(y0 - .02, y1, P[:, 1])]
@@ -248,7 +248,3 @@ class shopman:
             for y in (-.036, -.012, .034): z = -.09 + i * .045; M.add('bead', *hull([P(y + a, z + e, .010 + f) for a, e, f in ((.011, 0, 0), (-.011, 0, 0), (0, .017, 0), (0, -.017, 0), (0, 0, .014), (0, 0, -.006))]), 'bead', 'skFL')
         return M
 WHO = dict(tu=tu, ye=ye, shan=shan, zhou=zhou, lu=lu, liu=liu, shopman=shopman)
-if __name__ == '__main__':
-    import look, sys, time
-    for n in sys.argv[1:] or WHO:
-        c = WHO[n]; look.reset(); t = time.time(); M = c.build(); print(n, round(time.time() - t, 1), 's  面数', M.count()); h = c.RIG['height'] * (1.16 if n in ('lu', 'shan') else 1.06); d.show(M, c.PAL, f'/tmp/ref/{n}.png', size=(1500, 560), height=h * 1.12, center=h * .5, gap=1.25 * max(1, h / 1.75), samples=8)

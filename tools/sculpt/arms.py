@@ -62,7 +62,7 @@ def dagger():
 def mace():
     """瓜锤。"""
     M = kit.Mesh(); rod(M, 'shaft', [-.24, .1, .50], [.022, .024, .025], 'wood', 7); disc(M, 'butt', -.27, -.23, .032, 'iron', 6); disc(M, 'neck', .44, .485, .052, 'gold', 8); grip(M, -.12, .12, .0255, 5, 'grip')
-    V, F, L = kit.rings([ngon(x, r, 16) for x, r in ((.475, .055), (.515, .118), (.60, .158), (.69, .160), (.775, .122), (.815, .055))]); V = np.array(V); a = np.arctan2(V[:, 2], V[:, 1]); q = np.hypot(V[:, 1], V[:, 2]); f = np.where(np.round(a / (2 * np.pi / 16)).astype(int) % 2, .86, 1.0); V[:, 1] *= f; V[:, 2] *= f
+    V, F, L = kit.rings([ngon(x, r, 16) for x, r in ((.475, .055), (.515, .118), (.60, .158), (.69, .160), (.775, .122), (.815, .055))]); V = np.array(V); a = np.arctan2(V[:, 2], V[:, 1]); f = np.where(np.round(a / (2 * np.pi / 16)).astype(int) % 2, .86, 1.0); V[:, 1] *= f; V[:, 2] *= f
     M.add('head', V, F, np.array(['iron' if (k // 4) % 2 else 'iron2' for k in range(len(F))], object), A); disc(M, 'knob', .81, .845, .045, 'gold', 7)
     return M, dict(kind='mace', tip=.92, base=.4)
 def _bit(M, x, s, w, h, y0=.03, t=.022):

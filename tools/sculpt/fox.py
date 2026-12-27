@@ -1,6 +1,6 @@
 """赤狐：苔绿短衫，皮护腕，背箭囊，长弓。"""
 import numpy as np, kit, dress as d, body as b, canid
-from sdf import ell, cap, rot
+from sdf import ell, rot
 J = {k: np.array(v) for k, v in dict(neck=[-0.0256, 1.4052, 0.0], torso=[0.0, 0.7577, 0.0], body=[0.0, 0.6977, 0.0], shoulderL=[-0.0791, 1.2628, -0.1907], shoulderR=[-0.0791, 1.2628, 0.1907], elbowL=[-0.0535, 0.9953, -0.2628], elbowR=[-0.0535, 0.9953, 0.2628], wristL=[0.0023, 0.7395, -0.3314], wristR=[0.0023, 0.7395, 0.3314], hipL=[0.0, 0.6977, -0.1116], hipR=[0.0, 0.6977, 0.1116], kneeL=[-0.0093, 0.4116, -0.1698], kneeR=[-0.0093, 0.4116, 0.1698], ankleL=[-0.0279, 0.1279, -0.2267], ankleR=[-0.0279, 0.1279, 0.2267], tail=[-0.1535, 0.793, 0.0]).items()}
 PAL = dict(fur=0xc9713f, fur2=0xb5613a, dark=0x9a5232, line=0x231c1b, nose=0x33292a, iris=0xe3b264, white=0xffffff, ear=0xe0c9b6, tipc=0x54382e, pale=0xe9d6c4, claw=0x3a2c28,
            cloth=0x737553, cloth2=0x666848, hollow=0x2b2c1e, trim=0xe2d0bd, leather=0x6e4a3a, leather2=0x5c3d30, sash=0x72503f, sash2=0x624436, pants=0x5e463e, pants2=0x523c35, wrap=0x654a3d, wrap2=0x583f35,
@@ -62,6 +62,3 @@ def build():
         for j, s in enumerate((q, r2 * .9 + q * .1)): M.add(f'feather{i}{j}', *kit.flat_poly([e - up * .11 - s * .004, e - up * .09 + s * .032, e - up * .015 + s * .034, e + up * .002, e - up * .015 - s * .034, e - up * .09 - s * .032], .005), 'feather', 'torso')
     return M
 RIG = dict(style='bow', arms='bow', height=1.73, gripReach=.1116, gripDiag=10, extra={**d.skirt_bones(J, 1.01, .07, .09, sash=(.14, 1.02, -.01)), **d.tail_bones(J, TAIL)})
-if __name__ == '__main__':
-    import look, time
-    look.reset(); t = time.time(); M = build(); print('做完', round(time.time() - t, 1), 's  面数', M.count()); d.show(M, PAL, '/tmp/ref/fox.png')

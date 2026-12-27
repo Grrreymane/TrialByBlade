@@ -2,7 +2,7 @@
 import numpy as np, kit, dress as d, body as b, canid
 from person import At, head, horn, torso, shirt, legs, arms, skirt, pads, lamellar, rows_panel, rims, left_hand
 from folk1 import BASE
-from sdf import ell, cap, rot, box
+from sdf import ell
 from kit import hull
 lerp = b.lerp
 def tube(M, name, pts, rs, color, bone, n=6, mirror=False, **k): return M.add(name, *d.loft(pts, rs, n=n, **{'spin': 0, **k}), color, bone, mirror=mirror)
@@ -226,7 +226,3 @@ class gu:
         for sg in (1, -1): d.collar(M, T, [(-.15, .93, .09 * sg), (-.16, 1.06, .115 * sg), (-.12, 1.18, .13 * sg), (.0, 1.215, .135 * sg), (.09, 1.15, .15 * sg), (.16, 1.05, .16 * sg), (.20, .97, .14 * sg)], .034, 'leather', .02, 13, f'strap{sg}')
         Q = left_hand(J, .122); c8 = np.linspace(0, 2 * np.pi, 7)[:-1]; M.add('lstick', *hull([Q(t, .014 * np.cos(q), .014 * np.sin(q)) for t in (-.07, .30) for q in c8]), 'wood', 'palmL'); M.add('lknob', *hull([Q(t, r * np.cos(q), r * np.sin(q)) for t, r in ((.28, .020), (.315, .038), (.35, .036), (.375, .015)) for q in c8]), 'red', 'palmL'); return M
 WHO = dict(huo=huo, chui=chui, ci=ci, yi=yi, jia=jia, zei=zei, gu=gu)
-if __name__ == '__main__':
-    import look, sys, time
-    for n in sys.argv[1:] or WHO:
-        c = WHO[n]; look.reset(); t = time.time(); M = c.build(); print(n, round(time.time() - t, 1), 's  面数', M.count()); h = c.RIG['height']; d.show(M, c.PAL, f'/tmp/ref/{n}.png', size=(1500, 560), height=max(1.75, h * 1.18), center=h * .53, gap=1.25 * max(1, h / 1.7), samples=8)

@@ -1,7 +1,7 @@
 """一个人从脖子往下：身子、衣服、手脚。每个人的身材、穿着都是这些件拼出来的，尺寸各写各的（people/ 里）。
 右边（+z）做一份，左边是镜像。J 是站直时的关节，单位米。"""
 import numpy as np, kit, sdf, body as b
-from sdf import column, ell, cap, union, tube, cut
+from sdf import column, union, tube
 from kit import hull, rings, lowpoly
 unit = b.unit; lerp = b.lerp
 
@@ -81,7 +81,7 @@ def pants(M, J, rows, pelvis, n=11, jit=.028, color='pants', seed=7, hem=None, h
     if hem: V, F, inn = b.cuff(on(J, hem[0], 'leg'), on(J, hem[1], 'leg'), hem[2], hem[3], n, .014, jit=.025, seed=seed + 1); M.add('hem', V, F, np.where(inn, 'hollow', hemc), b.leg_w(J), mirror=True)
 def wraps(M, J, r0, r1, ys, colors=('wrap', 'wrap2'), top=1.16, seg=11, h=(.030, .022), thick=.012, under=None):
     """绑腿：一圈压一圈。r0 膝下、r1 脚踝上的（前后, 左右）半径。"""
-    K, N = J['kneeR'], J['ankleR']; dn = unit(N - K); shin = tube([[*on(J, top, 'leg'), *r0], [*on(J, 1.6, 'leg'), *[lerp(a, c, .6) for a, c in zip(r0, r1)]], [*N, *r1], [*(N - [0, .05, 0]), *[x * .97 for x in r1]]], up=(1, 0, 0), n=12); lw = b.leg_w(J)
+    K, N = J['kneeR'], J['ankleR']; shin = tube([[*on(J, top, 'leg'), *r0], [*on(J, 1.6, 'leg'), *[lerp(a, c, .6) for a, c in zip(r0, r1)]], [*N, *r1], [*(N - [0, .05, 0]), *[x * .97 for x in r1]]], up=(1, 0, 0), n=12); lw = b.leg_w(J)
     M.add('shin', *limb(J, [(top, *r0), (1.6, *[lerp(a, c, .6) for a, c in zip(r0, r1)]), (2.0, *r1), (2.12, *r1)], 'leg', n=seg, seed=1), under or colors[1], lw, mirror=True)
     for i, (y, t) in enumerate(ys):
         c = K + (N - K) * ((K[1] - y) / (K[1] - N[1])); M.add(f'wrap{i}', *b.band(shin, y - h[0], y + h[1], thick, seg, tilt=(t * (1 if i % 2 else -1) * 1.3, .008 * (-1) ** i), center=(c[0], c[2]), jit=.002, seed=i), colors[i % 2], lw, mirror=True)
@@ -150,7 +150,7 @@ def brush(M, rows, base, tufts, n=8, seg=10, jit=.04, seed=5, tipc=None, tipat=.
     p = tail(M, rows, lambda s, l, k, u: tipc if tipc and s > tipat else base, n=n, seg=seg, jit=jit, seed=seed); w = p['bone']
     R = np.array([r if len(r) > 4 else (*r, r[3]) for r in rows], float); Q = sdf.catmull(R, 40); C = Q[:, :3]; T = np.gradient(C, axis=0)
     for i, (s, a, L, wd, c) in enumerate(tufts):
-        k = int(round(s * (len(C) - 1))); t = unit(T[k]); v = np.array([0, 0, 1.]); u = unit(np.cross(t, v)); u = -u if u @ [-.6, 1, 0] < 0 else u; r = np.radians(a); o = np.cos(r) * u + np.sin(r) * v; e = C[min(len(C) - 1, int(k + L * .8 / (np.linalg.norm(C[-1] - C[0]) + .1) * len(C)))]
+        k = int(round(s * (len(C) - 1))); t = unit(T[k]); v = np.array([0, 0, 1.]); u = unit(np.cross(t, v)); u = -u if u @ [-.6, 1, 0] < 0 else u; r = np.radians(a); o = np.cos(r) * u + np.sin(r) * v
         ru, rv = Q[k, 3], Q[k, 4]; base_ = C[k] + (np.cos(r) * u * ru + np.sin(r) * v * rv) * .62; d = unit(unit(T[min(len(T) - 1, k + 6)]) + o * .28); tip = base_ + d * L
         M.add(f'tailtuft{i}', *canid.tuft(base_, tip, wd, min(ru, rv) * .62, up=o), c, w)
     return p

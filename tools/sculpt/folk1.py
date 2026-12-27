@@ -1,7 +1,7 @@
 """刀客 猴、枪手 斗笠黄犬、弓手 兔、盾卫 龟。"""
-import numpy as np, kit, dress as d, body as b, canid
-from person import At, head, horn, torso, shirt
-from sdf import ell, cap, rot
+import numpy as np, kit, dress as d, body as b
+from person import At, head, torso, shirt
+from sdf import ell
 from kit import hull
 lerp = b.lerp
 BASE = dict(line=0x231d1c, white=0xffffff, hollow=0x2a221f, wrap=0xcdb79c, wrap2=0xbca58a, claw=0x40372f, steel=0xdfe3e8, steel2=0xb9bfc9, gold=0xcfa35c, grip=0x4a3530, iron=0x8a8a90, wood=0x7a5340)
@@ -10,7 +10,6 @@ BASE = dict(line=0x231d1c, white=0xffffff, hollow=0x2a221f, wrap=0xcdb79c, wrap2
 class lou:
     J = d.joints(leg=.70, hipz=.11, foot=.20, sh=(-.03, 1.245, .215), upper=.315, fore=.285, out=.20, neck=(.015, 1.355), tail=(-.13, .74), ankle=.115)
     PAL = dict(BASE, fur=0x7d5a40, fur2=0x6a4a34, face=0xe0b48e, face2=0xcf9f7a, iris=0xe0a94c, cloth=0x7f8558, cloth2=0x70764c, trim=0xd9c39a, sash=0x9c4a34, sash2=0x8a3f2c, pants=0x5c5148, pants2=0x4e443c, band=0xa8402f, band2=0x92362a)
-    ALT = [dict(cloth=0xa5804c, cloth2=0x927040, sash=0x4f5a5e, sash2=0x434d52, band=0x486a74, band2=0x3e5c66, fur=0x5f4634, fur2=0x503a2b), dict(cloth=0x737a8c, cloth2=0x656b7c, sash=0x8a6a3a, sash2=0x7a5c32, band=0xc79a4a, band2=0xb0873e, fur=0x94694a, fur2=0x7f583d)]
     TAIL = [(-.12, .80, 0, .026), (-.22, .70, .02, .027), (-.34, .66, .05, .026), (-.46, .74, .08, .025), (-.50, .90, .10, .024), (-.42, 1.01, .10, .022), (-.32, .97, .09, .016)]
     RIG = dict(style='sword', arms='saber', height=1.62, gripReach=.115, extra={**d.skirt_bones(J, .955, .07, .09, sash=(.14, .96, -.05)), **d.tail_bones(J, TAIL)})
     def build():
@@ -139,7 +138,3 @@ class dun:
         o = np.array([.40, .80, -.155]); nrm = b.unit(np.array([1, .10, -.22])); e1 = b.unit(np.cross([0, 1, 0], nrm)); e2 = np.cross(nrm, e1); n = 14; ring = lambda r, h, q=0: [o + nrm * h + (e1 * np.cos(a) + e2 * np.sin(a)) * r for a in 2 * np.pi * (np.arange(n) + q) / n]
         V, F, L = kit.rings([ring(.27, -.020), ring(.315, .0), ring(.300, .030), ring(.225, .064, .5), ring(.150, .088), ring(.075, .102, .5), ring(.068, .128), ring(.028, .150)]); M.add('shield', V, F, np.array(['wood' if l == -1 else 'iron' if l in (0, 1) else 'cane' if l in (2, 4) else 'cane2' if l == 3 else 'red' if l == 5 else 'gold' for l in L], object), 'torso'); return M
 WHO = dict(lou=lou, qiang=qiang, gong=gong, dun=dun)
-if __name__ == '__main__':
-    import look, sys, time
-    for n in sys.argv[1:] or WHO:
-        c = WHO[n]; look.reset(); t = time.time(); M = c.build(); print(n, round(time.time() - t, 1), 's  面数', M.count()); d.show(M, c.PAL, f'/tmp/ref/{n}.png', size=(1500, 560), height=1.95 if n != 'gong' else 2.1, center=.9 if n != 'gong' else .98, gap=1.2, samples=8)

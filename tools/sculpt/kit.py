@@ -1,6 +1,5 @@
 """零件：把捏好的形状变成一片片的低面网格；凸多面体；沿线切开上色；环境光遮蔽；拼成一个人。"""
 import bpy, bmesh, numpy as np
-from mathutils import Vector
 from scipy.spatial import ConvexHull
 import sdf
 

@@ -1,7 +1,6 @@
 """身子、衣服、手脚的零件。J 是站直时的关节（身架坐标）。骨头的比重都在这里按位置算。"""
-import numpy as np, kit, sdf
-from sdf import tube, column, ell, cap, ball, box, union, cut, both, half, grow, bump, smin
-from kit import hull, rings, lowpoly
+import numpy as np, sdf
+from kit import hull, rings
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 lerp = lambda a, b, t: a + (b - a) * t
 unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
@@ -14,7 +13,7 @@ def mixw(*ps):
     s = sum(out.values()); return {k: v / s for k, v in out.items()}
 def along(P, A, B, C):
     """沿 A→B→C 两段骨头走了多远：0 在 A，1 在 B，2 在 C（A 以上是负的，C 以下大于 2）。"""
-    P = np.atleast_2d(P); r = np.empty(len(P)); d1, d2 = B - A, C - B; l1, l2 = np.linalg.norm(d1), np.linalg.norm(d2); u1, u2 = d1 / l1, d2 / l2; m = unit(u1 + u2)
+    P = np.atleast_2d(P); d1, d2 = B - A, C - B; l1, l2 = np.linalg.norm(d1), np.linalg.norm(d2); u1, u2 = d1 / l1, d2 / l2; m = unit(u1 + u2)
     s1 = (P - A) @ u1; s2 = (P - B) @ u2; low = (P - B) @ m > 0
     return np.where(low, 1 + np.maximum(s2, 0) / l2, np.minimum(s1, l1) / l1)
 def arm_w(J, sd, near=.16, mid=.2, wrist=True):

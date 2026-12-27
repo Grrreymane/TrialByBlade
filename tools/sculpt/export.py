@@ -1,8 +1,10 @@
 """把做好的人写成游戏用的数据：藏在里头看不见的面去掉、算环境光遮蔽、量化、打包。"""
-import numpy as np, json, bpy, sys, os, kit
+import numpy as np, json, os, kit
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/view/cast')
+
+STEPS = 8191    # 位置分多少档（src/view/body.js 照着换回来）：两米高的人一档 0.25 毫米
 
 def inside(tree, P, n=3):
     """点在不在封闭的形状里：往几个方向射线，数穿过几次。"""
@@ -74,7 +76,7 @@ def pack(name, parts, bones=None, info=None):
                 t.append(seen[k])
             F.append(t)
     V, F = np.array(V), np.array(F); names = bones or sorted({x for w in W for b in w for x in (b, kit.flip_name(b))}); lo, hi = V.min(0), V.max(0)
-    q = np.round((V - lo) / np.maximum(hi - lo, 1e-9) * 65535).astype('<u2'); BI = np.zeros((n, 4), 'u1'); BW = np.zeros((n, 4), 'u1')
+    q = np.round((V - lo) / np.maximum(hi - lo, 1e-9) * STEPS).astype('<u2'); BI = np.zeros((n, 4), 'u1'); BW = np.zeros((n, 4), 'u1')
     for i, w in enumerate(W):
         s = sorted(w.items(), key=lambda x: -x[1])[:4]; t = sum(v for _, v in s); u = [int(round(v / t * 255)) for _, v in s]; u[0] += 255 - sum(u)
         for k, ((b, _), x) in enumerate(zip(s, u)): BI[i, k] = names.index(b); BW[i, k] = x
@@ -82,7 +84,7 @@ def pack(name, parts, bones=None, info=None):
     # 字节一面一面地放：压缩得更小
     pos = np.diff(np.concatenate([np.zeros((1, 3), 'i4'), q.astype('i4')]), axis=0).astype('<i2').view('u2'); idx = np.diff(np.concatenate([[0], F.ravel()])).astype('<i2').view('u2')
     planes = lambda a: np.concatenate([(a & 255).astype('u1').T.ravel(), (a >> 8).astype('u1').T.ravel()])
-    blob = [planes(pos), np.array(C, 'u1'), np.round(np.clip(O, 0, 1) * 255).astype('u1')]
+    blob = [planes(pos), np.array(C, 'u1'), np.round(np.clip(O, 0, 1) * 63).astype('u1')]
     if bones is not False: blob += [BI.T.ravel(), BW.T.ravel()]
     blob.append(planes(idx[None]).ravel()); data = np.concatenate(blob).tobytes()
     meta = dict(n=n, f=len(F), **({} if mv is None else dict(mv=mv, mf=mf)), lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], pal=pal, **({'bones': names} if bones is not False else {}), **(info or {}))

@@ -1,6 +1,6 @@
 """白虎：宽肩厚背，靛青短打，红腰带，灯笼裤，光脚缠绑腿。"""
 import numpy as np, kit, dress as d, body as b, tiger_head
-from sdf import ell, cap, rot
+from sdf import ell, rot
 J = {k: np.array(v) for k, v in dict(neck=[0.0302, 1.5731, 0.0], torso=[0.0, 0.867, 0.0], body=[0.0, 0.807, 0.0], shoulderL=[-0.0907, 1.407, -0.3326], shoulderR=[-0.0907, 1.407, 0.3326], elbowL=[-0.0512, 1.0512, -0.4442], elbowR=[-0.0512, 1.0512, 0.4442], wristL=[-0.0023, 0.8465, -0.514], wristR=[-0.0023, 0.8465, 0.514], hipL=[0.0, 0.807, -0.1442], hipR=[0.0, 0.807, 0.1442], kneeL=[-0.0116, 0.4535, -0.2233], kneeR=[-0.0116, 0.4535, 0.2233], ankleL=[-0.0279, 0.1279, -0.293], ankleR=[-0.0279, 0.1279, 0.293], tail=[-0.2442, 0.7395, 0.0]).items()}
 PAL = dict(fur=0xe6d8cc, dark=0x57504f, line=0x1f1a1c, nose=0x94605a, iris=0xe8a94e, white=0xffffff, ear=0xa08a82, claw=0x3a3234,
            cloth=0x4c4b70, cloth2=0x454468, hollow=0x211f30, trim=0xdccbbd, sash=0x9c443e, sash2=0x8a3a36, pants=0x38564f, pants2=0x2f4a45, wrap=0xd6c3b2, wrap2=0xc6b1a0, steel=0xdfe3e8, steel2=0xb9bfc9, gold=0xcfa35c, grip=0x4a3530)
@@ -28,6 +28,3 @@ def build():
     d.tail(M, TAIL, lambda s, l, k, u: 'dark' if (l // 2) % 2 or l >= 14 else 'fur', n=7, seg=16)
     return M
 RIG = dict(style='sword', arms='sword', height=1.879, gripReach=.125, gripDiag=10, extra={**d.skirt_bones(J, 1.045, sash=(.24, 1.05, -.085)), **d.tail_bones(J, TAIL)})
-if __name__ == '__main__':
-    import look, time
-    look.reset(); t = time.time(); M = build(); print('做完', round(time.time() - t, 1), 's  面数', M.count()); d.show(M, PAL, '/tmp/ref/tiger.png')

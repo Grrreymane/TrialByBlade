@@ -10,6 +10,8 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
 // ---------- 网格 ----------
 
+const STEPS = 8191; // 位置存成这么多档，四周有多空旷存成 63 档（tools/sculpt/export.py）
+
 /** 按颜色的名字认材料（名字后头的 2、3 是同一种料子的深浅）；没写的是毛。 */
 const STUFF = {};
 for (const [kind, names] of Object.entries({
@@ -50,7 +52,7 @@ export function shape(name, colors) {
   let at = d.at;
   const q = joined(at, n, 3), pos = new Float32Array(N * 3);
   at += n * 6;
-  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = (d.lo[k] + (q[from(i) * 3 + k] / 65535) * (d.hi[k] - d.lo[k])) * (k === 2 && i >= n ? -1 : 1);
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = (d.lo[k] + (q[from(i) * 3 + k] / STEPS) * (d.hi[k] - d.lo[k])) * (k === 2 && i >= n ? -1 : 1);
   const tone = d.pal.map((k) => {
     const c = parseInt(colors[k] ?? 'ff00ff', 16), rgb = [c >> 16, (c >> 8) & 255, c & 255].map((v) => srgb(v / 255));
     const l = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, [keep, lift] = CALM[STUFF[k] ?? 'fur'] ?? [1, 1];
@@ -62,7 +64,7 @@ export function shape(name, colors) {
     const j = from(i), k = BIN[at + j];
     col.set(tone[k], i * 3);
     surf.set(stuff[k], i * 4);
-    open[i] = BIN[at + n + j];
+    open[i] = Math.round((BIN[at + n + j] * 255) / 63);
   }
   at += n * 2;
   if (d.bones) {
