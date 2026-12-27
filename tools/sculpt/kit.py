@@ -160,3 +160,31 @@ def tidy(p, angle=0.8):
     vs = [v for v in bm.verts if len(v.link_edges) == 2 and (v.link_edges[0].other_vert(v).co - v.co).angle(v.co - v.link_edges[1].other_vert(v).co, 9) < 0.01]; bmesh.ops.dissolve_verts(bm, verts=vs)
     bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY'); bm.verts.index_update()
     p['V'] = np.array([v.co[:] for v in bm.verts]); p['F'] = np.array([[v.index for v in f.verts] for f in bm.faces], int); p['C'] = np.array([names[f.material_index] for f in bm.faces], object); bm.free(); bpy.data.meshes.remove(me)
+def stitch(p, eps=4e-5):
+    """花纹切出来的点会落在隔壁三角形的边当中，接缝就漏光：把隔壁也从那一点切开。"""
+    from scipy.spatial import cKDTree
+    U, inv = np.unique(np.round(np.asarray(p['V'], float), 5), axis=0, return_inverse=True); F = inv.reshape(-1)[np.asarray(p['F'])]; tree = cKDTree(U); seen = {}; out, col = [], []
+    def inner(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in seen:
+            A, B = U[k[0]], U[k[1]]; L = np.linalg.norm(B - A); best = None
+            for i in tree.query_ball_point((A + B) / 2, L / 2):
+                if i in k: continue
+                t = (U[i] - A) @ (B - A) / L ** 2
+                if eps < t * L < L - eps and np.linalg.norm(A + (B - A) * t - U[i]) < eps and (best is None or abs(t - .5) < best[0]): best = (abs(t - .5), i)
+            seen[k] = best and best[1]
+        return seen[k]
+    todo = [(tuple(f), c, 0) for f, c in zip(F, p['C'])]
+    while todo:
+        (a, b, d), c, n = todo.pop()
+        if a == b or b == d or d == a: continue
+        e = [U[b] - U[a], U[d] - U[b], U[a] - U[d]]
+        if np.linalg.norm(np.cross(e[0], e[1])) < eps * max(np.linalg.norm(x) for x in e): continue  # 一条线那么扁的，丢掉
+        if n > 12: out.append((a, b, d)); col.append(c); continue
+        for i, j, k in ((a, b, d), (b, d, a), (d, a, b)):
+            m = inner(i, j)
+            if m is not None:
+                if m != k: todo += [((i, m, k), c, n + 1), ((m, j, k), c, n + 1)]
+                break
+        else: out.append((a, b, d)); col.append(c)
+    p['V'], p['F'], p['C'] = U, np.array(out, int), np.array(col, object)

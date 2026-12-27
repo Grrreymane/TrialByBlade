@@ -127,13 +127,13 @@ def sash(M, x, y, z, L=.36, color='sash', color2='sash2', k=1.0):
     w = lambda P: [b.mixw(('body', 1 - q), ('sashEnds', q)) for q in b.step(y - .02, y - .11, P[:, 1])]; q = lambda *r: [(x + (a - .222) * k, y + c * L, z + d * k) for a, c, d in r]
     M.add('sash1', *b.panel([q((.25, -.02, .027), (.262, -.02, .003), (.25, -.02, -.027)), q((.268, -.37, .035), (.284, -.38, -.003), (.268, -.37, -.043)), q((.285, -.73, .047), (.306, -.76, -.005), (.285, -.73, -.061)), q((.292, -1.0, .055), (.316, -1.12, -.009), (.292, -.91, -.081))], .014), color, w)
     M.add('sash2', *b.panel([q((.24, -.03, 0), (.245, -.03, -.025), (.235, -.03, -.045)), q((.256, -.31, -.005), (.262, -.31, -.045), (.25, -.31, -.08)), q((.27, -.56, -.015), (.277, -.63, -.07), (.262, -.52, -.113))], .013), color2, w)
-def flap(M, name, a0, a1, y0, y1, r, bone, color='cloth', lift=0., n=5, flare=1.34, dip=0., wide=2.6, back=None, edge=None, mirror=False, thick=.014, hang=.86, wave=1.):
-    """一片下摆：绕着腰从 a0 度到 a1 度（0 正前方，90 右边）。r 腰的（前后, 左右）半径，back 后面的半径。"""
+def flap(M, name, a0, a1, y0, y1, r, bone, color='cloth', lift=0., n=5, flare=1.34, dip=0., wide=2.6, back=None, edge=None, mirror=False, thick=.014, hang=.86, wave=1., cut=(0, 0)):
+    """一片下摆：绕着腰从 a0 度到 a1 度（0 正前方，90 右边）。r 腰的（前后, 左右）半径，back 后面的半径。cut 到了下边，两条竖边各再偏几度（开衩越往下越大）。"""
     rows = []; ym = lerp(y0, y1, .42)
     for y, f in ((y0, 1.), (ym, lerp(1, flare, .36)), (y1, flare)):
         row = []
         for i in range(n):
-            a = np.radians(lerp(a0, a1, i / (n - 1))); ca, sa = np.cos(a), np.sin(a); rx = r[0] if ca > 0 or back is None else back; g = (abs(ca / rx) ** wide + abs(sa / r[1]) ** wide) ** (-1 / wide); fo = 1 + (.035 if i % 2 else -.02) * (0 if y == y0 else 1 if y == ym else 1.8) * wave
+            q = (y0 - y) / (y0 - y1); a = np.radians(lerp(a0 + cut[0] * q, a1 + cut[1] * q, i / (n - 1))); ca, sa = np.cos(a), np.sin(a); rx = r[0] if ca > 0 or back is None else back; g = (abs(ca / rx) ** wide + abs(sa / r[1]) ** wide) ** (-1 / wide); fo = 1 + (.035 if i % 2 else -.02) * (0 if y == y0 else 1 if y == ym else 1.8) * wave
             row.append((ca * g * f * fo + lift * ca, y - (dip * (1 - abs(2 * i / (n - 1) - 1)) if y == y1 else 0) - (.012 * wave if i % 2 and y == y1 else 0), sa * g * f * fo + lift * sa))
         rows.append(row)
     w = lambda P: [b.mixw(('body', 1 - k), (bone, k)) for k in b.step(y0 - .015, lerp(y0, y1, .66), P[:, 1])]
@@ -161,6 +161,19 @@ def tail(M, rows, colors, n=8, seg=14, bones=3, jit=.02, seed=5, shag=0., up=(0,
             k = s[np.argmin(np.linalg.norm(C - p, axis=1))]; o.append(b.mixw(('tail', max(0, 1 - k * 3)), ('tail2', max(0, 1 - abs(k * 3 - 1))), ('tail3', max(0, 1 - abs(k * 3 - 2)) if k < 2 / 3 else 1)) if bones == 3 else {'tail': 1.})
         return o
     p = M.add('tail', V, F, col, w); p['spine'] = C; return p
+def plume(M, rows, cut, color='fur', core='tailc', long=(1, .8, 1, .8, 1, .8), n=6, lift=.012, seed=5):
+    """大尾巴：外头一层毛盖到第 cut 圈，末了岔成几个尖（long 各有多长），里头浅色的芯子接着收到尾巴尖。rows: [(x, y, z, 上下粗, 左右粗)…]，一行就是一圈。"""
+    R = np.array(rows, float); C = R[:, :3]; Q = sdf.catmull(R, 14)[:, :3]; T = np.gradient(C, axis=0); g = np.random.default_rng(seed); rings_, outs = [], []
+    for i, c in enumerate(C):
+        t = unit(T[i]); v = np.array([0, 0, 1.]); v = unit(v - (v @ t) * t); u = np.cross(t, v); u = -u if u @ [-.7, 1, 0] < 0 else u; o, q = [], []
+        for k in range(n): a = 2 * np.pi * (k + .5 * (i % 2)) / n; h = np.cos(a) * u * R[i, 3] + np.sin(a) * v * R[i, 4]; o.append(c + h * (1 + g.uniform(-.03, .03))); q.append(unit(h))
+        rings_.append(np.array(o)); outs.append(np.array(q))
+    s = np.linspace(0, 1, len(Q)); w = lambda P: [(lambda k: b.mixw(('tail', max(0, 1 - k * 3)), ('tail2', max(0, 1 - abs(k * 3 - 1))), ('tail3', max(0, 1 - abs(k * 3 - 2)) if k < 2 / 3 else 1)))(s[np.argmin(np.linalg.norm(Q - p, axis=1))]) for p in P]
+    V, F, _ = rings(rings_[:cut + 1]); M.add('tail', V, F, color, w)
+    V, F, _ = rings([C[cut - 1] + (rings_[cut - 1] - C[cut - 1]) * .8, C[cut] + (rings_[cut] - C[cut]) * .93, *rings_[cut + 1:]]); M.add('tailcore', V, F, core, w)
+    for k in range(n):
+        A, B, O = rings_[cut][k], rings_[cut][(k + 1) % n], unit(outs[cut][k] + outs[cut][(k + 1) % n]); m = (A + B) / 2; f = long[k % len(long)]; nx = rings_[min(cut + 1, len(C) - 1)]; j = min(range(n), key=lambda q: -((outs[min(cut + 1, len(C) - 1)][q]) @ O)); e = C[cut + 1] + (nx[j] - C[cut + 1]) * (1 + lift * 5); tip = m + (e - m) * f + O * lift
+        M.add(f'tailtuft{k}', *hull([A + O * .002, B + O * .002, m * .62 + tip * .38 + O * lift * 1.6, m * .6 + tip * .4 - O * lift * 1.5, m + O * lift * .8, tip]), color, w)
 def tail_bones(J, rows, k=(1 / 3, 2 / 3)):
     """尾巴后两节的关节放在哪：相对上一节。"""
     R = np.array([r if len(r) > 4 else (*r, r[3]) for r in rows], float); Q = sdf.catmull(R, 14)[:, :3]; a, c = Q[int(round(len(Q) * k[0]))], Q[int(round(len(Q) * k[1]))]; f = lambda v: [round(float(x), 4) for x in v]

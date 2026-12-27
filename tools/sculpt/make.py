@@ -2,7 +2,7 @@
 import sys, pickle, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import look; look.reset()
-import export, arms, people
+import export, arms, people, kit
 ARMS = 'sword spear tassel bow saber broad dagger mace axe maul guandao staff bomb stick'.split(); CACHE = '/tmp/sculpt-cache.pkl'
 old = pickle.load(open(CACHE, 'rb')) if os.path.exists(CACHE) else {}
 only = sys.argv[1:]; items, rig, pal = {}, {}, {}
@@ -12,7 +12,8 @@ for a in ARMS:
 for w in people.WHO:
     m = people.load(w)
     if only and w not in only and w in old: items[w] = old[w]
-    else: items[w] = export.pack(w, m.build().parts)
+    else:
+        M = m.build(); [kit.stitch(p) for p in M.parts]; items[w] = export.pack(w, M.parts)
     # 要用的颜色：身上的，加上兵器、红缨、弓弦的
     use = {*items[w][0]['pal']}; arm = m.RIG['arms']
     if arm in items: use |= {*items[arm][0]['pal'], *(items['tassel'][0]['pal'] if 'tassel' in items[arm][0] else ()), *(('cord',) if arm == 'bow' else ())}

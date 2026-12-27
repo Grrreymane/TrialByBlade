@@ -24,7 +24,9 @@ for (const [kind, names] of Object.entries({
 const GRAIN = { fur: 0.1, cloth: 0.12, leather: 0.2, bone: 0.1, wood: 0.3, leaf: 0.2, steel: 0.16, iron: 0.4, gold: 0.2, glaze: 0 };
 
 /** 场上的光和调色会把深色的布越染越艳：先收一点浓淡、提一点亮，画出来才和设计稿一样素。[浓淡留几成, 亮度乘几]。 */
-const CALM = { cloth: [0.62, 1.2], leather: [0.75, 1.15], fur: [0.88, 1.02], wood: [0.8, 1.1] };
+const CALM = { cloth: [0.62, 1.2], leather: [0.7, 1.15], fur: [0.78, 1.02], wood: [0.8, 1.1] };
+/** 越暗的布和皮在场上越会发黑发艳：再素一点、再亮一点。l 是这个颜色有多亮。 */
+const murky = (l) => Math.min(1, Math.max(0, (0.11 - l) / 0.06));
 
 const joined = (at, n, w) => {
   // 低字节一面、高字节一面，存的是和前一个的差
@@ -69,10 +71,12 @@ export function shape(name, colors) {
   const q = joined(at, n, 3), pos = new Float32Array(N * 3);
   at += n * 6;
   for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = (d.lo[k] + (q[from(i) * 3 + k] / STEPS) * (d.hi[k] - d.lo[k])) * (k === 2 && i >= n ? -1 : 1);
+  const seam = (d.hi[2] - d.lo[2]) / STEPS; // 中线上的点收回正中，左右两半才接得上
+  for (let i = 2; i < pos.length; i += 3) if (Math.abs(pos[i]) < seam) pos[i] = 0;
   const tone = d.pal.map((k) => {
     const c = parseInt(colors[k] ?? 'ff00ff', 16), rgb = [c >> 16, (c >> 8) & 255, c & 255].map((v) => srgb(v / 255));
-    const l = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, [keep, lift] = CALM[STUFF[k] ?? 'fur'] ?? [1, 1];
-    return rgb.map((v) => (l + (v - l) * keep) * lift * (1.04 - 0.42 * l)); // 浅的毛和领子收暗一点，太阳底下不发白
+    const l = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, kind = STUFF[k] ?? 'fur', [keep, lift] = CALM[kind] ?? [1, 1], m = kind === 'cloth' || kind === 'leather' ? murky(l) : 0, own = kind === 'fur' && l > 0.4 ? 1.1 : keep;
+    return rgb.map((v) => (l + (v - l) * own * (1 - 0.35 * m)) * lift * (1 + 0.35 * m) * (1.04 - 0.42 * l)); // 浅的毛和领子收暗一点，太阳底下不发白
   });
   const stuff = d.pal.map((k) => { const s = STUFF[k] ?? 'fur', o = surfOf(s); return [o[0], o[1], o[2], Math.round(o[3] * GRAIN[s])]; });
   const col = new Float32Array(N * 3), surf = new Uint8Array(N * 4), open = new Uint8Array(N);
@@ -115,7 +119,7 @@ const FACET = Object.assign((sh) => {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpen; varying float vOpen; varying vec3 vSoft;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen;').replace('#include <normal_vertex>', '#include <normal_vertex>\nvSoft = transformedNormal;');
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying float vOpen; varying vec3 vSoft;')
-    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mix(normal, normalize(vSoft), 0.42)); nonPerturbedNormal = normal;')
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mix(normal, normalize(vSoft), 0.24)); nonPerturbedNormal = normal;')
     .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 fn = normalize(cross(dFdx(vOwn), dFdy(vOwn)));

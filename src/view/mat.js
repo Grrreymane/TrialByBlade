@@ -30,7 +30,7 @@ export const KIND = {
   stone: ['stone', 1.9, 0.84, 0, 0.8], rock: ['rock', 1.6, 0.9, 0, 0.85], brick: ['stone', 1.3, 0.88, 0, 0.9],
   wood: ['wood', 0.8, 0.66, 0, 0.85], lacquer: ['wood', 1.1, 0.3, 0, 0.35], bark: ['rock', 0.7, 0.95, 0, 1],
   cloth: ['cloth', 0.8, 0.94, 0, 0.8], leather: ['fur', 0.4, 0.55, 0, 0.6], fur: ['fur', 0.5, 0.92, 0, 0.8],
-  steel: ['metal', 0.5, 0.27, 1, 0.55], iron: ['metal', 0.45, 0.46, 1, 0.9], gold: ['metal', 0.35, 0.3, 1, 0.55],
+  steel: ['metal', 0.5, 0.36, 0.5, 0.5], iron: ['metal', 0.45, 0.5, 0.6, 0.9], gold: ['metal', 0.35, 0.3, 1, 0.55],
   leaf: ['fur', 0.6, 0.62, 0, 0.55], bamboo: ['wood', 0.7, 0.34, 0, 0.3], snow: ['snow', 1.8, 0.74, 0, 0.7], soil: ['soil', 1.0, 0.97, 0, 1], tile: ['stone', 1.0, 0.42, 0, 0.6],
   bone: ['fur', 0.5, 0.45, 0, 0.35], glaze: ['snow', 0.8, 0.16, 0, 0.3], plain: ['snow', 1, 0.85, 0, 0],
 };
