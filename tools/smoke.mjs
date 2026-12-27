@@ -271,6 +271,35 @@ await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出�
   assert.equal((await state(p, 'hero')).at, cell);
 });
 await ctx.close();
+await check('掌门战：谁站在哪一格，体力牌都看得见，不被顶栏盖住', async () => {
+  for (const size of [[1280, 720], [390, 844], [844, 390]]) {
+    const c = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
+    const q = await c.newPage();
+    q.on('pageerror', (e) => errors.push(e.message));
+    await q.goto(url.replace('index.html', 'dev.html') + `&kind=boss&ch=1&seed=${seed}&hero=wolf&q=low`);
+    await q.waitForFunction(() => window.__ready, null, { timeout: 60000 });
+    const bad = await q.evaluate(() => {
+      const { stage: S, view: V } = window.__lj, B = V.B, out = [];
+      S.settle();
+      S.tick(0.05);
+      document.querySelector('.hud .top').style.transition = 'none';
+      const bars = ['.hearts', '.goal', '.hud .top > .key'].map((k) => document.querySelector(k).getBoundingClientRect());
+      const all = [...V.actors.values()].filter((a) => a.badge);
+      for (const a of new Map(all.map((x) => [x.type, x])).values()) for (let i = 0; i < B.n; i++) {
+        a.at(B.x[i], B.z[i]);
+        a.update(0, 0);
+        a.root.updateWorldMatrix(true, true);
+        const w = a.badge.s.getWorldPosition(a.pos.clone()), at = S.toScreen(w), px = S.toScreen(w.clone().setX(w.x + 1)).x - at.x; // 画面上一米有多宽
+        const k = a.badge.s.scale, x = (k.x / 2 - k.y * 0.115) * px, y = k.y * 0.385 * px, r = { left: at.x - x, right: at.x + x, top: at.y - y, bottom: at.y + y }; // 牌子四边有一圈透明的
+        if (r.left < 0 || r.right > innerWidth || r.top < 0) out.push(`${a.type} 在 ${i}：出了画面`);
+        if (bars.some((b) => r.left < b.right && r.right > b.left && r.top < b.bottom - 1)) out.push(`${a.type} 在 ${i}：被顶栏盖住`);
+      }
+      return out;
+    });
+    await c.close();
+    assert.deepEqual(bad, [], size.join('×'));
+  }
+});
 await browser.close();
 server.close();
 if (errors.length) console.log('页面报错：\n' + [...new Set(errors)].join('\n'));

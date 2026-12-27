@@ -39,7 +39,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .boss .tube .fill { background: linear-gradient(90deg, #8f2519, #dc5138); }
 .boss .tube .ghost { background: #f1d9b0; transition: width .9s .25s; }
 .boss .tube { width: clamp(110px, 30vw, 360px); height: 12px; }
-.boss .nm { font-family: LjTitle; font-size: 23px; line-height: 1; }
+.boss .nm { font-family: LjTitle; font-size: 23px; line-height: 1; white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; font-weight: 700; }
 .num small { font-size: .68em; color: var(--dim); font-weight: 400; }
 .key { position: relative; width: 58px; height: 58px; display: grid; place-items: center; font-size: 27px; color: var(--cream); transition: color .15s, opacity .2s, transform .1s; }
@@ -97,7 +97,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 @media (max-aspect-ratio: 95/100) {
   .hud .top { grid-template-columns: auto 1fr auto; gap: 8px; } .goal { justify-self: center; min-width: 0; }
   .hearts { font-size: 17px; padding: 8px 10px; max-width: 136px; } .kills { padding: 8px 12px; font-size: 17px; gap: 7px; } .tube { width: 62px; }
-  .boss { padding: 7px 12px; gap: 7px; } .boss .tube { width: 78px; } .boss .nm { font-size: 19px; }
+  .boss { display: grid; grid-template: "n x" auto "t t" auto / 1fr auto; padding: 7px 13px 9px; gap: 5px 10px; } .boss .nm { grid-area: n; font-size: 20px; } .boss .num { grid-area: x; line-height: 1; } .boss .tube { grid-area: t; width: 128px; height: 9px; }
   .hud .low { flex-direction: column; align-items: center; }
   .arts { position: static; width: 100%; padding: 0 12px 8px; justify-content: center; flex-wrap: wrap; }
   .bar { width: 100%; box-sizing: border-box; height: calc(76px + env(safe-area-inset-bottom)); padding: 0 8px env(safe-area-inset-bottom) 18px; justify-content: space-between; }
@@ -116,7 +116,8 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
   .keys { flex-direction: column; border-left: 0; border-top: 1px solid var(--line); padding: 4px 0 0; }
   .key { width: 50px; height: 48px; font-size: 21px; } .keys .key { padding-top: 5px; } .key em { bottom: 2px; font-size: 11px; } .ult .ring { inset: 3px; width: 42px; height: 42px; } .ult .ch { font-size: 21px; }
   .arts { left: max(8px, env(safe-area-inset-left)); bottom: 8px; width: 36px; position: fixed; } .seal { width: 29px; height: 29px; font-size: 18px; }
-  .hearts { font-size: 17px; padding: 6px 10px; } .key.small { width: 40px; height: 34px; }
+  .hud .top { top: max(6px, env(safe-area-inset-top)); align-items: start; } .hearts { font-size: 16px; padding: 5px 10px; } .key.small { width: 40px; height: 34px; }
+  .kills, .boss { padding: 3px 14px; font-size: 16px; } .boss .nm { font-size: 18px; } .boss .tube { width: 22vw; height: 9px; }
   .say { bottom: 14px; } .combo { right: 90px; } .combo b { font-size: 60px; }
 }
 

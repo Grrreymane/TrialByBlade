@@ -139,7 +139,7 @@ export class Stage {
     cam.fov = FOV;
     const [hx, hz] = this.half;
     this.pitch = this.portrait ? 54 : 51;
-    const I = this.w / this.h < 0.95 ? { top: 74, bottom: 118, left: 6, right: 6 } : this.h < 480 ? { top: 44, bottom: 10, left: 56, right: 84 } : { top: 82, bottom: 96, left: 14, right: 14 };
+    const I = this.w / this.h < 0.95 ? { top: 74, bottom: 118, left: 6, right: 6 } : this.h < 480 ? { top: 52, bottom: 8, left: 56, right: 84 } : { top: 82, bottom: 96, left: 14, right: 14 };
     const safe = { x0: (I.left / this.w) * 2 - 1, x1: 1 - (I.right / this.w) * 2, y0: (I.bottom / this.h) * 2 - 1, y1: 1 - (I.top / this.h) * 2 };
     const pts = [];
     for (const [cx, cz] of this.cells ?? [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) {

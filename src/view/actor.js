@@ -235,9 +235,9 @@ export class Actor {
     this.gone = false;
     if (this.def) {
       this.badge = new Badge();
-      this.badge.s.position.y = this.tall + 0.24;
+      this.badge.s.position.y = Math.min(this.tall, 2.15) + 0.24; // 兔子的耳朵不算
       this.root.add(this.badge.s);
-      this.lowBadge = !!this.def.chief; // 头目、掌门个子高，牌子放脚前，不然顶到画面外面去
+      this.sideBadge = !!this.def.chief; // 头目、掌门个子高，牌子挂在肩膀旁边：顶在头上会跑出画面，放脚前会压住破绽、被前排挡住
     }
   }
 
@@ -430,10 +430,11 @@ export class Actor {
     }
     if (this.badge?.s.visible) {
       this.badge.update(real);
-      if (this.lowBadge) {
-        // 永远在朝镜头的那一侧
-        const a = this.yaw + (this.view.stage.portrait ? Math.PI / 2 : 0);
-        this.badge.s.position.set(-Math.sin(a) * 0.92, 0.34, Math.cos(a) * 0.92);
+      if (this.sideBadge) {
+        // 朝着场子中间那一侧；手机横着的时候上面没地方，挂在胸前
+        const S = this.view.stage, port = S.portrait, a = this.yaw + (port ? Math.PI / 2 : 0), flat = !port && S.h < 480;
+        const k = flat ? 0 : (port ? this.pos.z : this.pos.x) > 0.1 ? -0.88 : 0.88;
+        this.badge.s.position.set(Math.cos(a) * k, this.tall * (flat ? 0.45 : 0.62), Math.sin(a) * k);
       }
     }
     if (this.flash > 0 || this.lit) {
