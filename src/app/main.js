@@ -10,6 +10,7 @@ import * as Page from '../ui/pages.js';
 import { Sound } from '../audio/sound.js';
 import { Fight } from './fight.js';
 import { Guide, guideBattle } from './guide.js';
+import { Pace } from './pace.js';
 import * as Store from './store.js';
 import * as Run from '../game/run.js';
 import { HEROES } from '../game/heroes.js';
@@ -35,7 +36,8 @@ export class App {
     document.head.append(h('style', css));
     const phone = matchMedia('(pointer: coarse)').matches;
     this.auto = this.store.set.quality === 'auto';
-    const q = this.auto ? this.store.autoQ ?? (phone ? 'mid' : 'high') : this.store.set.quality;
+    const q = this.auto ? this.store.fit?.q ?? (phone ? 'mid' : 'high') : this.store.set.quality;
+    this.pace = new Pace(this.store.fit?.cap);
     const hold = h('div.boot', h('b', '论剑'));
     this.root.append(hold);
     this.stage = new Stage(this.root, q);
@@ -84,24 +86,14 @@ export class App {
     else if (this.fight.mode === 'plan') this.fight.drop();
   }
 
-  /** 画质自动降：帧数一直上不去就降一档，记下来，下次直接用。 */
+  /** 帧数够不上就自动换一档画质，记在这台设备上，下次直接用。 */
   watch(real) {
     if (!this.auto || document.hidden) return;
-    const w = (this.w ??= { n: 0, t: 0, skip: 40 });
-    if (w.skip-- > 0) return;
-    w.n++;
-    w.t += real;
-    if (w.t < 2.4) return;
-    const fps = w.n / w.t;
-    this.w = { n: 0, t: 0, skip: 10 };
-    if (fps >= 38 || this.stage.quality === 'low') { this.slow = 0; return; }
-    if (++this.slow < 2 && fps > 24) return;
-    this.slow = 0;
-    const next = this.stage.quality === 'high' ? 'mid' : 'low';
-    this.stage.setQuality(next);
-    this.store.autoQ = next;
+    const q = this.pace.step(real, this.stage.quality);
+    if (!q) return;
+    this.stage.setQuality(q);
+    this.store.fit = { q, cap: this.pace.cap };
     this.save();
-    this.w.skip = 90;
   }
 
   // ---------- 换页 ----------
@@ -358,7 +350,7 @@ export class App {
     if (k === 'speed') this.view.speed = v;
     if (k === 'quality') {
       this.auto = v === 'auto';
-      if (this.auto) delete this.store.autoQ;
+      if (this.auto) { delete this.store.fit; this.pace = new Pace(); }
       const q = this.auto ? (matchMedia('(pointer: coarse)').matches ? 'mid' : 'high') : v;
       if (QUALITY[q] && q !== this.stage.quality) this.stage.setQuality(q);
     }

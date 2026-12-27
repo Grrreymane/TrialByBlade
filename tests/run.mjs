@@ -9,6 +9,7 @@ import { newBattle, addFoe, begin, step, finish, canEnd, enemyPhase, incoming, d
 import { best, strokes, draw, plot } from '../src/game/search.js';
 import { planFor, terrain, heatSum, HEAT, BOSS, W, H, START } from '../src/game/plans.js';
 import * as Run from '../src/game/run.js';
+import { Pace } from '../src/app/pace.js';
 import { play, fight } from './bots.mjs';
 
 let n = 0;
@@ -400,6 +401,52 @@ test('存档：存下来再读回去，接着打的结果一样', () => {
   const copy = JSON.parse(JSON.stringify(run));
   const f = (r) => { let s = r.battle; for (let i = 0; i < 3 && !s.over; i++) s = enemyPhase(finish(draw(s, best(s, 400))).s).s; return JSON.stringify(s); };
   assert.equal(f(run), f(copy));
+});
+
+// ---------- 画质自动降 ----------
+/** 一台机器：fps 是各档跑得到的帧数（或者一个函数）。从 q 开始看 sec 秒，at：第几秒切出去多久。 */
+function device(fps, { q = 'high', sec = 60, gaps = {}, pace = new Pace() } = {}) {
+  const log = [];
+  let t = 0;
+  const wait = { ...gaps };
+  while (t < sec) {
+    let real = 1 / fps[q];
+    for (const k of Object.keys(wait)) if (t >= Number(k)) { real = wait[k]; delete wait[k]; t -= real; }
+    t += real;
+    const to = pace.step(real, q);
+    if (to) { log.push([to, Math.round(t * 10) / 10]); q = to; }
+  }
+  return { q, log, pace };
+}
+const same = (n) => ({ high: n, mid: n, low: n });
+test('画质：跑得动就不动', () => {
+  assert.equal(device(same(60)).q, 'high');
+  assert.equal(device(same(45)).q, 'high');
+});
+test('画质：切出去再回来，不算卡', () => {
+  const r = device(same(60), { gaps: { 5: 60, 20: 3, 40: 600 } });
+  assert.deepEqual(r.log, []);
+});
+test('画质：真的慢，几秒内就降，降到跑得动为止', () => {
+  const r = device({ high: 14, mid: 24, low: 55 });
+  assert.equal(r.q, 'low');
+  assert.ok(r.log[0][1] < 5 && r.log[1][1] < 12, JSON.stringify(r.log));
+  assert.equal(device({ high: 20, mid: 50, low: 60 }).q, 'mid');
+  const crawl = device({ high: 0.8, mid: 1.4, low: 4 }); // 没有显卡的机器：一秒才一帧
+  assert.equal(crawl.q, 'low');
+  assert.ok(crawl.log[1][1] < 25, JSON.stringify(crawl.log));
+});
+test('画质：偶尔卡一下，不降', () => {
+  let i = 0;
+  const jerky = { get high() { return i++ % 500 < 90 ? 32 : 60; } };
+  assert.equal(device(jerky).q, 'high');
+});
+test('画质：省电模式锁在 30 帧，降了也没用，就升回来，以后不再折腾', () => {
+  const r = device(same(30), { q: 'mid' });
+  assert.equal(r.q, 'mid');
+  const again = device(same(30), { q: 'mid', sec: 300, pace: new Pace(r.pace.cap) });
+  assert.deepEqual(again.log, []);
+  assert.equal(device(same(30)).q, 'high');
 });
 
 // ---------- 自动玩家 ----------
