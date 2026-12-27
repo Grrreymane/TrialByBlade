@@ -41,6 +41,22 @@ const joined = (at, n, w) => {
 };
 const shapes = new Map();
 const other = (b) => (/[RL]$/.test(b) ? b.slice(0, -1) + (b.endsWith('R') ? 'L' : 'R') : b);
+/** 每个顶点上揉圆了的朝向：同一个位置上的几份（颜色不同、左右两半）算在一起。片还是一片一片的，只是相邻两片的明暗不差那么多（见 FACET）。 */
+function soft(pos, idx) {
+  const n = pos.length / 3, sum = new Map(), key = new Array(n), out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    key[i] = `${Math.round(pos[i * 3] * 1000)},${Math.round(pos[i * 3 + 1] * 1000)},${Math.round(pos[i * 3 + 2] * 1000)}`;
+    if (!sum.has(key[i])) sum.set(key[i], [0, 0, 0]);
+  }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < idx.length; i += 3) {
+    a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3).sub(a); c.fromArray(pos, idx[i + 2] * 3).sub(a);
+    b.cross(c);
+    for (let k = 0; k < 3; k++) { const s = sum.get(key[idx[i + k]]); s[0] += b.x; s[1] += b.y; s[2] += b.z; }
+  }
+  for (let i = 0; i < n; i++) a.fromArray(sum.get(key[i])).normalize().toArray(out, i * 3);
+  return out;
+}
 /** 一份网格（同样的配色共用）。colors：{颜色名: '十六进制'}。左右对称的零件只存了右边的，左边的在这里翻出来。 */
 export function shape(name, colors) {
   const key = `${name}|${JSON.stringify(colors)}`;
@@ -56,7 +72,7 @@ export function shape(name, colors) {
   const tone = d.pal.map((k) => {
     const c = parseInt(colors[k] ?? 'ff00ff', 16), rgb = [c >> 16, (c >> 8) & 255, c & 255].map((v) => srgb(v / 255));
     const l = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, [keep, lift] = CALM[STUFF[k] ?? 'fur'] ?? [1, 1];
-    return rgb.map((v) => (l + (v - l) * keep) * lift);
+    return rgb.map((v) => (l + (v - l) * keep) * lift * (1.04 - 0.42 * l)); // 浅的毛和领子收暗一点，太阳底下不发白
   });
   const stuff = d.pal.map((k) => { const s = STUFF[k] ?? 'fur', o = surfOf(s); return [o[0], o[1], o[2], Math.round(o[3] * GRAIN[s])]; });
   const col = new Float32Array(N * 3), surf = new Uint8Array(N * 4), open = new Uint8Array(N);
@@ -86,7 +102,7 @@ export function shape(name, colors) {
   g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4, true));
   g.setAttribute('aOpen', new THREE.BufferAttribute(open, 1, true));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
+  g.setAttribute('normal', new THREE.BufferAttribute(soft(pos, idx), 3));
   g.computeBoundingSphere();
   shapes.set(key, g);
   return g;
@@ -94,11 +110,12 @@ export function shape(name, colors) {
 
 // ---------- 材质 ----------
 
-/** 角落里暗一点（aOpen 是四周有多空旷）；每一片的深浅差一点点，像一笔笔刷上去的。 */
+/** 角落里暗一点（aOpen 是四周有多空旷）；每一片的深浅差一点点，像一笔笔刷上去的；棱两边的明暗收一收，像原画那样柔。 */
 const FACET = Object.assign((sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpen; varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen;');
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpen; varying float vOpen; varying vec3 vSoft;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen;').replace('#include <normal_vertex>', '#include <normal_vertex>\nvSoft = transformedNormal;');
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying float vOpen;')
+    .replace('#include <common>', '#include <common>\nvarying float vOpen; varying vec3 vSoft;')
+    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(mix(normal, normalize(vSoft), 0.42)); nonPerturbedNormal = normal;')
     .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 fn = normalize(cross(dFdx(vOwn), dFdy(vOwn)));

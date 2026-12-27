@@ -2,9 +2,9 @@
 import numpy as np, kit, dress as d, body as b, canid
 from sdf import ell, cap, rot
 J = {k: np.array(v) for k, v in dict(neck=[-0.007, 1.5559, 0.0], torso=[0.0, 0.8367, 0.0], body=[0.0, 0.7767, 0.0], shoulderL=[-0.0465, 1.4233, -0.2674], shoulderR=[-0.0465, 1.4233, 0.2674], elbowL=[-0.0512, 1.086, -0.3302], elbowR=[-0.0512, 1.086, 0.3302], wristL=[0.0047, 0.8535, -0.3488], wristR=[0.0047, 0.8535, 0.3488], hipL=[0.0, 0.7767, -0.1395], hipR=[0.0, 0.7767, 0.1395], kneeL=[-0.0163, 0.4372, -0.186], kneeR=[-0.0163, 0.4372, 0.186], ankleL=[-0.0395, 0.1279, -0.2291], ankleR=[-0.0395, 0.1279, 0.2291], tail=[-0.186, 0.7837, 0.0]).items()}
-PAL = dict(fur=0x6f6562, fur2=0x5c5351, dark=0x4a4342, line=0x1e1a1b, nose=0x2a2628, iris=0xe9b45c, white=0xffffff, ear=0xb79a8c, pale=0xe0c8b8, pale2=0x87797a, claw=0x39322f,
-           cloth=0x99553c, cloth2=0x8a4a35, hollow=0x3a2018, trim=0xa9634a, linen=0xe2cdb4, linen2=0xd2bba0, sash=0x4a4144, sash2=0x3f373a, pants=0x4d4340, pants2=0x423936, wrap=0xd8bfa4, wrap2=0xc8ae94,
-           wood=0x7a5340, steel=0xdfe3e8, steel2=0xb9bfc9, iron=0x8a8a90, gold=0xb08a5a, red=0x9c4048, red2=0x863640)
+PAL = dict(fur=0x746a68, fur2=0x625956, fur3=0x857a78, dark=0x4b4442, dark2=0x7a6a63, line=0x1e1a1b, nose=0x2f2a2a, iris=0xd9b36c, white=0xffffff, ear=0xb39a8e, pale=0xd2bab0, pale2=0x9d8b82, claw=0x39322f,
+           cloth=0x84503f, cloth2=0x744536, hollow=0x3a2018, trim=0x8e5746, linen=0xc4ab9a, linen2=0xb39a88, sash=0x453d3f, sash2=0x3a3335, pants=0x453c39, pants2=0x3a3230, wrap=0xc9b19c, wrap2=0x97826f,
+           wood=0x6d4a3a, steel=0xd3cdcb, steel2=0xaaa19f, iron=0x85807f, gold=0x8f7050, red=0x8a4144, red2=0x743639)
 P = canid.Px(928)
 HEAD = dict(
   blocks=dict(

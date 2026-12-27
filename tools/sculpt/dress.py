@@ -21,6 +21,26 @@ def loft(C, R, n=10, jit=0., seed=1, up=(1, 0, 0), power=2., spin=.5, phase=0., 
             a = 2 * np.pi * (k + phase + (i % 2) * spin) / n; ca, sa = np.cos(a), np.sin(a); q = (abs(ca) ** power + abs(sa) ** power) ** (-1 / power) * (1 + g.uniform(-jit, jit)); o.append(c + ca * q * ru * u + sa * q * rv * v)
         out.append(o)
     V, F, L = rings(out, *caps); return (V, F, L) if full else (V, F)
+def shell(rows, n=10, jit=.02, seed=1, full=False):
+    """大块面的身子：rows 从上到下 [高, 前面到哪, 后面到哪, 半宽, 方不方]，一圈只有 n 个点，相邻两圈错开半格。"""
+    g = np.random.default_rng(seed); R = []
+    for i, (y, xf, xb, w, p) in enumerate(rows):
+        c, r = (xf + xb) / 2, (xf - xb) / 2; o = []
+        for k in range(n): a = 2 * np.pi * (k + .5 * (i % 2)) / n; ca, sa = np.cos(a), np.sin(a); f = (abs(ca) ** p + abs(sa) ** p) ** (-1 / p) * (1 + g.uniform(-jit, jit)); o.append((c + ca * f * r, y + g.uniform(-jit, jit) * .25, sa * f * w))
+        R.append(o)
+    V, F, L = rings(R); return (V, F, L) if full else (V, F)
+def lay(V, F, cam, uv, lift):
+    """原画上画的点落到衣服上：顺着镜头 cam 看过去碰到的那一点，再往外抬 lift 米。cam: (看过来的方向, 从 (u, v) 到方向线上一点)。"""
+    from mathutils import Vector; from mathutils.bvhtree import BVHTree
+    t = BVHTree.FromPolygons(np.asarray(V).tolist(), np.asarray(F).tolist()); D, put = cam; o = []
+    for q in uv:
+        p = put(*q[:2]) - D * 3; h = t.ray_cast(Vector(p), Vector(D)); k = lift if len(q) < 3 else q[2]
+        if h[0] is None: h = t.find_nearest(Vector(put(*q[:2])))
+        n = np.array(h[1]); n = n if n @ D < 0 else -n; o.append(np.array(h[0]) + n * k)
+    return np.array(o)
+def ribbon(M, name, V, F, cam, L, R, color, lift=.012, thick=.02, bone='torso', edge=None):
+    """领子、带子：原画上左右两条边（点数一样多），铺在衣服上，一段一片平的。"""
+    A, B = lay(V, F, cam, L, lift), lay(V, F, cam, R, lift); up = -cam[0]; rows = [[a - up * thick, a, c, c - up * thick] for a, c in zip(A, B)]; W, G, _ = rings(rows); return M.add(name, W, G, color, bone)
 def on(J, t, limb='arm', sd='R'):
     """胳膊、腿上的一点：0 肩（胯），1 肘（膝），2 腕（踝）。"""
     A, B, C = (J[k + sd] for k in (('shoulder', 'elbow', 'wrist') if limb == 'arm' else ('hip', 'knee', 'ankle'))); return A + (B - A) * t if t <= 1 else B + (C - B) * (t - 1)
@@ -86,6 +106,20 @@ def wraps(M, J, r0, r1, ys, colors=('wrap', 'wrap2'), top=1.16, seg=11, h=(.030,
     for i, (y, t) in enumerate(ys):
         c = K + (N - K) * ((K[1] - y) / (K[1] - N[1])); M.add(f'wrap{i}', *b.band(shin, y - h[0], y + h[1], thick, seg, tilt=(t * (1 if i % 2 else -1) * 1.3, .008 * (-1) ** i), center=(c[0], c[2]), jit=.002, seed=i), colors[i % 2], lw, mirror=True)
 def belt(M, s, y0, y1, color='sash', thick=.024, seg=18, tilt=(-.01, 0), jit=.005, seed=3, center=(0, 0)): M.add('belt', *b.band(s, y0, y1, thick, seg, tilt=tilt, center=center, jit=jit, seed=seed), color, b.rigid('body'))
+def girdle(M, y0, y1, r, back, color='sash', n=12, thick=.012, seed=3):
+    """一圈腰带：r (前面, 左右) 半径，back 后面。"""
+    g = np.random.default_rng(seed); R = []
+    for y, e in ((y0, -.02), (y0, thick), ((y0 + y1) / 2, thick * 1.25), (y1, thick), (y1, -.02)):
+        o = []
+        for k in range(n): a = 2 * np.pi * (k + .5) / n; ca, sa = np.cos(a), np.sin(a); f = (abs(ca) ** 2.5 + abs(sa) ** 2.5) ** (-1 / 2.5); o.append((ca * f * ((r[0] if ca > 0 else back) + e), y + g.uniform(-.002, .002), sa * f * (r[1] + e)))
+        R.append(o)
+    V, F, _ = rings(R, False, False); M.add('belt', V, F, color, b.rigid('body'))
+def bindings(M, J, top, r0, r1, ys, n=8, colors=('wrap', 'wrap2', 'wrap2')):
+    """绑腿：从 top（沿腿 1～2）到脚踝，一截压一截，接缝是一道暗线。r0 上头、r1 脚踝的 (前后, 左右) 半径；ys 接缝在哪（米）。"""
+    K, N = J['kneeR'], J['ankleR']; T = lambda y: 1 + (K[1] - y) / (K[1] - N[1]); cuts = [on(J, top, 'leg')[1], *ys, N[1] - .03]; R = lambda y: [lerp(a, c, np.clip((T(y) - top) / (2.05 - top), 0, 1)) for a, c in zip(r0, r1)]; w = b.leg_w(J); rows, tags = [], []
+    for i, (hi, lo) in enumerate(zip(cuts, cuts[1:])):
+        a, c = R(hi), R(lo); rows += [(T(hi), a[0] * .965, a[1] * .965), (T(hi - .004), a[0], a[1]), (T(lo + .005), c[0] * 1.045, c[1] * 1.045)]; tags += [colors[0], colors[0], colors[2]]
+    rows.append((T(cuts[-1]) + .02, *[x * .95 for x in R(cuts[-1])])); V, F, L = loft([on(J, r[0], 'leg') for r in rows], [r[1:3] for r in rows], n=n, jit=.012, seed=3, spin=0, full=True); M.add('bind', V, F, np.array([tags[l] if 0 <= l < len(tags) else colors[1] for l in L], object), w, mirror=True)
 def sash(M, x, y, z, L=.36, color='sash', color2='sash2', k=1.0):
     """腰带前面的结和垂下来的两条。x 肚子前面多远，y 腰带中间。"""
     S = lambda *q: hull([(x + (a - .222) * k, y + (c - 1.062) * k, z + (d + .085) * k) for a, c, d in q])
