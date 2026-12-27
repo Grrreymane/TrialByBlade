@@ -33,7 +33,7 @@ export const SCENES = {
         { z: -70, h: 22, y: -4, top: 0x5a7290, base: 0xe4ccb4, air: 0.3, sharp: 1.8 },
         { z: -52, h: 12, y: -3, top: 0x4c6070, base: 0xdfc4a8, air: 0.12, sharp: 1.3 },
       ]));
-      far.add(F.meadow(rng), F.woods(rng, Math.round(110 + 130 * dust)), F.birds(rng, 7, { y: 9, z: -34 }));
+      far.add(F.meadow(rng), F.woods(rng, Math.round(110 + 130 * dust)), F.woods(rng, 46, { z: [-11, -19], s: [0.4, 0.95], near: -99, clear: 12, x: 34 }), F.birds(rng, 7, { y: 9, z: -34 }));
       put(back, F.hall(rng), 1.2, -6.6);
       // 院墙在殿前开着门
       put(back, P.wall(rng, 12.4, {}), -7.8, -0.7, 0.03);
@@ -98,7 +98,7 @@ export const SCENES = {
       put(right, P.lantern(rng, { stone: 0x7f8c8f, power: 3.0 }), 0.3, 1.0, 0, 1);
       put(front, P.rocks(rng, { n: 3, s: 0.6, stone: 0x55656a }), -7.4, 0.6, 0, 1);
       put(front, bamboo(rng, { n: 5, spread: 0.6, h: 4.2, lean: 0.2 }), 10.8, 1.2, 0);
-      lights.push([back, -5.4, 1.5, 0.95], [back, 5.0, 1.5, 0.9], [right, 0.3, 1.4, 1.1]);
+      lights.push([back, -5.4, 1.5, 0.95], [back, 5.0, 1.5, 0.9]); // 最多两盏
       put(back, F.shafts(rng, Math.round(10 * dust), { color: 0x8fc0e8, a: 0.15, box: [24, 0.2, 6], size: [1.7, 10] }), 0, 0.8);
       sky.add(F.mist(rng, Math.round(5 + 6 * dust), { color: 0x8fb8bc, a: 0.055, y: 0.1 }));
       sky.add(F.drift(rng, Math.round(44 * dust), { color: 0xd8f07a, fall: -0.06, wind: [0.12, 0.05], size: 0.04, glow: true, alpha: 0.9, spin: 0.2, blink: true, power: 5, box: [22, 3.2, 16] }));
@@ -154,7 +154,7 @@ export const nightOf = (m) => ({
   low: [0.92, 0.97, 1.1], high: [1.06, 1.0, 0.92], bloom: 0.5, exposure: 1.15, vig: 0.4,
 });
 
-/** 搭一个场地。返回 {group, layout(half), pal, mood}。 */
+/** 搭一个场地。返回 {group, layout(half), relight() 把灯挂回场地里, pal, mood}。 */
 export function buildScene(name, stage, seed = 3) {
   const S = SCENES[name];
   const rng = mulberry(seed);
@@ -165,11 +165,8 @@ export function buildScene(name, stage, seed = 3) {
   const lights = [];
   stage.setMood(S.mood, name);
   S.build(rng, side, stage.q.dust, lights);
-  for (const [g, x, y, z] of lights) {
-    const l = new THREE.PointLight(0xffa04e, 16, 7.5, 1.6);
-    l.position.set(x, y, z);
-    g.add(l);
-  }
+  const relight = () => { stage.unlight(); lights.forEach(([g, x, y, z], i) => stage.light(i, g, [x, y, z])); };
+  relight();
   CLOUD.scale.value = 0.055;
   const layout = ([hx, hz]) => {
     side.back.position.set(0, 0, -hz - 1.75);
@@ -177,5 +174,5 @@ export function buildScene(name, stage, seed = 3) {
     side.right.position.set(hx + 1.1, 0, 0);
     side.front.position.set(0, 0, hz + 1.2);
   };
-  return { group, layout, pal: S.pal, mood: S.mood, block: S.block, cliff: S.cliff ?? 0 };
+  return { group, layout, relight, pal: S.pal, mood: S.mood, block: S.block, cliff: S.cliff ?? 0 };
 }

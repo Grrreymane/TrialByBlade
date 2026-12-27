@@ -1,4 +1,4 @@
-// 看人物：lab.html?who=lou,qiang&a=300&zoom=1&guard=1&clip=slash&t=0　　看现画的纹理：lab.html?surf=shade 或 surf=tone
+// 看人物：lab.html?who=lou,qiang&a=300&zoom=1&guard=1&clip=slash&t=0（加 place=yard 就站到那个场地里）　　看现画的纹理：lab.html?surf=shade 或 surf=tone
 import { THREE } from '../view/mat.js';
 import { Stage } from '../view/stage.js';
 import { artReady } from '../view/beast_art.js';
@@ -7,7 +7,9 @@ import { Animator } from '../view/animator.js';
 import { CLIPS, sampleClip } from '../view/poses.js';
 import { matte, solid } from '../view/mat.js';
 import { bakeSurfaces, SURF } from '../view/bake.js';
-import { SCENES } from '../view/scenes.js';
+import { SCENES, buildScene } from '../view/scenes.js';
+import { buildGround } from '../view/ground.js';
+import { board } from '../game/hex.js';
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
 
@@ -38,17 +40,24 @@ function surfaces(tone) {
 
 async function people() {
   const stage = new Stage(document.getElementById('app'), 'high');
-  const scene = q.get('scene') ?? 'yard';
-  stage.setMood({ ...SCENES[scene].mood, near: 60, far: 90, cloud: 0, leaf: 0, vig: 0.1 }, scene);
   await artReady;
-  stage.scene.add(solid(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), matte(0xa3928b), { cast: false }));
+  const place = q.get('place');
+  if (place) {
+    const env = buildScene(place, stage), B = board(8, 5);
+    env.layout([7.5, 4.2]);
+    stage.scene.add(env.group, buildGround(B, new Array(B.n).fill(0), env.pal, 21).group);
+  } else {
+    stage.setMood({ ...SCENES.yard.mood, near: 60, far: 90, cloud: 0, leaf: 0, vig: 0.1 }, 'yard');
+    stage.scene.add(solid(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), matte(0xa3928b), { cast: false }));
+  }
   const who = (q.get('who') ?? Object.keys(LOOKS).slice(3).join(',')).split(',');
   const cols = num('cols', Math.min(6, who.length));
   const gap = num('gap', 2.2), row = num('row', 2.6);
   const rows = Math.ceil(who.length / cols);
   who.forEach((k, i) => {
     const f = make(k);
-    f.root.position.set(((i % cols) - (Math.min(cols, who.length) - 1) / 2) * gap, 0, (Math.floor(i / cols) - (rows - 1) / 2) * row);
+    const r = Math.floor(i / cols), n = Math.min(cols, who.length - r * cols); // 每一排各自居中，后排的从前排的空当里露出来
+    f.root.position.set(((i % cols) - (n - 1) / 2) * gap, 0, (r - (rows - 1) / 2) * row);
     f.root.rotation.y = (num('a', 300) * Math.PI) / 180;
     stage.scene.add(f.root);
     const an = new Animator(f);
@@ -57,7 +66,10 @@ async function people() {
     if (q.get('clip')) f.setPose(sampleClip(f.style, CLIPS[f.style][q.get('clip')], num('t', 0), {}), 0);
   });
   stage.pitch = num('pitch', 40);
+  stage.camera.fov = num('fov', 24);
   stage.place(new THREE.Vector3(0, num('y', 0.9), 0), num('dist', 26) / num('zoom', 1));
+  stage.scene.fog.near = num('dist', 26) + 8;
+  stage.scene.fog.far = num('dist', 26) + 66;
   stage.sun.shadow.camera.left = -9; stage.sun.shadow.camera.right = 9; stage.sun.shadow.camera.top = 9; stage.sun.shadow.camera.bottom = -9;
   stage.sun.shadow.camera.updateProjectionMatrix();
   stage.render();

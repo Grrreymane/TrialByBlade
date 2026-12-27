@@ -15,7 +15,7 @@ const cyl = (r0, r1, h, n = 8) => new THREE.CylinderGeometry(r1, r0, h, n);
 
 /** 小物件。返回一个每帧调的函数（要动的才有）。 */
 const PROPS = {
-  fire(g, fx) {
+  fire(g, { fx, stage }) {
     const rng = mulberry(5), p = [];
     for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rng() * 0.2; p.push([boulder(rng, 1, 0.8, 1), 0x7f746d, { at: [Math.cos(a) * 0.46, -0.02, Math.sin(a) * 0.46], scale: 0.13 + rng() * 0.06, rot: [0, rng() * 6, 0], kind: 'rock' }]); }
     // 柴搭成一个尖锥
@@ -30,18 +30,16 @@ const PROPS = {
     const a = halo(0xff8a3a, 5.2, 0.42);
     a.position.y = 0.6;
     g.add(f, a);
-    const l = new THREE.PointLight(0xff8c3c, 30, 11, 1.5);
-    l.position.set(0, 0.95, 0.1);
-    g.add(l);
+    const l = stage.light(0, g, [0, 0.95, 0.1], { color: 0xff8c3c, power: 20, far: 11 });
     return (dt, t) => {
       const k = 1 + Math.sin(t * 13) * 0.07 + Math.sin(t * 7.3 + 1) * 0.1 + Math.sin(t * 23) * 0.04;
-      l.intensity = 30 * k;
+      l.intensity = 20 * k;
       l.position.x = Math.sin(t * 9) * 0.05;
       a.material.opacity = 0.42 * k;
       if (Math.random() < dt * 9) fx.bits.add({ k: 1, x: g.position.x + (Math.random() - 0.5) * 0.3, y: 0.5, z: g.position.z + (Math.random() - 0.5) * 0.3, vx: (Math.random() - 0.5) * 0.7, vy: 1.6 + Math.random() * 1.6, vz: (Math.random() - 0.5) * 0.7, g: -0.5, drag: 0.6, s: 0.022, life: 1.5, c: 0xffa850 });
     };
   },
-  stall(g) {
+  stall(g, { stage }) {
     const w = 0x7a5341, r = 0x9c3a2e, c = 0xe3d3b0, W = { kind: 'wood' };
     const p = [[block(2.6, 0.12, 1.0, 0.02), w, { at: [0, 0.92, 0], ...W }], [block(2.5, 0.8, 0.08, 0.02), 0x5f3f32, { at: [0, 0.48, 0.44], ...W }]];
     for (let i = 0; i < 6; i++) p.push([block(0.03, 0.8, 0.1, 0.01), 0x4a3026, { at: [-1.05 + i * 0.42, 0.48, 0.45], ...W }]);
@@ -60,11 +58,9 @@ const PROPS = {
       a.position.set(x, 1.98, 0.74);
       g.add(a);
     }
-    const l = new THREE.PointLight(0xffa050, 7, 5, 1.6);
-    l.position.set(0, 1.8, 0.5);
-    g.add(l);
+    stage.light(0, g, [0, 1.8, 0.5], { power: 7, far: 5 });
   },
-  altar(g) {
+  altar(g, { stage }) {
     const p = [[block(1.5, 0.9, 0.7, 0.03), 0x7a3528, { at: [0, 0.45, 0], kind: 'lacquer' }], [block(1.7, 0.1, 0.85, 0.02), 0xc79a45, { at: [0, 0.94, 0], kind: 'gold' }], [block(1.2, 0.5, 0.04, 0.01), 0xb8862f, { at: [0, 0.5, 0.35], kind: 'cloth' }], [cyl(0.11, 0.13, 0.42, 9), 0x8a6a3a, { at: [-0.38, 1.2, 0], kind: 'wood' }]];
     // 香炉
     p.push([cyl(0.14, 0.21, 0.16, 9), 0x8a7a5a, { at: [0.3, 1.13, 0], kind: 'gold' }], [cyl(0.22, 0.22, 0.03, 9), 0x8a7a5a, { at: [0.3, 1.22, 0], kind: 'gold' }], [cyl(0.19, 0.19, 0.02, 9), 0x5a5048, { at: [0.3, 1.235, 0], kind: 'soil' }]);
@@ -73,9 +69,7 @@ const PROPS = {
     for (const s of [-1, 1]) p.push([cyl(0.06, 0.05, 0.05), 0xc79a45, { at: [s * 0.68, 1.01, 0], kind: 'gold' }], [cyl(0.03, 0.03, 0.2, 7), 0xc23a2c, { at: [s * 0.68, 1.12, 0], kind: 'plain' }]);
     g.add(solid(weld(p, { sink: 0.7 }), VC()));
     for (const s of [-1, 1]) { const f = flame({ w: 0.09, h: 0.2, power: 3 }), a = halo(0xffa850, 1.1, 0.4); f.position.set(s * 0.68, 1.21, 0); a.position.set(s * 0.68, 1.28, 0); g.add(f, a); }
-    const l = new THREE.PointLight(0xffa050, 6, 4, 1.6);
-    l.position.set(0, 1.5, 0.5);
-    g.add(l);
+    stage.light(0, g, [0, 1.5, 0.5], { power: 6, far: 4 });
   },
   cliffwall(g) {
     const rng = mulberry(4), p = [];
@@ -122,6 +116,7 @@ export class Vignette {
     for (const a of this.actors) a.dispose();
     this.actors = [];
     this.ticks = [];
+    if (this.set) this.view.env?.relight();
     this.set?.removeFromParent();
     this.set = null;
     this.stage.cine = null;
@@ -158,7 +153,7 @@ export class Vignette {
     g.rotation.y = yaw;
     g.scale.setScalar(k);
     this.set.add(g);
-    const f = PROPS[name](g, this.view.fx);
+    const f = PROPS[name](g, this.view);
     if (f) this.ticks.push(f);
     return g;
   }

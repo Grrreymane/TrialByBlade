@@ -200,15 +200,17 @@ function shadeUp(g, lo, hi) {
   for (let i = 0; i < p.count; i++) { const u = clamp01((p.getY(i) - min.y) / (max.y - min.y)), k = lo + (hi - lo) * u * u * (3 - 2 * u); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); }
   return g;
 }
-/** 远处的林子：一团团树冠，高高低低排几行，没在雾里。 */
-export function woods(rng, n, { x = 46, z = [-17, -40], s = [0.75, 1.5], y = 0.3, colors = [0xd8602c, 0xf0a844, 0xa0a850, 0xe08a40, 0xb4bc58] } = {}) {
+/** 远处的林子：一团团树冠，高高低低排几行，没在雾里。near：z 到这个数为止都算近处，中间那座殿的左右 clear 米以内不长。 */
+export function woods(rng, n, { near = -99, clear = 11, x = 46, z = [-17, -40], s = [0.75, 1.5], y = 0.3, colors = [0xd8602c, 0xf0a844, 0xa0a850, 0xe08a40, 0xb4bc58] } = {}) {
   const parts = [[boulder(rng, 1, 1.05, 1), 0xffffff, { at: [0, 0, 0] }]];
   for (let i = 0; i < 2; i++) { const a = i * 3 + rng(); parts.push([boulder(rng, 1, 1, 1), 0xffffff, { at: [Math.cos(a) * 0.75, -0.2 + rng() * 0.3, Math.sin(a) * 0.75], scale: 0.6 + rng() * 0.2 }]); }
   const crown = shadeUp(weld(parts, { kind: 'leaf' }), 0.3, 1.25);
   const tr = [], tint = [];
   for (let i = 0; i < n; i++) {
-    const u = rng() ** 0.8, k = (s[0] + rng() * (s[1] - s[0])) * (0.8 + u * 0.6);
-    tr.push(at((rng() * 2 - 1) * x, y * k + u * 1.6, z[0] + (z[1] - z[0]) * u, rng() * 6.3, k, k * (0.85 + rng() * 0.6), k));
+    const u = rng() ** 0.8, k = (s[0] + rng() * (s[1] - s[0])) * (0.8 + u * 0.6), Z = z[0] + (z[1] - z[0]) * u;
+    let X = (rng() * 2 - 1) * x;
+    if (Z > near && Math.abs(X) < clear) X += (X < 0 ? -1 : 1) * clear;
+    tr.push(at(X, y * k + u * 1.6, Z, rng() * 6.3, k, k * (0.85 + rng() * 0.6), k));
     tint.push(jitter(rng, colors[Math.floor(rng() * colors.length)], 0.06, 0.02));
   }
   return many(crown, VC(), tr, { tints: tint, cast: false, receive: false });

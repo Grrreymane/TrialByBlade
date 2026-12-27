@@ -205,8 +205,7 @@ export class Fx {
     this.bits.list = [];
     this.brands.clear();
     this.scars.clear();
-    for (const r of this.ribbons) r.mesh.removeFromParent();
-    this.ribbons.clear();
+    for (const r of [...this.ribbons]) this.unribbon(r);
     this.light.intensity = 0;
   }
   /** 兵器的拖尾。用完 unribbon。 */

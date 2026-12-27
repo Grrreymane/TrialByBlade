@@ -81,9 +81,10 @@ const lights = (thin, low) => {
     ? 'ljLit = receiveShadow ? texture( directionalShadowMap[ i ], vec3( vDirectionalShadowCoord[ i ].xy, vDirectionalShadowCoord[ i ].z + directionalLightShadow.shadowBias ) ) : 1.0;'
     : 'ljLit = $1;');
   tail = tail.replace('RE_Direct( directLight,', `directLight.color *= ljSun( ljLit, vLjWorld );
-		${thin ? `reflectedLight.directDiffuse += directLight.color * saturate( dot( - geometryNormal, directLight.direction ) ) * ${thin.toFixed(3)} * BRDF_Lambert( material.diffuseColor );` : ''}
+		${thin ? 'reflectedLight.directDiffuse += directLight.color * saturate( dot( - geometryNormal, directLight.direction ) ) * uThin * BRDF_Lambert( material.diffuseColor );' : ''}
 		RE_Direct( directLight,`);
-  return src.slice(0, i) + 'float ljLit = 1.0;\n' + tail;
+  // 点灯照不到的地方（或者没点着的灯）直接跳过，不白算
+  return src.slice(0, i).replaceAll('RE_Direct( directLight,', 'if ( directLight.visible ) RE_Direct( directLight,') + 'float ljLit = 1.0;\n' + tail;
 };
 /** 按顶点上（或整份材质）记的材料取纹理：颜色深浅、凹凸、糙不糙。uv 的切向从屏幕上的变化率推出来。 */
 const SURFACE = /* glsl */ `
@@ -128,7 +129,7 @@ const FOG = /* glsl */ `
 /**
  * 往一份内置材质（MeshStandardMaterial）里加上面这些。
  * sway：随风摆，越高摆得越大。surf：'attr' 材料记在顶点上；或 KIND 里的名字，整份材质一种；null 不取纹理。
- * uv：取纹理用哪个坐标。rim：轮廓光几成。thin：叶子透光几成。flutter：叶尖抖多大。soft：明暗按顶点上给的方向算，正反面一样（树叶）。
+ * uv：取纹理用哪个坐标。rim：要不要轮廓光。thin：叶子透光几成。flutter：叶尖抖多大。soft：明暗按顶点上给的方向算，正反面一样（树叶）。
  * extra：再改别的（要给个 key）。
  */
 export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv = 'vSurfUv', bump = 1, rim = 0, thin = 0, soft = false } = {}) {
@@ -139,20 +140,22 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
     #endif
     b0 = modelMatrix * b0;
     float ph = b0.x * 0.9 + b0.z * 1.3;
-    float am = ${sway.toFixed(4)} * max(transformed.y, 0.0) * max(transformed.y, 0.0);
+    float am = uBend.x * max(transformed.y, 0.0) * max(transformed.y, 0.0);
     transformed.x += (sin(uTime * 1.3 + ph) * 0.7 + sin(uTime * 2.9 + ph * 2.1) * 0.3) * am;
     transformed.z += cos(uTime * 1.0 + ph * 1.7) * am * 0.6;
-    ${flutter ? `transformed += vec3(sin(uTime * 3.7 + position.x * 9.0 + position.y * 5.0), sin(uTime * 4.9 + position.z * 11.0), cos(uTime * 4.1 + position.y * 8.0)) * ${flutter.toFixed(4)};` : ''}
+    transformed += vec3(sin(uTime * 3.7 + position.x * 9.0 + position.y * 5.0), sin(uTime * 4.9 + position.z * 11.0), cos(uTime * 4.1 + position.y * 8.0)) * uBend.y;
   }`;
   const one = surf && surf !== 'attr' ? surfOf(surf) : null;
+  // 数值都走 uniform：只有写法不同的才各编一份着色器，数值不同的共用
+  const mine = { uBend: { value: new THREE.Vector2(sway, flutter) }, uThin: { value: thin }, uKind: { value: new THREE.Vector4(...(one ?? [0, 0, 0, 0]).map((x) => x / 255)) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uTime: TIME, uCloudPower: CLOUD.power, uCloudScale: CLOUD.scale, uCloudSpeed: CLOUD.speed, uLeaf: CLOUD.leaf,
-      uRim: AIR.rim, uPen: AIR.pen, uSunDir: AIR.sunDir, uLook: AIR.look, uSunFog: AIR.sunFog, uMist: AIR.mist, uGrade: AIR.grade, tSurf: SURF,
+      uRim: AIR.rim, uPen: AIR.pen, uSunDir: AIR.sunDir, uLook: AIR.look, uSunFog: AIR.sunFog, uMist: AIR.mist, uGrade: AIR.grade, tSurf: SURF, ...mine,
     });
     const own = surf && uv === 'vSurfUv'; // 自己带 uv
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\nvarying vec3 vLjWorld;
+      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec2 uBend;\nvarying vec3 vLjWorld;
         ${surf === 'attr' ? 'attribute vec4 aSurf; flat varying vec4 vSurf;' : ''} ${own ? 'varying vec2 vSurfUv;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${bend}
         ${surf === 'attr' ? 'vSurf = aSurf;' : ''} ${own ? 'vSurfUv = uv;' : ''}`)
@@ -168,7 +171,8 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
         ${PARS_GLSL}
         ${surf ? `#define LJ_UV ${uv}
           #define LJ_BUMP ${bump.toFixed(3)}
-          #define LJ_SURF ${one ? `vec4(${one.map((x) => (x / 255).toFixed(5)).join(', ')})` : 'vSurf'}` : ''}
+          #define LJ_SURF ${one ? 'uKind' : 'vSurf'}` : ''}
+        uniform float uThin; uniform vec4 uKind;
         ${surf === 'attr' ? 'flat varying vec4 vSurf;' : ''} ${own ? 'varying vec2 vSurfUv;' : ''}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (surf ? SURFACE : ''))
       .replace('#include <lights_fragment_begin>', lights(thin, LEVEL.value === 0))
@@ -176,23 +180,23 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
     if (rim) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
         float e = 1.0 - saturate( dot( normal, geometryViewDir ) );
         vec3 up = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-        outgoingLight += uRim * ( ${rim.toFixed(3)} * e * e * e * ( 0.45 + 0.55 * up.y ) ) * ( 0.14 + diffuseColor.rgb );
+        outgoingLight += uRim * ( e * e * e * ( 0.45 + 0.55 * up.y ) ) * ( 0.14 + diffuseColor.rgb );
       }
       #include <opaque_fragment>`);
     if (soft) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
     extra?.(sh);
   };
-  const key = `${sway}|${flutter}|${surf}|${uv}|${bump}|${rim}|${thin}|${soft}|${extra ? extra.key : ''}`;
+  const key = [sway ? 'sway' : '', surf ? (one ? 'kind' : 'attr') : '', uv, bump, rim ? 'rim' : '', thin ? 'thin' : '', soft ? 'soft' : '', extra ? extra.key : ''].join('|');
   m.customProgramCacheKey = () => `lj|${LEVEL.value}|${key}`;
   ALL.add(m);
   m.addEventListener('dispose', () => ALL.delete(m));
   if (sway) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = TIME;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + bend);
+      Object.assign(sh.uniforms, { uTime: TIME, uBend: mine.uBend });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec2 uBend;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + bend);
     };
-    depth.customProgramCacheKey = () => `lj-depth-${sway}-${flutter}`;
+    depth.customProgramCacheKey = () => 'lj-depth';
     m.userData.depth = depth;
   }
   return m;

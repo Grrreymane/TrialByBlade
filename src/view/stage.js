@@ -28,7 +28,9 @@ export class Stage {
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200);
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.scene.add(this.sun, this.sun.target);
+    // 点灯永远是这两盏（加上特效那盏一共三盏），谁要用谁来领：灯的数目一变，所有材质都得重新编译，会卡一下
+    this.lamps = [0, 1].map(() => new THREE.PointLight(0xffa04e, 0, 7.5, 1.6));
+    this.scene.add(this.sun, this.sun.target, ...this.lamps);
     bakeSurfaces(r);
     this.sky = new Sky(r, this.scene);
     this.board = new THREE.Group();
@@ -97,6 +99,19 @@ export class Stage {
     ART_SELF.value = m.self ?? 0.2;
     this.resize();
   }
+
+  /** 领一盏灯挂到 parent 上。 */
+  light(i, parent, at, { color = 0xffa04e, power = 16, far = 7.5 } = {}) {
+    const l = this.lamps[i];
+    parent.add(l);
+    l.position.set(...at);
+    l.color.set(color);
+    l.intensity = power;
+    l.distance = far;
+    return l;
+  }
+  /** 灯都还回来、灭掉。 */
+  unlight() { for (const l of this.lamps) { this.scene.add(l); l.intensity = 0; } }
 
   get portrait() { return this.w / this.h < 0.95; }
 
