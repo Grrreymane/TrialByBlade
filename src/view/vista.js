@@ -360,6 +360,7 @@ export function halo(color, size, a = 0.5) {
     x.fillStyle = g;
     x.fillRect(0, 0, 128, 128);
     _halo = new THREE.CanvasTexture(c);
+    _halo.userData.shared = true;
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: _halo, color, opacity: a, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   s.scale.setScalar(size);

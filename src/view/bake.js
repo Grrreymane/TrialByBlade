@@ -133,9 +133,9 @@ void main() {
 /** 全场共用的那一张。没画之前是空的，材质编译时已经能引用。 */
 export const SURF = { value: null };
 
-/** 画一遍。size：一层多大。 */
-export function bakeSurfaces(renderer, size = 512) {
-  const rt = new THREE.WebGLArrayRenderTarget(size, size, COUNT, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+/** 画一遍。size：一层多大。anisotropy：斜着看的时候有多清楚。 */
+export function bakeSurfaces(renderer, size = 512, anisotropy = 2) {
+  const rt = new THREE.WebGLArrayRenderTarget(size, size, COUNT, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy });
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const mat = new THREE.ShaderMaterial({ uniforms: { uLayer: { value: 0 }, uTexel: { value: 1 / size } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);

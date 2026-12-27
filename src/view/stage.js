@@ -7,7 +7,7 @@ import { Post } from './post.js';
 
 export const QUALITY = {
   high: { name: '高', dpr: 2, shadow: 4096, msaa: 4, ao: true, post: true, dust: 1, level: 2, rich: 1 },
-  mid: { name: '中', dpr: 1.6, shadow: 2048, msaa: 4, ao: false, post: true, dust: 0.6, level: 1, rich: 0.75 },
+  mid: { name: '中', dpr: 1.5, shadow: 2048, msaa: 4, ao: false, post: true, dust: 0.6, level: 1, rich: 0.75 },
   low: { name: '低', dpr: 1.1, shadow: 1024, msaa: 0, ao: false, post: false, dust: 0.3, level: 0, rich: 0.5 },
 };
 
@@ -31,7 +31,7 @@ export class Stage {
     // 点灯永远是这两盏（加上特效那盏一共三盏），谁要用谁来领：灯的数目一变，所有材质都得重新编译，会卡一下
     this.lamps = [0, 1].map(() => new THREE.PointLight(0xffa04e, 0, 7.5, 1.6));
     this.scene.add(this.sun, this.sun.target, ...this.lamps);
-    bakeSurfaces(r);
+    bakeSurfaces(r, 512, quality === 'high' ? 4 : quality === 'mid' ? 2 : 1);
     this.sky = new Sky(r, this.scene);
     this.board = new THREE.Group();
     this.scene.add(this.board);

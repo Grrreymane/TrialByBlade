@@ -42,7 +42,11 @@ const mats = new Map();
 /** 叶子的材质：背着光也透亮，风里抖。 */
 function leafMaterial(sway, { thin = 0.5, flutter = 0.018, rough = 0.62 } = {}) {
   const key = `${sway}|${thin}|${flutter}|${rough}`;
-  if (!mats.has(key)) mats.set(key, dress(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: rough }), { sway, flutter, thin, soft: true }));
+  if (!mats.has(key)) {
+    const m = dress(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: rough }), { sway, flutter, thin, soft: true });
+    m.userData.shared = true;
+    mats.set(key, m);
+  }
   return mats.get(key);
 }
 

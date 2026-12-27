@@ -335,14 +335,6 @@ export function yieldClip(style) {
   };
 }
 
-/** 招式 → 动作。没列出来的招式用兵器的基本动作。 */
-export const TECHNIQUE_CLIP = {
-  T_SW_POINT: 'thrust', T_SW_DASH: 'heavy', T_SW_SWEEP: 'sweep', T_SW_GUARD: 'guardcut',
-  T_SP_BUTT: 'butt', T_SP_THRUST: 'pierce', T_SP_SWEEP: 'sweep', T_SP_GLIDE: 'glide',
-  T_BOW_POWER: 'power', T_BOW_FAN: 'fan', T_BOW_STEP: 'snap', T_BOW_FOCUS: 'focus',
-};
-export const BASIC_CLIP = { sword: 'slash', spear: 'thrust', bow: 'shoot' };
-
 const EASE = {
   lin: (u) => u,
   in: (u) => u * u * u,

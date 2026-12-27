@@ -41,7 +41,7 @@ export class Trail {
           float rim = smoothstep(edge - 0.34, edge - 0.08, q);
           float core = pow(max(0.0, 1.0 - q), 1.6);
           float flow = pow(0.5 + 0.5 * sin(x * 2.2 - uTime * 8.0), 14.0) * (1.0 - q) * dry;
-          vec3 c = vC * (0.8 + 0.3 * core + 0.8 * (hair - 0.45)) * (1.0 - 0.45 * rim) + mix(vC, vec3(1.0), 0.5) * flow * 0.6;
+          vec3 c = vC * (0.7 + 0.2 * core + 0.62 * (hair - 0.45)) * (1.0 - 0.4 * rim) + mix(vC, vec3(1.0), 0.35) * flow * 0.45;
           // 正在烧掉的那一头亮一下
           c += vC * exp(-abs(x - uGone - 0.25) * 5.0) * step(-0.5, uGone) * 1.6;
           gl_FragColor = vec4(c * a, a * 0.94);

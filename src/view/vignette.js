@@ -1,5 +1,5 @@
 // 不打架的时候：首页三个人站成一排，客栈生着火，掌柜、郎中、乞丐站在你对面。用的是同一个台子、同一批人。
-import { THREE, mulberry, solid, matte, weld, block, boulder, jitter } from './mat.js';
+import { THREE, mulberry, solid, matte, weld, block, boulder, jitter, free } from './mat.js';
 import { buildGround } from './ground.js';
 import { grass } from './trees.js';
 import { flame, halo } from './vista.js';
@@ -116,8 +116,7 @@ export class Vignette {
     for (const a of this.actors) a.dispose();
     this.actors = [];
     this.ticks = [];
-    if (this.set) this.view.env?.relight();
-    this.set?.removeFromParent();
+    if (this.set) { this.view.env?.relight(); free(this.set); }
     this.set = null;
     this.stage.cine = null;
     if (this.dark) this.stage.setMood(this.view.env.mood, this.view.scene);

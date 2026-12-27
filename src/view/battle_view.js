@@ -1,5 +1,5 @@
 // 一场战斗的画面：棋盘、人、标记，和把规则给的事件一件件演出来。规则怎么算它不管。
-import { THREE, mulberry, solid, matte } from './mat.js';
+import { THREE, mulberry, solid, matte, free } from './mat.js';
 import { Clock, ease } from './clock.js';
 import { Fx } from './fx.js';
 import { Actor, lootMesh } from './actor.js';
@@ -46,7 +46,8 @@ export class BattleView {
 
   setScene(name) {
     if (this.scene === name && this.dust === this.stage.q.dust) return;
-    if (this.env) this.stage.scene.remove(this.env.group);
+    this.stage.unlight();
+    if (this.env) free(this.env.group);
     this.scene = name;
     this.dust = this.stage.q.dust;
     this.env = buildScene(name, this.stage);
@@ -131,9 +132,10 @@ export class BattleView {
     for (const k of [...this.items.keys()]) this.unitem(k);
     this.hero?.dispose();
     this.hero = null;
-    for (const g of this.ghosts ?? []) { g.f.root.removeFromParent(); g.m.dispose(); }
+    for (const g of this.ghosts ?? []) { g.f.root.removeFromParent(); g.f.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); for (const m of g.f._mats.values()) m.dispose(); g.m.dispose(); }
     this.ghosts = [];
-    for (const o of [this.ground, this.marks?.mesh]) if (o) { o.removeFromParent(); o.traverse?.((m) => { if (m.isMesh && m.geometry && m.name) m.geometry.dispose(); }); }
+    for (const o of [this.ground, this.marks?.mesh]) if (o) free(o);
+    this.ground = this.marks = null;
     this.trail.clear();
     this.aim([]);
     this.stage.pull();

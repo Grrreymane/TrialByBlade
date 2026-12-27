@@ -115,17 +115,18 @@ function slabMaterial(pal) {
       .replace('#include <lights_physical_fragment>', `{
         float on = step(0.0, vEdge), e = max(vEdge, 0.0);
         vec2 w = vLjWorld.xz;
-        float n2 = ljNoise(w * 6.7), n3 = ljNoise(w * 19.0 + 4.0);
+        vec4 fine = ljNoises(w * 7.7), broad = ljNoises(w * 0.62 + 21.0); // 细的、大片的各取一次，够用了
+        float n2 = fine.r, n3 = fine.a;
         float brk = (n2 - 0.5) * 0.11 + (n3 - 0.5) * 0.06;
         float worn = (1.0 - smoothstep(0.0, 0.05, e + brk * 0.45)) * on;
         diffuseColor.rgb *= 1.0 + worn * uWear.z;
         float dirt = (1.0 - smoothstep(0.02, 0.3, e + brk * 1.6)) * on * (1.0 - worn * 0.7);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uDirt * 1.5, dirt * uWear.w);
-        float mo = on * smoothstep(0.55, 0.75, ljNoise(w * 0.8 + 21.0) * 0.7 + n2 * 0.3 + (0.16 - e) * 1.5) * uWear.y;
+        float mo = on * smoothstep(0.55, 0.75, broad.r * 0.7 + n2 * 0.3 + (0.16 - e) * 1.5) * uWear.y;
         diffuseColor.rgb = mix(diffuseColor.rgb, uMoss * (0.75 + 0.6 * n3), mo);
         roughnessFactor = mix(roughnessFactor, 0.98, mo);
         #if LJ_LEVEL > 0
-        float wet = uWear.x * smoothstep(0.5, 0.68, ljCloud(w * 0.42 + 11.0) - brk) * (1.0 - mo) * smoothstep(0.75, 0.95, abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y));
+        float wet = uWear.x * smoothstep(0.5, 0.68, broad.g - brk) * (1.0 - mo) * smoothstep(0.75, 0.95, abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y));
         diffuseColor.rgb *= 1.0 - 0.45 * wet;
         roughnessFactor = mix(roughnessFactor, 0.2, wet);
         normal = normalize(mix(normal, nonPerturbedNormal, wet * 0.8));

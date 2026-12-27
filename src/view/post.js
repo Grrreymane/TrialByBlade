@@ -1,4 +1,4 @@
-// 后期：环境光遮蔽（高画质）、泛光、远近虚化、调色。一共就一个场景缓冲加几张小图，不用 EffectComposer。
+// 后期：环境光遮蔽（高画质）、泛光、调色、水墨定格、空气震开的一圈、冲刺的拉线。一共就一个场景缓冲加几张小图，不用 EffectComposer。
 import { THREE } from './mat.js';
 
 const VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -67,8 +67,8 @@ void main() {
 
 const FINAL = /* glsl */ `
 varying vec2 vUv;
-uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tSoft; uniform sampler2D tAo;
-uniform float uBloom; uniform float uAo; uniform float uTilt; uniform vec2 uBand; uniform float uVig; uniform float uTime; uniform float uDrain; uniform float uGrain;
+uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tAo;
+uniform float uBloom; uniform float uAo; uniform float uVig; uniform float uTime; uniform float uDrain; uniform float uGrain;
 uniform vec3 uLow; uniform vec3 uHigh; uniform float uSat; uniform float uContrast; uniform float uExposure; uniform vec4 uFlash; uniform vec3 uInk;
 uniform vec2 uPx; uniform vec4 uWave; uniform float uShift; uniform vec3 uRush;
 float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -108,8 +108,6 @@ void main() {
     c /= 7.0;
   }
   if (uAo > 0.0) c *= mix(vec3(1.0), mix(vec3(0.16, 0.12, 0.16), vec3(1.0), texture2D(tAo, vUv).r), uAo);
-  float t = smoothstep(0.0, 1.0, max(uBand.x - vUv.y, vUv.y - uBand.y) / 0.2) * uTilt;
-  if (t > 0.0) c = mix(c, texture2D(tSoft, vUv).rgb, t);
   c += texture2D(tBloom, vUv).rgb * uBloom;
   c = neutral(c * uExposure);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -155,7 +153,7 @@ export class Post {
     this.ao = mk(AO, { tDepth: null, uProj: new THREE.Matrix4(), uProjInv: new THREE.Matrix4(), uSize: v2() });
     this.soft = mk(SOFT, { tMap: null, uTexel: v2() });
     this.final = mk(FINAL, {
-      tMap: null, tBloom: null, tSoft: null, tAo: null, uBloom: 0.5, uAo: 0, uTilt: 0, uBand: new THREE.Vector2(0.18, 0.8), uVig: 0.3, uTime: 0, uDrain: 0, uGrain: 0.018,
+      tMap: null, tBloom: null, tAo: null, uBloom: 0.5, uAo: 0, uVig: 0.3, uTime: 0, uDrain: 0, uGrain: 0.018,
       uLow: new THREE.Vector3(1, 1, 1), uHigh: new THREE.Vector3(1, 1, 1), uSat: 1.04, uContrast: 1.05, uExposure: 1, uFlash: new THREE.Vector4(1, 1, 1, 0), uInk: new THREE.Vector3(0.035, 0.03, 0.036),
       uPx: v2(), uWave: new THREE.Vector4(0.5, 0.5, 0, 0), uShift: 0, uRush: new THREE.Vector3(0.5, 0.5, 0),
     });
@@ -179,8 +177,6 @@ export class Post {
       this.aoB = rt(w / 2, h / 2, { type: THREE.UnsignedByteType });
     }
     this.half = rt(w / 2, h / 2);
-    this.quart = rt(w / 4, h / 4);
-    this.quartB = rt(w / 4, h / 4);
     this.chain = [];
     for (let k = 4; k <= 32; k *= 2) this.chain.push([rt(w / k, h / k), rt(w / k, h / k)]);
   }
@@ -222,7 +218,6 @@ export class Post {
       this.pass(this.down, to);
     };
     shrink(this.main, this.half);
-    shrink(this.half, this.quart);
     // 泛光：只取亮的地方，一路缩小再一路放大叠回来
     shrink(this.half, this.chain[0][0], 0.85);
     for (let i = 1; i < this.chain.length; i++) shrink(this.chain[i - 1][0], this.chain[i][0]);
@@ -236,16 +231,9 @@ export class Post {
       this.pass(this.up, this.chain[i][1]);
       from = this.chain[i][1];
     }
-    // 虚化用的那张：再糊一点
-    p.tMap.value = this.quart.texture;
-    p.tAdd.value = this.quart.texture;
-    p.uTexel.value.set(1 / this.quart.width, 1 / this.quart.height);
-    p.uAdd.value = 0;
-    this.pass(this.up, this.quartB);
     r.shadowMap.autoUpdate = auto;
     u.tMap.value = this.main.texture;
     u.tBloom.value = from.texture;
-    u.tSoft.value = this.quartB.texture;
     u.tAo.value = q.ao ? this.aoB.texture : null;
     u.uAo.value = q.ao ? 0.75 : 0;
     u.uTime.value = time % 10;

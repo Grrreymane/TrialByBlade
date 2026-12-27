@@ -18,7 +18,7 @@ export function ink(uniforms, fragmentShader, vertexShader = PASS, more = {}) {
 // ---------- 拖尾 ----------
 
 const RN = 56, LIFE = 0.17;
-const _a = V(), _b = V(), _d0 = V(), _d1 = V(), _q = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+const _a = V(), _d0 = V(), _d1 = V(), _q = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
 /** 兵器划过去留下的一片光：每帧喂两头的位置，中间按转过的弧补上。 */
 export class Ribbon {
   constructor() {

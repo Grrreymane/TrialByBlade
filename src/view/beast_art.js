@@ -27,8 +27,6 @@ for (const [name, url] of Object.entries(IMAGES)) {
 /** 贴图解码完成。第一次画人物（包括拍小像）之前要等它。 */
 export const artReady = Promise.all(pending);
 
-export const hasArt = (species) => !!MODELS[species] && textures.has(species);
-export const artInfo = (species) => MODELS[species];
 
 function bytes(b64) {
   const s = atob(b64);

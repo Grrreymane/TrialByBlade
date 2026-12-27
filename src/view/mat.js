@@ -45,7 +45,8 @@ export const surfOf = (kind) => {
 const NOISE_GLSL = /* glsl */ `
 precision highp sampler2DArray; uniform sampler2DArray tSurf;
 float ljNoise(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)).r; }
-float ljCloud(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)).g; }`;
+float ljCloud(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)).g; }
+vec4 ljNoises(vec2 p) { return texture(tSurf, vec3(p / ${NOISE_CELLS}.0, ${LAYER.noise}.0)); } // r、b 一层，g 两层叠起来，a 细一倍的一层`;
 const PARS_GLSL = /* glsl */ `
 uniform float uTime; uniform float uCloudPower; uniform float uCloudScale; uniform vec2 uCloudSpeed; uniform float uLeaf;
 uniform vec3 uRim; uniform vec3 uPen; uniform vec3 uSunDir; uniform vec3 uLook; uniform vec4 uSunFog; uniform vec2 uMist; uniform vec3 uGrade;
@@ -105,8 +106,19 @@ const SURFACE = /* glsl */ `
       if ( det > 0.0 ) normal = normalize( ( T * nn.x + B * nn.y ) * inversesqrt( det ) + normal );
     #endif
   }
-  roughnessFactor = k.y; metalnessFactor = k.z;
+  roughnessFactor = k.y; metalnessFactor = LJ_LEVEL == 0 ? k.z * 0.4 : k.z; // 省画质没有反光，铁也按漫反射算
 }`;
+/** 省画质：不算反光，太阳、点灯和四周的光都只按漫反射算。 */
+const CHEAP = /* glsl */ `
+#if LJ_LEVEL == 0
+#undef RE_Direct
+#undef RE_IndirectDiffuse
+#undef RE_IndirectSpecular
+void ljDirect( const in IncidentLight l, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 c, const in PhysicalMaterial m, inout ReflectedLight r ) { r.directDiffuse += saturate( dot( n, l.direction ) ) * l.color * BRDF_Lambert( m.diffuseContribution ); }
+void ljIndirect( const in vec3 e, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 c, const in PhysicalMaterial m, inout ReflectedLight r ) { r.indirectDiffuse += e * BRDF_Lambert( m.diffuseContribution ); }
+#define RE_Direct ljDirect
+#define RE_IndirectDiffuse ljIndirect
+#endif`;
 const FOG = /* glsl */ `
 #ifdef USE_FOG
 {
@@ -175,7 +187,9 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
         uniform float uThin; uniform vec4 uKind;
         ${surf === 'attr' ? 'flat varying vec4 vSurf;' : ''} ${own ? 'varying vec2 vSurfUv;' : ''}`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (surf ? SURFACE : ''))
+      .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + CHEAP)
       .replace('#include <lights_fragment_begin>', lights(thin, LEVEL.value === 0))
+      .replace('#include <lights_fragment_end>', LEVEL.value === 0 ? 'RE_IndirectDiffuse( irradiance + iblIrradiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );' : '#include <lights_fragment_end>')
       .replace('#include <fog_fragment>', FOG);
     if (rim) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
         float e = 1.0 - saturate( dot( normal, geometryViewDir ) );
@@ -254,6 +268,7 @@ export function matte(color = 0xffffff, opts = {}) {
   }
   // 发光的东西：亮度跟着顶点颜色走，一块窗纸上才有深浅
   dress(m, { sway: opts.sway ?? 0, surf: opts.vc ? 'attr' : opts.kind ?? null, thin: opts.thin ?? 0, rim: opts.rim ?? 0, extra: opts.vc && opts.glow !== undefined ? GLOW : null });
+  m.userData.shared = true;
   cache.set(key, m);
   return m;
 }
@@ -266,6 +281,20 @@ export function solid(geo, mat, opts = {}) {
   if (opts.at) m.position.set(...opts.at);
   if (opts.rot) m.rotation.set(...opts.rot);
   return m;
+}
+
+/** 这一堆不要了：摘下来，几何、贴图、只归它用的材质都从显存里放掉。共用的材质和贴图（userData.shared）留着。 */
+export function free(root) {
+  root.removeFromParent();
+  root.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (!o.isSprite) o.geometry?.dispose();
+    const m = o.material;
+    if (!m || m.userData.shared) return;
+    for (const t of [m.map, m.emissiveMap]) if (t && !t.userData.shared) t.dispose();
+    m.userData.depth?.dispose();
+    m.dispose();
+  });
 }
 
 /** 一批同样的东西一次画完。transforms: Matrix4[]，tints: Color[]（可省）。 */
