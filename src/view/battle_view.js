@@ -133,7 +133,7 @@ export class BattleView {
     for (const k of [...this.items.keys()]) this.unitem(k);
     this.hero?.dispose();
     this.hero = null;
-    for (const g of this.ghosts ?? []) { g.f.root.removeFromParent(); g.f.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); for (const m of g.f._mats.values()) m.dispose(); g.m.dispose(); }
+    for (const g of this.ghosts ?? []) { g.f.dispose(); g.m.dispose(); }
     this.ghosts = [];
     for (const o of [this.ground, this.marks?.mesh]) if (o) free(o);
     this.ground = this.marks = null;

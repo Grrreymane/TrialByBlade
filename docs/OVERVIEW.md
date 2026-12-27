@@ -47,6 +47,7 @@
 - **加一个心法**：`arts.js` 加一行（字不能重），效果用现成的 `mods`；要新效果就在 `battle.js` 的 `cut` / `fell` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
 - **加一个敌人**：`foes.js` 加一行，`plans.js` 的 `FOLK` 里排进去，`cast.js` 给个长相，`hud.js` 的 `FOE_LINE` 写一句话。
 - **加一个场地**：`scenes.js` 照着写一份光和天（`mood`）、石板（`pal`）、四边和天边的摆设。点着的灯最多两盏：灯的数目固定，换场才不用重新编译着色器。
+- **加一种动作**：写在 `poses.js`。同一件事三种身子（剑、枪、弓）各用各的，像 `RIPOSTE` 那样列成一张表，少一种测试会报。
 - **加一种特效**：写在 `fx.js`，再到 `warm()` 里放一次：开场就把它的着色器编译好，第一次放才不卡。
 - **改了界面上的字**：`FONT_SRC=放源字体的文件夹 python3 tools/build_fonts.py` 重新裁一次字体；`--check` 只检查缺不缺字。
 
@@ -55,7 +56,8 @@
 ```
 npm test                                              # 规则：四十来条，几秒钟，推上去也会跑
 node tests/balance.mjs 60                             # 自动玩家量难度：几局 主角 玩家 重天，都可以省
-node tools/build.mjs --dev && node tools/smoke.mjs    # 开一个真浏览器，把主要操作点一遍（要 Playwright 和 Chrome）
+node tools/build.mjs --dev && node tools/smoke.mjs    # 开一个真浏览器，把主要操作点一遍、每一种事都演一遍（要 Playwright 和 Chrome）
+node tools/soak.mjs 6                                 # 在真页面里自己打几整局，专找卡死和报错，一局半分钟
 ```
 
 `--dev` 打包多两页：`dev.html?hero=wolf&ch=1&kind=boss&seed=5` 直接开一场，`lab.html?who=tou,zhou` 看人物（加 `&place=yard` 站到场地里），`lab.html?surf=shade` 看现画的纹理。

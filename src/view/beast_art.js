@@ -209,6 +209,7 @@ const armsCache = new Map();
 const SPEAR_FIGHT_GRIP = 0.45;
 /** 弦的粗细（米）：设计稿上约 2.6 个像素。 */
 const STRING_WIDTH = 0.006;
+const CORD = new THREE.BoxGeometry(1, STRING_WIDTH, STRING_WIDTH);
 
 /**
  * 照设计稿做的兵器（tools/beast/weapon.py）。和原来的兵器一个约定：
@@ -261,13 +262,13 @@ function buildArms(fig, species) {
     fig._mats.set('beastStringLine', lineMat);
     fig._mats.set('beastString', cordMat);
     const stringGeo = new THREE.BufferGeometry();
+    stringGeo.userData.own = true; // 每张弓拉得不一样，各有一份
     stringGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     const string = new THREE.Line(stringGeo, lineMat);
     string.frustumCulled = false;
     g.add(string);
-    const cordGeo = new THREE.BoxGeometry(1, STRING_WIDTH, STRING_WIDTH);
     const cords = [1, -1].map((side) => {
-      const cord = new THREE.Mesh(cordGeo, cordMat);
+      const cord = new THREE.Mesh(CORD, cordMat);
       cord.userData.cast = false;
       cord.userData.side = side;
       g.add(cord);

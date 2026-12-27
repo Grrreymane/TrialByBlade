@@ -4,7 +4,7 @@
 // 姿势不是一根根骨头去拧，而是说“手在哪、脚在哪、兵器指哪、身子怎么倾”，手臂和腿由两段骨头的反解算出来。
 // 这样写一个招式只要摆几个关键的架势，身子一拧手也还握在原处。
 import * as THREE from 'three';
-import { matte, solid } from './mat.js';
+import { matte, solid, weld } from './mat.js';
 import { RIG } from './poses.js';
 import { buildArtBeast } from './beast_art.js';
 
@@ -17,13 +17,16 @@ const DEG = Math.PI / 180;
 
 /** 一支箭，箭头朝本地 +X，原点在箭尾，长约 0.8。 */
 export function buildArrow() {
+  arrow ??= weld([
+    [new THREE.CylinderGeometry(0.01, 0.01, 0.8, 5).rotateZ(-Math.PI / 2).translate(0.4, 0, 0), 0x956f5a, { kind: 'wood' }],
+    [new THREE.ConeGeometry(0.026, 0.09, 5).rotateZ(-Math.PI / 2).translate(0.84, 0, 0), 0xd0bcb4, { kind: 'metal' }],
+    ...[0, 1].map((s) => [new THREE.BoxGeometry(0.12, s ? 0.05 : 0.004, s ? 0.004 : 0.05).translate(0.07, 0, 0), 0xdbc1ac, { kind: 'cloth' }]),
+  ]);
   const g = new THREE.Group();
-  const shaft = new THREE.CylinderGeometry(0.01, 0.01, 0.8, 5).rotateZ(-Math.PI / 2).translate(0.4, 0, 0);
-  g.add(solid(shaft, matte(0x956f5a), { cast: false }));
-  g.add(solid(new THREE.ConeGeometry(0.026, 0.09, 5).rotateZ(-Math.PI / 2).translate(0.84, 0, 0), matte(0xd0bcb4), { cast: false }));
-  for (const s of [0, 1]) g.add(solid(new THREE.BoxGeometry(0.12, s ? 0.05 : 0.004, s ? 0.004 : 0.05).translate(0.07, 0, 0), matte(0xdbc1ac), { cast: false }));
+  g.add(solid(arrow, matte(0xffffff, { vc: true }), { cast: false }));
   return g;
 }
+let arrow = null; // 形状只有一份，谁用都是它
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -129,6 +132,16 @@ export class Figure {
       this.root.traverse((o) => { if (o.isMesh) o.castShadow = o.userData.cast !== false && this._solid; });
     }
     this.root.visible = a > 0.01;
+  }
+
+  /** 不用了：自己那份骨架、材质、弓弦都放掉。身子的顶点是大家共用的，不动。 */
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      if (o.isSkinnedMesh) o.skeleton.dispose();
+      if (o.geometry?.userData.own) o.geometry.dispose();
+    });
+    for (const m of this._mats.values()) m.dispose();
   }
 
   _arrow() {

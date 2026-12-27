@@ -456,7 +456,6 @@ export class Actor {
     this.root.removeFromParent();
     if (this.slit) { this.slit.removeFromParent(); this.slit.geometry.dispose(); this.slit.material.dispose(); }
     this.badge?.s.material.dispose();
-    this.fig?.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
-    if (this.fig) for (const m of this.fig._mats.values()) m.dispose();
+    this.fig?.dispose();
   }
 }

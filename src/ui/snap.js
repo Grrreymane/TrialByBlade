@@ -61,8 +61,7 @@ export function snap(stage, type, { w = 176, h = 176, zoom = 1, turn = -0.62, li
   }
   x.putImageData(img, 0, 0);
   const url = c.toDataURL('image/webp', 0.9);
-  f.root.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); });
-  for (const m of f._mats.values()) m.dispose();
+  f.dispose();
   done.set(key, url);
   return url;
 }
