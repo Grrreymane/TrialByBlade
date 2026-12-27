@@ -32,9 +32,12 @@
 | `game/foes.js` `heroes.js` `arts.js` `plans.js` | 敌人、主角、心法、每一场怎么摆（体力、人数、发怒、掌门、重天） |
 | `game/run.js` | 一局：路线图、奖励、商铺、客栈、奇遇 |
 | `game/search.js` | 把能画的笔都试一遍：掌门猜你、教学示范、自动玩家都用它 |
-| `view/stage.js` `post.js` | 渲染器、镜头、三档画质、后期（泛光、虚化、调色、环境光遮蔽） |
+| `view/stage.js` `post.js` | 渲染器、镜头（平时、开场飞入、特写、收场）、三档画质、后期（泛光、调色、水墨定格、震波、拉线、环境光遮蔽） |
+| `view/mat.js` `bake.js` | 材质：石木布铁各有各的反光和纹理。纹理开场时在显卡上现画，不用下载 |
+| `view/sky.js` | 天：渐变、日月、云、星；同一片天也当四周照过来的光 |
 | `view/ground.js` | 石板地（泰森多边形）和标格子的那一层 |
-| `view/scenes.js` `props.js` | 三个场地和摆设 |
+| `view/scenes.js` `props.js` `trees.js` `vista.js` | 三个场地：光和天、摆设、草木、远景（大殿、远山、云海、光柱、火） |
+| `view/fx.js` `brush.js` `trail.js` | 特效：刀光、斩痕、朱痕、烟火、雷、地上的印子；画出来的那一笔 |
 | `view/cast.js` `heads.js` | 谁长什么样：三个身子，换头、换色、换兵器、加披挂 |
 | `view/figure.js` `poses.js` `animator.js` | 骨架、姿势、动作 |
 | `view/vignette.js` | 首页、客栈、商铺、奇遇的小场面 |
@@ -43,7 +46,7 @@
 
 - **加一个心法**：`arts.js` 加一行（字不能重），效果用现成的 `mods`；要新效果就在 `battle.js` 的 `cut` / `fell` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
 - **加一个敌人**：`foes.js` 加一行，`plans.js` 的 `FOLK` 里排进去，`cast.js` 给个长相，`hud.js` 的 `FOE_LINE` 写一句话。
-- **加一个场地**：`scenes.js` 照着写一份光、石板颜色和四边的摆设。
+- **加一个场地**：`scenes.js` 照着写一份光和天（`mood`）、石板（`pal`）、四边和天边的摆设。点着的灯最多两盏：灯的数目固定，换场才不用重新编译着色器。
 - **改了界面上的字**：`FONT_SRC=放源字体的文件夹 python3 tools/build_fonts.py` 重新裁一次字体；`--check` 只检查缺不缺字。
 
 ## 检查
@@ -54,17 +57,19 @@ node tests/balance.mjs 60                             # 自动玩家量难度：
 node tools/build.mjs --dev && node tools/smoke.mjs    # 开一个真浏览器，把主要操作点一遍（要 Playwright 和 Chrome）
 ```
 
-`--dev` 打包多两页：`dev.html?hero=wolf&ch=1&kind=boss&seed=5` 直接开一场，`lab.html?who=tou,zhou` 看人物。
+`--dev` 打包多两页：`dev.html?hero=wolf&ch=1&kind=boss&seed=5` 直接开一场，`lab.html?who=tou,zhou` 看人物（加 `&place=yard` 站到场地里），`lab.html?surf=shade` 看现画的纹理。
 
 ## 画质
 
-| | 分辨率 | 影子 | 后期 |
-|---|---|---|---|
-| 高 | 2 倍 | 4096 | 全开 |
-| 中 | 1.6 倍 | 2048 | 没有环境光遮蔽 |
-| 低 | 1.1 倍 | 1024 | 关 |
+| | 分辨率 | 影子 | 材质 | 后期 |
+|---|---|---|---|---|
+| 高 | 2 倍 | 4096 | 全开 | 全开 |
+| 中 | 1.5 倍 | 2048 | 全开，树叶和飘的东西少些 | 没有环境光遮蔽 |
+| 低 | 1.1 倍 | 1024 | 没有反光和凹凸 | 关，调色在材质里做；没有水墨，只褪色 |
 
-“自动”：电脑从高起、手机从中起，帧数上不去就降一档，记在本机。一场战斗大约两百次绘制、十来万个三角形。
+“自动”：电脑从高起、手机从中起，帧数上不去就降一档，记在本机。一场战斗两百来次绘制，十二万到二十四万个三角形。
+
+系统里开了“减少动态效果”，镜头就不飞、不拉近、不绕。
 
 ## 发布
 
