@@ -3,7 +3,7 @@ import { THREE, matte, solid, weld } from './mat.js';
 import { make } from './cast.js';
 import { Animator } from './animator.js';
 import { STRUCK, DOWN, WINDUP } from './poses.js';
-import { Clay } from './heads.js';
+import { Clay } from './clay.js';
 import { FOES } from '../game/foes.js';
 import { ease } from './clock.js';
 
@@ -231,12 +231,8 @@ const blobMat = () => {
 };
 const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-/** 倒下时碎出来的颜色。 */
-const BITS = {
-  lou: [0x7d8a4e, 0xa8402f, 0xd9b48c], qiang: [0x44698a, 0xcdb074, 0x4a4f5e], gong: [0xa05a78, 0xd9d2c8, 0x6a5668], dun: [0xb08a3c, 0x55683f, 0x8d3a2c], huo: [0xd07a2a, 0xc2442f, 0x5a4a44],
-  chui: [0xa86a3a, 0x7a5238, 0x8b8e97], ci: [0x4b4366, 0x9a3038, 0x35323f], yi: [0x4f9a86, 0xd8ccb4, 0x87a157], jia: [0x5d5f68, 0x8a6a55, 0xc79a45], tou: [0x8c3428, 0x9c3529, 0x4a3d3a],
-  zhou: [0xa03828, 0xcf9a52, 0x8a4a24], lu: [0x4a5aa0, 0xb08a63, 0x505c8c], liu: [0xe9ece9, 0xaec2cc, 0xc23a2e], tan: [0x9a5b3a, 0xb5382c, 0x7d4630], cao: [0xcdb074, 0xb99a5e, 0xa8382c],
-};
+/** 摆着的东西碎了是什么颜色（人碎出来的是自己衣服和毛的颜色）。 */
+const BITS = { tan: [0x9a5b3a, 0xb5382c, 0x7d4630], cao: [0xcdb074, 0xb99a5e, 0xa8382c] };
 
 /** 刀客最多，衣服分三种颜色，免得一片都一样。 */
 const variant = (type, id) => (type === 'lou' && id % 3 ? `lou${id % 3}` : type);
@@ -248,14 +244,15 @@ export class Actor {
     this.id = id;
     this.def = FOES[type] ?? null;
     this.root = new THREE.Group();
-    this.bits = BITS[type] ?? [0x2f4d75, 0xf2e8d2, 0xb5382c];
     if (things[type]) {
+      this.bits = BITS[type];
       if (!thingGeo.has(type)) thingGeo.set(type, things[type]());
       this.mesh = solid(thingGeo.get(type), matte(0xffffff, { vc: true }));
       this.root.add(this.mesh);
       this.tall = type === 'cao' ? 2.0 : 1.15;
     } else {
       this.fig = make(variant(type, id));
+      this.bits = this.fig.tones;
       this.root.add(this.fig.root);
       this.anim = new Animator(this.fig);
       this.tall = this.fig.tall * this.fig.size + (this.def?.chief ? 0.42 : type === 'gong' ? 0.34 : type === 'qiang' ? 0.08 : 0.12);

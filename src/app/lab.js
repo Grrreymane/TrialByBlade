@@ -1,7 +1,6 @@
 // 看人物：lab.html?who=lou,qiang&a=300&zoom=1&guard=1&clip=slash&t=0（加 place=yard 就站到那个场地里）　　看现画的纹理：lab.html?surf=shade 或 surf=tone
 import { THREE } from '../view/mat.js';
 import { Stage } from '../view/stage.js';
-import { artReady } from '../view/beast_art.js';
 import { make, LOOKS } from '../view/cast.js';
 import { Animator } from '../view/animator.js';
 import { CLIPS, sampleClip } from '../view/poses.js';
@@ -40,7 +39,6 @@ function surfaces(tone) {
 
 async function people() {
   const stage = new Stage(document.getElementById('app'), 'high');
-  await artReady;
   const place = q.get('place');
   if (place) {
     const env = buildScene(place, stage), B = board(8, 5);
@@ -79,3 +77,4 @@ async function people() {
 
 if (q.has('surf')) surfaces(q.get('surf') === 'tone');
 else await people();
+window.__lab = { make, LOOKS, CLIPS, sampleClip }; // 给检查姿势的脚本用

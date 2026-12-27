@@ -117,11 +117,11 @@ const CORD = new THREE.BoxGeometry(1, STRING, STRING);
 
 /**
  * 兵器挂到手上。本地 +X 朝尖端，刃宽沿 Z，原点在握着的地方；弓：箭往 +X 飞，弓臂沿 ±Y，弦在 -X 一侧。
- * userData：tip / base 刃从哪到哪（画剑光用），hold 怎么握，setPull(拉开多少, 有没有箭) 只有弓用得着。k：整个放大多少。
+ * userData：tip / base 刃从哪到哪（画剑光用）；brace 弓把到弦多远，setPull(拉开多少, 有没有箭)，只有弓用得着。k：整个放大多少。
  */
 function takeArms(fig, pal, kind, k = 1) {
-  const d = CAST.mesh[kind], g = new THREE.Group(), zero = new THREE.Vector3();
-  g.userData = { tip: (d?.tip ?? 0.3) * k, base: (d?.base ?? 0.05) * k, hold: { at: zero, at2: zero, brace: d?.brace ?? 0.2, slide: 0 }, setPull() {} };
+  const d = CAST.mesh[kind], g = new THREE.Group();
+  g.userData = { tip: (d?.tip ?? 0.3) * k, base: (d?.base ?? 0.05) * k, brace: d?.brace ?? 0.2, setPull() {} };
   if (d) {
     const m = bodyMaterial();
     fig._mats.set('arms', m);
@@ -223,6 +223,7 @@ export function buildBody(fig) {
   const pal = { ...CAST.pal[L.body], ...L.pal };
   fig.tall = R.height;
   fig.face = R.face ?? 0.13; // 脸在脖子关节上面多高
+  fig.tones = ['cloth', 'sash', 'fur'].map((k) => parseInt(pal[k], 16)); // 倒下时碎成什么颜色
   const material = bodyMaterial();
   fig._mats.set('body', material);
   const group = (parent, x = 0, y = 0, z = 0) => {
@@ -232,9 +233,6 @@ export function buildBody(fig) {
     return g;
   };
   const lift = RIG.waist - RIG.hip, body = (j.body = group(fig.rig));
-  j.skirt = group(body);
-  j.skirtF = group(j.skirt);
-  j.skirtB = group(j.skirt);
   const hipZ = Math.abs(J.hipR[2] - J.hipL[2]) / 2;
   for (const side of ['R', 'L']) {
     const hip = (j['hip' + side] = group(body, 0, 0, side === 'R' ? hipZ : -hipZ)), knee = (j['knee' + side] = group(hip, 0, -D.thigh, 0));
@@ -246,7 +244,7 @@ export function buildBody(fig) {
   for (const side of ['R', 'L']) {
     const shoulder = (j['shoulder' + side] = group(torso, sx, sy, side === 'R' ? sz : -sz)), elbow = (j['elbow' + side] = group(shoulder, 0, -D.upper, 0));
     // hand 只管带着兵器；拳头跟 palm：它顺着小臂、绕小臂拧，拧的角度由 fore1–3 一段一段分摊在小臂上（figure.js 的 arm）
-    for (const k of ['drape', 'hand', 'fore1', 'fore2', 'fore3', 'palm', 'halfPalm']) j[k + side] = group(elbow, 0, k === 'drape' ? 0 : -D.fore, 0);
+    for (const k of ['hand', 'fore1', 'fore2', 'fore3', 'palm', 'halfPalm']) j[k + side] = group(elbow, 0, -D.fore, 0);
   }
   // 每个关节再配一个“转一半”的节点：关节那一圈顶点跟它，弯起来不会瘪
   fig.halfJoints = [];
@@ -260,13 +258,11 @@ export function buildBody(fig) {
 
   // 站直，量每根骨头相对身架的位置；同一种身子、同一种拿法只算一次
   const bones = CAST.mesh[L.body].bones, key = `${L.body}|${fig.style}`;
-  fig.handRest = { R: new THREE.Quaternion(), L: new THREE.Quaternion() }; // 空着的手顺着小臂
   if (!binds.has(key)) binds.set(key, bind(fig, R, J, bones));
   const b = binds.get(key);
   Object.assign(fig, { handBind: b.handBind, palm: b.palm, halfBind: b.halfBind, foreTwist: R.foreTwist ?? [0.3, 0.55, 0.8] });
   fig._palmTwist = { R: 0, L: 0 };
   fig._palmFlip = { R: false, L: false };
-  fig._gripOff = { R: 0, L: 0 };
   // 拿剑的人空着的左手：摆在身侧哪里、手肘朝哪边拐（相对胸口、相对肩膀）
   // left：左手有东西要扶着（盾），就一直放在那里
   fig.armRest = { L: R.left ? V(R.left).sub(V(J.body)).setY(R.left[1] - J.body[1] - lift) : new THREE.Vector3(0.18, 0.18, -0.42).multiplyScalar(D.upper / 0.375), keep: R.left ? 1 : 0.7 };
@@ -291,14 +287,11 @@ function bind(fig, R, J, bones) {
     const h = new THREE.Vector3(0, -1, 0), g = tip.clone().addScaledVector(h, -tip.dot(h)).normalize();
     return { reach, tip, bindInv: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(h, g, new THREE.Vector3().crossVectors(h, g))).invert() };
   };
-  const palm = { hold, diag, rodY, reach, tip: a, exact: true, [hold]: grasp(a) };
+  const palm = { hold, diag, rodY, reach, tip: a, [hold]: grasp(a) };
   if (fig.style !== 'sword') palm[hold === 'R' ? 'L' : 'R'] = grasp(new THREE.Vector3(a.x, a.y, -a.z)); // 枪是两只手，弓是左手握弓、右手勾弦
-  Object.assign(fig, { handBind, palm: null });
-  fig.palm = palm;
-  fig.foreTwist = [0, 0, 0];
+  Object.assign(fig, { handBind, palm, foreTwist: [0, 0, 0] });
   fig._palmTwist = { R: 0, L: 0 };
   fig._palmFlip = { R: false, L: false };
-  fig._gripOff = { R: 0, L: 0 };
   fig.setPose(restPose(J), 0);
   for (const k of ['tail', ...Object.keys(R.extra ?? {})]) j[k].rotation.set(0, 0, 0); // 会飘的骨头：绑的时候不能正好飘着
   const halfBind = fig.halfJoints.map((h) => { h.node.quaternion.copy(h.of.quaternion); return h.of.quaternion.clone(); });

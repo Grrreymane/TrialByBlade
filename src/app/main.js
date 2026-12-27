@@ -4,7 +4,6 @@ import { h, clear } from '../ui/dom.js';
 import { Stage, QUALITY } from '../view/stage.js';
 import { BattleView } from '../view/battle_view.js';
 import { Vignette } from '../view/vignette.js';
-import { artReady } from '../view/beast_art.js';
 import { Hud } from '../ui/hud.js';
 import * as Page from '../ui/pages.js';
 import { Sound } from '../audio/sound.js';
@@ -51,7 +50,7 @@ export class App {
     this.layer = h('div.layer');
     this.over = h('div.layer.top-layer');
     this.root.append(this.touch, this.ui);
-    await Promise.all([artReady, ...['40px LjTitle', '20px LjBody'].map((f) => document.fonts.load(f, '论剑').catch(() => {}))]);
+    await Promise.all(['40px LjTitle', '20px LjBody'].map((f) => document.fonts.load(f, '论剑').catch(() => {})));
     const act = { ult: () => this.fight.ult(), guard: () => this.fight.guard(), undo: () => this.fight.undo(), read: () => this.fight.read(), menu: () => this.pause(), art: (id, el) => this.artInfo(id, el) };
     this.hud = new Hud(this.ui, act);
     this.ui.append(this.hud.el, this.layer, this.over);

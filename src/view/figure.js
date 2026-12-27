@@ -6,14 +6,11 @@
 import * as THREE from 'three';
 import { matte, solid, weld } from './mat.js';
 import { RIG } from './poses.js';
-import { buildArtBeast } from './beast_art.js';
 import { buildBody, styleOf } from './body.js';
 
 export { RIG };
 
 const ONE = new THREE.Vector3(1, 1, 1);
-/** 照设计稿做的角色：空着的手有几成留在设计稿里的位置。 */
-const OFF_HAND_REST = 0.7;
 const DEG = Math.PI / 180;
 
 /** 一支箭，箭头朝本地 +X，原点在箭尾，长约 0.8。 */
@@ -31,7 +28,6 @@ let arrow = null; // 形状只有一份，谁用都是它
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
-const _tailE = new THREE.Euler();
 const _v = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -72,12 +68,9 @@ function solveTwoBone(origin, target, a, b, pole, q1, q2) {
   return end;
 }
 
-// 蒙皮的角色：手腕最多往兵器那边弯多少（弧度）。人的手腕往小指那边能偏三十多度；这里放到五十度——手大（手腕到手心 14 厘米，小臂才 22 厘米），
+// 手腕最多往兵器那边弯多少（弧度）。人的手腕往小指那边能偏三十多度；这里放到五十度——手大（手腕到手心 14 厘米，小臂才 22 厘米），
 // 手每转 1° 手腕要弯 1.6°（手一转，手腕的位置跟着挪，小臂往反方向转），三十五度只够手转二十来度，站架里剑柄还斜出手心三十多度。
 const WRIST_BEND = (50 * Math.PI) / 180;
-// 手绕小臂拧的角度怎么分给小臂上的三圈（fore1–3；手肘那一圈不拧，手腕那一圈全拧）：按各圈离手肘多远来分，每一段拧得一样急。
-// 老虎的小臂这几圈在手肘下 38、50、71 像素（specs_views.py 的 forearmR），手腕在 92。
-const FORE_TWIST = [0.36, 0.5, 0.75];
 const _v2 = new THREE.Vector3();
 
 /** 角度收到 (-π, π] 里。 */
@@ -86,26 +79,23 @@ function wrapPi(a) {
 }
 
 export class Figure {
-  /** look: {beast: 'tiger'|'wolf'|'fox', arms: 'sword'|'spear'|'bow'…, scale, dye…}，见 cast.js。 */
+  /** look: {body: 哪副身子, scale, pal: 换哪些颜色, arms: 换什么兵器, style: 换什么架势}，见 cast.js。 */
   constructor(look) {
     this.look = look;
-    this.style = look.style ?? (look.body ? styleOf(look.body) : { wolf: 'spear', fox: 'bow' }[look.beast] ?? 'sword');
+    this.style = look.style ?? styleOf(look.body);
     this.size = look.scale ?? 1;
     this.root = new THREE.Group();
-    this.root.scale.set(this.size * (look.wide ?? 1), this.size, this.size * (look.wide ?? 1));
+    this.root.scale.setScalar(this.size);
     this.rig = new THREE.Group();
     this.root.add(this.rig);
     this.joints = {};
-    this.dims = RIG;
     this._mats = new Map();
     this._solid = true;
     // 飘动的东西（下摆、尾巴、红缨）跟着身子的动向晃
     this._sway = new THREE.Vector3();
     this._swayVel = new THREE.Vector3();
     this._lastPos = null;
-    if (look.body) buildBody(this);
-    else buildArtBeast(this);
-    look.wear?.(this);
+    buildBody(this);
     this.root.traverse((o) => { if (o.isMesh) o.userData.cast ??= o.castShadow; });
     this.tipLocal = new THREE.Vector3(this.weapon.userData.tip, 0, 0);
     this.baseLocal = new THREE.Vector3(this.weapon.userData.base ?? 0.05, 0, 0);
@@ -155,7 +145,6 @@ export class Figure {
    */
   setPose(p, dt = 0) {
     const j = this.joints;
-    this._tailSwing = p.tail ?? null;
     // 整个人：转身、腾空、倒伏
     this.rig.rotation.set(0, 0, 0);
     this.rig.position.set(0, p.rise, 0);
@@ -165,12 +154,11 @@ export class Figure {
     }
     // 身子（胯）：位置和倾斜
     // 这个角色自己的骨架尺寸。动作是按人的比例写的：腿上的量按腿长比例缩放，手的位置按“相对肩膀”换算（见下）。
-    // p.raw：设计稿里的站姿，坐标已经是这个角色自己的，不再换算。
+    // p.raw：站直的那个姿势，坐标已经是这个角色自己的，不再换算。
     const D = this.dims;
-    const own = D !== RIG;
     const raw = !!p.raw;
-    const kLeg = own ? (D.thigh + D.shin) / (RIG.thigh + RIG.shin) : 1;
-    const kArm = own ? (D.upper + D.fore) / (RIG.upper + RIG.fore) : 1;
+    const kLeg = (D.thigh + D.shin) / (RIG.thigh + RIG.shin);
+    const kArm = (D.upper + D.fore) / (RIG.upper + RIG.fore);
     if (raw) j.body.position.set(p.hips[0], p.hips[1], p.hips[2]);
     else j.body.position.set(p.hips[0] * kLeg, D.hip + p.hips[1] * kLeg, p.hips[2] * kLeg);
     j.body.rotation.set(p.roll * DEG, p.turn * DEG, -p.lean * DEG, 'YXZ');
@@ -186,25 +174,15 @@ export class Figure {
     const torsoQ = new THREE.Quaternion().multiplyQuaternions(bodyQ, j.torso.quaternion);
     const torsoQInv = torsoQ.clone().invert();
 
-    // 兵器的朝向（身架坐标）。设计稿的站姿直接给兵器的三根轴（wframe），其余动作给指向和绕轴转多少。
-    const wdir = new THREE.Vector3();
+    // 兵器的朝向（身架坐标）
+    const wdir = new THREE.Vector3(p.wdir[0], p.wdir[1], p.wdir[2]).normalize();
     const wq = new THREE.Quaternion();
-    if (p.wframe) {
-      _m.makeBasis(new THREE.Vector3().fromArray(p.wframe[0]), new THREE.Vector3().fromArray(p.wframe[1]), new THREE.Vector3().fromArray(p.wframe[2]));
-      wq.setFromRotationMatrix(_m);
-      wdir.fromArray(p.wframe[0]).normalize();
-    } else {
-      wdir.set(p.wdir[0], p.wdir[1], p.wdir[2]).normalize();
-      aimQuat(wdir, p.wroll, wq);
-    }
-    // 照设计稿做的兵器：握的地方在手心，不在手腕。动作里写的“手的位置”当手心用，手腕的位置倒推回去。
-    const held = this.weapon ? this.weapon.userData.hold : null;
-    if (held && held.slide) this.weapon.position.x = held.at.x + (raw ? 0 : held.slide);
+    aimQuat(wdir, p.wroll, wq);
 
     // 两只手要到的位置
     const rh = new THREE.Vector3(p.rh[0], p.rh[1], p.rh[2]);
     const lh = new THREE.Vector3(p.lh[0], p.lh[1], p.lh[2]);
-    if (own && !raw) {
+    if (!raw) {
       // 同一个动作里“人的躯干”在哪：手相对人的肩的位置，按臂长比例搬到这个角色的肩上（方向不变，关节角度就和原动作一样）
       const hb = new THREE.Matrix4().compose(new THREE.Vector3(p.hips[0], RIG.hip + p.hips[1], p.hips[2]), j.body.quaternion, ONE);
       const ht = hb.multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, RIG.waist - RIG.hip, 0), j.torso.quaternion, ONE)).invert();
@@ -213,7 +191,7 @@ export class Figure {
         hand.add(j[s > 0 ? 'shoulderR' : 'shoulderL'].position).applyMatrix4(torsoM);
       }
     }
-    // 蒙皮的角色：握着东西的手，手心要到的位置留着，胳膊直接够到手心（见 arm）。gripR / gripL：右手、左手的；
+    // 握着东西的手：手心要到的位置（动作里写的“手的位置”当手心用），胳膊直接够到手心（见 arm）。gripR / gripL：右手、左手的；
     // holdR / holdL：这只手是不是握着一根东西（剑柄、枪杆、弓把、弦）——握着的话手要照着那根东西的方向摆
     let gripR = null;
     let gripL = null;
@@ -225,62 +203,41 @@ export class Figure {
         this.weapon.userData.setPull(0, false);
         holdR = false;
       }
-      // 蒙皮的角色拿枪、拿弓：设计稿的站姿里手心也要握在兵器上。握点取设计稿里的——手腕的位置加上兵器的握点相对手腕在哪
-      //（骨架的尺寸是照另外两张图量的，手腕不一定正好还在画里的位置；让手心对上，手腕跟着挪一点）。
-      // 剑（老虎）不走这里：它验收时就是“手腕定在画里的位置、只掰手”，留着不动。
-      if (this.palm && held && !p.keepHands && this.style !== 'sword') {
-        if (this.style === 'spear') {
-          gripR = rh.clone().add(_v.copy(held.at).applyQuaternion(wq));
-          spearGrip = lh.clone().add(_v.copy(held.at2).applyQuaternion(wq)).sub(gripR).dot(wdir);
-          gripL = gripR.clone().addScaledVector(wdir, spearGrip);
-        } else {
-          gripL = lh.clone().add(_v.copy(held.at).applyQuaternion(wq));
-        }
-      }
     } else if (this.style === 'spear') {
       // 前手搭在杆上
       spearGrip = p.grip * Math.min(1.25, kArm);
       lh.copy(rh).addScaledVector(wdir, spearGrip);
-      if (this.palm) {
-        gripR = rh.clone();
-        gripL = lh.clone();
-      }
-      if (held) {
-        rh.sub(_v.copy(held.at).applyQuaternion(wq));
-        lh.sub(_v.copy(held.at2).applyQuaternion(wq));
-      }
+      gripR = rh.clone();
+      gripL = lh.clone();
     } else if (this.style === 'bow') {
-      // 右手勾弦：弓把后面，拉开多少退多少
+      // 右手勾弦：弓把后面，拉开多少退多少；手心就握在搭箭的那一点上（弦从手心的空当里过）
       const pull = p.draw * 0.52;
-      const brace = held ? held.brace : 0.24;
+      const back = this.weapon.userData.brace + pull;
       holdR = p.draw > 0.02 || !!p.nock;
-      if (this.palm) gripL = lh.clone();
-      // 蒙皮的角色：右手的手心就握在搭箭的那一点上（弦从手心的空当里过）
-      if (holdR && this.palm) gripR = lh.clone().addScaledVector(wdir, -(brace + pull));
-      if (holdR) rh.copy(lh).addScaledVector(wdir, -(brace + pull + (held ? 0.07 : 0)));
-      if (held) lh.sub(_v.copy(held.at).applyQuaternion(wq));
+      gripL = lh.clone();
+      if (holdR) {
+        gripR = lh.clone().addScaledVector(wdir, -back);
+        rh.copy(lh).addScaledVector(wdir, -(back + 0.07));
+      }
       this.weapon.userData.setPull(pull, p.nock);
-      this._pullAt = holdR ? -(brace + pull) : null;      // 搭箭的那一点在弓的坐标里的 x（没在拉弦是 null）；tools/skin_check.mjs 要看
-    } else if (held) {
-      if (this.palm) gripR = rh.clone();
-      rh.sub(_v.copy(held.at).applyQuaternion(wq));
-      // 剑：空着的左手大半留在设计稿里的位置（身侧握拳），只带一点原动作的摆动。
+    } else {
+      gripR = rh.clone();
+      // 空着的左手大半留在身侧握拳的地方，只带一点原动作的摆动：
       // 原动作是给人写的（左手捏剑指收到身后），照搬到这种宽肩大袖的身板上，袖子会横着支出去。
-      if (this.armRest) lh.lerp(_v.copy(this.armRest.L).applyMatrix4(torsoM), this.armRest.keep ?? OFF_HAND_REST);
+      lh.lerp(_v.copy(this.armRest.L).applyMatrix4(torsoM), this.armRest.keep);
     }
 
     const arm = (side, target, weaponHere, elbowAt, poleDir = null, grip = null, holds = weaponHere) => {
       const s = side === 'R' ? 1 : -1;
       const origin = j['shoulder' + side].position;
-      const P = this.palm ? this.palm[side] : null;       // 这只手握东西时怎么握（空着的手没有）
-      // 蒙皮的角色握兵器的那只手（grip：手心要到的位置）。胳膊是三段：上臂、小臂、手（手腕到手心 reach 那么长）。
+      const P = this.palm[side];       // 这只手握东西时怎么握（空着的手没有）
+      // 握兵器的那只手（grip：手心要到的位置）。胳膊是三段：上臂、小臂、手（手腕到手心 reach 那么长）。
       // 手握着兵器，所以手的长轴最好垂直于兵器（横握）；手腕能弯的角度有限（WRIST_BEND）。于是：先让小臂直指手心，
       // 再把手从“顺着小臂”往“垂直于兵器”那边掰，掰到手腕的弯度到头为止（手一掰，手腕的位置跟着挪，小臂也跟着转，所以要试几次）。
-      // 原来的做法是手跟着兵器转、手腕的位置倒推，小臂和手之间可以成任何角度（一百七十多度都有），对一个连着小臂的手来说那就是手腕折断了。
       if (!P) grip = null;
       const reach = grip ? P.reach : 0;
       const t = (grip ?? target).clone().applyMatrix4(torsoInv);
-      // 手肘往哪边拐：设计稿的站姿直接给手肘的位置；空着的手（照设计稿做的角色）用设计稿里的拐法；其余一律朝下偏外
+      // 手肘往哪边拐：站直的姿势直接给手肘的位置；空着的手有自己的拐法；其余一律朝下偏外
       const pole = elbowAt
         ? new THREE.Vector3(elbowAt[0], elbowAt[1], elbowAt[2]).applyMatrix4(torsoInv).sub(origin)
         : poleDir
@@ -292,7 +249,7 @@ export class Figure {
       // 手的长轴（上半身的坐标里）。先是顺着小臂；握兵器的手再往“垂直于兵器”那边掰
       const handAxis = new THREE.Vector3(0, -1, 0).applyQuaternion(_q.copy(q1).multiply(q2));
       // 穿过手心的那根东西朝哪（上半身的坐标里）：剑柄、枪杆是兵器的长轴；弓把、弦是弓臂的方向（兵器的 Y 轴）
-      const wT = holds && held && P && !p.keepHands ? new THREE.Vector3(this.palm.rodY ? 0 : 1, this.palm.rodY ? 1 : 0, 0).applyQuaternion(_q.copy(torsoQInv).multiply(wq)) : null;
+      const wT = holds && P && !p.keepHands ? new THREE.Vector3(this.palm.rodY ? 0 : 1, this.palm.rodY ? 1 : 0, 0).applyQuaternion(_q.copy(torsoQInv).multiply(wq)) : null;
       // 手怎么摆（握兵器的手）：正握（兵器从虎口那头出去）和反握（从小指那头出去）各解一遍，哪个“别扭得少”用哪个。
       const hold = wT ? { q: new THREE.Quaternion(), th: 0, off: 0, cost: 0, hl: null } : null;
       if (wT) {
@@ -339,7 +296,7 @@ export class Figure {
                 }
                 bend(k);                                                    // 最后按定下来的 k 再解一遍，肩和肘就停在这个解上
               } else {
-                at(Math.min(1, WRIST_BEND / full));                        // 手腕的位置是定死的（设计稿的站姿）：只掰手
+                at(Math.min(1, WRIST_BEND / full));                        // 手腕的位置是定死的：只掰手
               }
             }
           }
@@ -374,43 +331,28 @@ export class Figure {
       }
       const elbowQ = new THREE.Quaternion().copy(torsoQ).multiply(q1).multiply(q2);
       const inv = elbowQ.clone().invert();
-      let palmAt = null;
-      // 手的朝向：握兵器的手跟着兵器；照设计稿做的角色，枪的前手也跟着枪杆，空着的手保持它在设计稿里相对小臂的样子
-      // p.keepHands（蒙皮角色站直的那个站法）：两只手相对小臂的样子是定好的（handBind），兵器跟着手
-      if (p.keepHands && this.handRest) j['hand' + side].quaternion.copy((this.handBind ?? this.handRest)[side]);
-      else if (weaponHere || (this.bothHands && this.style === 'spear')) j['hand' + side].quaternion.copy(inv).multiply(wq);
-      else if (this.handRest && (!raw || this.handKeep?.includes(side))) j['hand' + side].quaternion.copy(this.handRest[side]);
-      else j['hand' + side].quaternion.copy(inv);
-      if (this.palm) {
-        const hand = j['hand' + side];
-        const hl = hold ? hold.hl : _v2.set(0, -1, 0);                             // 手的长轴（小臂的坐标里）
-        // hand 这个节点只管带着兵器：兵器的握点要正好落在手心上，朝向还是动作给的那个，所以它自己的位置跟着倒推
-        hand.position.set(0, -this.dims.fore, 0);
-        if (grip && weaponHere) hand.position.addScaledVector(hl, reach).sub(_v.copy(held.at).applyQuaternion(hand.quaternion));
-        else if (p.keepHands && weaponHere && held && this.palm.exact) hand.position.addScaledVector(hl, P.reach).sub(_v.copy(held.at).applyQuaternion(hand.quaternion));
-        // 手（palm）相对绑定时转了多少（上面解出来的）；其中绕小臂拧的那部分一段一段分摊在小臂上（fore1–3）
-        const qPalm = j['palm' + side].quaternion;
-        if (hold) qPalm.copy(hold.q);
-        else qPalm.identity();
-        const th = hold ? hold.th : 0;
-        this._gripOff[side] = hold ? hold.off : 0;                                   // 握向和兵器还差多少（tools/skin_check.mjs 要看）
-        this._palmTwist[side] = th;
-        const share = this.foreTwist ?? FORE_TWIST;
-        for (let k = 1; k <= 3; k++) j['fore' + k + side].quaternion.setFromAxisAngle(UP, th * share[k - 1]);
-        // 手腕那一圈：拧到头，弯只弯一半
-        j['halfPalm' + side].quaternion.setFromAxisAngle(UP, th).slerp(qPalm, 0.5);
-        // 手心实际到了哪（身架坐标）：够不着的时候和要到的位置不一样；枪的前手要照后手实际握住的地方去搭
-        if (grip) {
-          palmAt = new THREE.Vector3(0, -this.dims.fore, 0).addScaledVector(hl, reach).applyQuaternion(q2).add(_v.set(0, -this.dims.upper, 0)).applyQuaternion(q1).add(origin).applyMatrix4(torsoM);
-        }
-      }
-      // 袖摆往下垂，再被动向带偏
-      const hang = new THREE.Vector3(-this._sway.x * 0.9, -1, -this._sway.z * 0.9).normalize();
-      const dq = new THREE.Quaternion().setFromUnitVectors(DOWN, hang);
-      j['drape' + side].quaternion.copy(inv).multiply(dq);
-      return palmAt;
+      // hand 这个节点只管带着兵器：朝向跟着兵器（枪的前手也跟着枪杆），兵器的握点正好落在手心上，它自己的位置跟着倒推
+      // p.keepHands（站直的那个姿势）：手相对小臂的样子是定好的（handBind），兵器跟着手
+      const hand = j['hand' + side];
+      if (p.keepHands) hand.quaternion.copy(this.handBind[side]);
+      else if (weaponHere || (this.bothHands && this.style === 'spear')) hand.quaternion.copy(inv).multiply(wq);
+      else hand.quaternion.identity();
+      const hl = hold ? hold.hl : _v2.set(0, -1, 0);                             // 手的长轴（小臂的坐标里）
+      hand.position.set(0, -this.dims.fore, 0);
+      if (weaponHere && (grip || p.keepHands)) hand.position.addScaledVector(hl, P.reach);
+      // 手（palm）相对绑定时转了多少（上面解出来的）；其中绕小臂拧的那部分一段一段分摊在小臂上（fore1–3）
+      const qPalm = j['palm' + side].quaternion;
+      if (hold) qPalm.copy(hold.q);
+      else qPalm.identity();
+      const th = hold ? hold.th : 0;
+      this._palmTwist[side] = th;
+      for (let k = 1; k <= 3; k++) j['fore' + k + side].quaternion.setFromAxisAngle(UP, th * this.foreTwist[k - 1]);
+      // 手腕那一圈：拧到头，弯只弯一半
+      j['halfPalm' + side].quaternion.setFromAxisAngle(UP, th).slerp(qPalm, 0.5);
+      // 手心实际到了哪（身架坐标）：够不着的时候和要到的位置不一样；枪的前手要照后手实际握住的地方去搭
+      return grip ? new THREE.Vector3(0, -this.dims.fore, 0).addScaledVector(hl, reach).applyQuaternion(q2).add(_v.set(0, -this.dims.upper, 0)).applyQuaternion(q1).add(origin).applyMatrix4(torsoM) : null;
     };
-    const lPole = !raw && this.armPole && this.style === 'sword' ? this.armPole.L : null;
+    const lPole = !raw && this.style === 'sword' ? this.armPole.L : null;
     if (this.style === 'bow') {
       // 弓挂在左手上：先摆左手；右手勾弦的那一点跟着左手实际握住的地方走
       const at = arm('L', lh, true, p.lElbow, lPole, gripL, holdL);
@@ -453,23 +395,10 @@ export class Figure {
     };
     leg('R', p.rf, p.rfYaw, p.rKnee);
     leg('L', p.lf, p.lfYaw, p.lKnee);
-    // 蒙皮的角色：关节上“转一半”的那些节点，转到绑定时的朝向和现在的朝向正中间
+    // 关节上“转一半”的那些节点，转到绑定时的朝向和现在的朝向正中间
     if (this.halfBind) this.halfJoints.forEach((h, i) => h.node.quaternion.slerpQuaternions(this.halfBind[i], h.of.quaternion, 0.5));
 
-    // 下摆：前片搭在迈出去的那条腿上，后片跟着后腿，步子横着拉开时整个撑宽
-    const fwd = (q) => {
-      _v.set(0, -1, 0).applyQuaternion(q);
-      return Math.atan2(_v.x, -_v.y);
-    };
-    const aR = fwd(j.hipR.quaternion);
-    const aL = fwd(j.hipL.quaternion);
     const sx = this._sway.x;
-    j.skirtF.rotation.z = THREE.MathUtils.clamp(Math.max(aR, aL, 0) * 0.92 - Math.max(0, sx) * 0.25, -0.2, 1.25);
-    j.skirtB.rotation.z = THREE.MathUtils.clamp(Math.min(aR, aL, 0) * 0.92 - Math.max(0, sx) * 0.5, -1.25, 0.2);
-    const dz = Math.abs(p.rf[2] - p.lf[2]);
-    j.skirt.scale.set(1, 1, 1 + Math.max(0, dz - 0.3) * 0.8);
-    j.skirt.rotation.x = -this._sway.z * 0.25;
-
     // 衣摆：每一片跟着自己那条腿走，前片只往前掀、后片只往后掀，腿往外迈时一起往外撑
     if (j.skFR) for (const [side, s] of [['R', 1], ['L', -1]]) {
       _v.set(0, -1, 0).applyQuaternion(j['hip' + side].quaternion);
@@ -508,15 +437,8 @@ export class Figure {
     const sx = this._sway.x;
     const sz = this._sway.z;
     const wind = Math.sin(t * 1.7) * 0.06;
-    if (j.ribbon) j.ribbon.rotation.set(sz * 0.6, sz * 0.5, wind * 1.5 - sx * 0.55 + Math.sin(t * 5.3) * Math.abs(sx) * 0.15);
-    if (j.sashTails) j.sashTails.rotation.set(-sz * 0.8 + wind * 0.4, 0, -sx * 1.0 + wind);
     if (j.cloak) j.cloak.rotation.set(-sz * 0.4, 0, -Math.max(0, sx) * 0.75 - 0.03 + wind * 0.5);
-    if (j.hairBack) j.hairBack.rotation.set(-sz * 0.6, 0, -Math.max(-0.2, sx) * 0.8 + wind * 0.5);
-    if (j.tail) {
-      j.tail.rotation.set(-sz * 0.5, Math.sin(t * 1.3) * 0.2 + sz * 0.5, -Math.max(-0.4, sx) * 0.55 + wind * 1.5);
-      // 这个姿势里尾巴整个甩向哪边（设计稿的站姿：尾巴甩在身侧）：在平时的摆动外面再转一次。[往外翘, 绕竖轴甩, 0]，度；先甩过去再翘
-      if (this._tailSwing) j.tail.quaternion.premultiply(_q.setFromEuler(_tailE.set(this._tailSwing[0] * DEG, this._tailSwing[1] * DEG, this._tailSwing[2] * DEG, 'XYZ')));
-    }
+    j.tail.rotation.set(-sz * 0.5, Math.sin(t * 1.3) * 0.2 + sz * 0.5, -Math.max(-0.4, sx) * 0.55 + wind * 1.5);
     if (j.tail2) {
       // 尾巴的后两节：慢一拍，越往尖上摆得越大
       j.tail2.rotation.set(0, Math.sin(t * 1.3 - 0.8) * 0.16 + sz * 0.3, wind * 1.2 - Math.max(-0.4, sx) * 0.3);
