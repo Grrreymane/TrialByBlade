@@ -10,7 +10,7 @@ const COUNT = 9;
 
 const FRAG = /* glsl */ `
 precision highp float;
-varying vec2 vUv; uniform float uLayer; uniform float uTexel;
+varying vec2 vUv; uniform float uLayer;
 float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 h2(vec2 p) { return vec2(h1(p + 3.7), h1(p.yx + 17.3)); }
 // 有周期的噪声：per 是一整张图里有几格，边上接得起来
@@ -115,47 +115,69 @@ vec3 surf(vec2 u) {
   float lump = 1.0 - smoothstep(0.0, 0.9, length(c.zw));
   return vec3(d * 0.8 + lump * 0.3, 0.5 + (d - 0.5) * 0.7 + (c.y - 0.5) * 0.25 + (lump - 0.5) * 0.2, 0.75);
 }
+// 先只算高低、深浅、粗糙：高低拆成两截存，够细
 void main() {
   if (uLayer > 7.5) {
     float a = vn(vUv * 32.0, vec2(32.0)), b = vn(vUv * 32.0 + 11.0, vec2(32.0)), c = vn(vUv * 64.0 + 5.0, vec2(64.0));
     gl_FragColor = vec4(a, b * 0.6 + c * 0.4, b, c);
     return;
   }
-  float e = uTexel;
   vec3 s = surf(vUv);
-  float hx = surf(fract(vUv + vec2(e, 0.0))).x - surf(fract(vUv - vec2(e, 0.0))).x;
-  float hy = surf(fract(vUv + vec2(0.0, e))).x - surf(fract(vUv - vec2(0.0, e))).x;
-  vec2 n = -vec2(hx, hy) / (2.0 * e) * 0.055;
-  n /= sqrt(1.0 + dot(n, n));
-  gl_FragColor = vec4(n * 0.5 + 0.5, clamp(s.z, 0.0, 1.0), clamp(s.y, 0.0, 1.0));
+  float k = clamp((s.x + 2.0) / 6.0, 0.0, 1.0) * 65535.0, hi = floor(k / 256.0);
+  gl_FragColor = vec4(hi / 255.0, floor(k - hi * 256.0) / 255.0, clamp(s.z, 0.0, 1.0), clamp(s.y, 0.0, 1.0));
+}`;
+// 再由高低差得出朝向：左右上下各取一格，不用把花样重算四遍
+const TURN = /* glsl */ `
+precision highp float;
+uniform sampler2D uRaw; uniform float uLayer; uniform int uSize;
+vec4 raw(ivec2 d) { return texelFetch(uRaw, (ivec2(gl_FragCoord.xy) + d) & (uSize - 1), 0); }
+float high(ivec2 d) { vec4 r = raw(d); return (r.r * 65280.0 + r.g * 255.0) / 65535.0 * 6.0; }
+void main() {
+  vec4 r = raw(ivec2(0));
+  if (uLayer > 7.5) { gl_FragColor = r; return; }
+  vec2 n = -vec2(high(ivec2(1, 0)) - high(ivec2(-1, 0)), high(ivec2(0, 1)) - high(ivec2(0, -1))) * float(uSize) * 0.0275;
+  gl_FragColor = vec4(n / sqrt(1.0 + dot(n, n)) * 0.5 + 0.5, r.b, r.a);
 }`;
 
 /** 全场共用的那一张。没画之前是空的，材质编译时已经能引用。 */
 export const SURF = { value: null };
 
-/** 画一遍。size：一层多大。anisotropy：斜着看的时候有多清楚。 */
+/**
+ * 备好画具，返回一个“画”的函数：程序先交给驱动去编，不等它，第一帧之前再真正画。
+ * size：一层多大（2 的整数次方）。anisotropy：斜着看的时候有多清楚。
+ */
 export function bakeSurfaces(renderer, size = 512, anisotropy = 2) {
   const rt = new THREE.WebGLArrayRenderTarget(size, size, COUNT, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy });
+  const raw = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const mat = new THREE.ShaderMaterial({ uniforms: { uLayer: { value: 0 }, uTexel: { value: 1 / size } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
-  quad.frustumCulled = false;
-  const scene = new THREE.Scene();
-  scene.add(quad);
-  const was = renderer.getRenderTarget();
-  const auto = renderer.shadowMap.autoUpdate;
-  renderer.shadowMap.autoUpdate = false;
-  for (let i = 0; i < COUNT; i++) {
-    mat.uniforms.uLayer.value = i;
-    rt.texture.mipmapsAutoUpdate = i === COUNT - 1; // 最后一层画完再算小图，算一次就够
-    renderer.setRenderTarget(rt, i);
-    renderer.render(scene, cam);
-  }
-  renderer.setRenderTarget(was);
-  renderer.shadowMap.autoUpdate = auto;
-  mat.dispose();
-  quad.geometry.dispose();
+  const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
+  const uLayer = { value: 0 };
+  const draw = pass(FRAG, { uLayer }), turn = pass(TURN, { uLayer, uRaw: { value: raw.texture }, uSize: { value: size } });
+  const quads = [draw, turn].map((m) => {
+    const s = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+    q.frustumCulled = false;
+    s.add(q);
+    return s;
+  });
+  const into = (fn) => {
+    const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    fn();
+    renderer.setRenderTarget(was);
+    renderer.shadowMap.autoUpdate = auto;
+  };
+  into(() => { renderer.setRenderTarget(raw); for (const q of quads) renderer.compile(q, cam); });
   SURF.value?.dispose?.();
   SURF.value = rt.texture;
-  return rt;
+  return () => into(() => {
+    for (let i = 0; i < COUNT; i++) {
+      uLayer.value = i;
+      renderer.setRenderTarget(raw);
+      renderer.render(quads[0], cam);
+      rt.texture.mipmapsAutoUpdate = i === COUNT - 1; // 最后一层画完再算小图，算一次就够
+      renderer.setRenderTarget(rt, i);
+      renderer.render(quads[1], cam);
+    }
+    for (const x of [draw, turn, raw, ...quads.map((q) => q.children[0].geometry)]) x.dispose();
+  });
 }

@@ -31,7 +31,7 @@ export class Stage {
     // 点灯永远是这两盏（加上特效那盏一共三盏），谁要用谁来领：灯的数目一变，所有材质都得重新编译，会卡一下
     this.lamps = [0, 1].map(() => new THREE.PointLight(0xffa04e, 0, 7.5, 1.6));
     this.scene.add(this.sun, this.sun.target, ...this.lamps);
-    bakeSurfaces(r, 512, quality === 'high' ? 4 : quality === 'mid' ? 2 : 1);
+    this.bake = bakeSurfaces(r, 512, quality === 'high' ? 4 : quality === 'mid' ? 2 : 1);
     this.sky = new Sky(r, this.scene);
     this.board = new THREE.Group();
     this.scene.add(this.board);
@@ -287,13 +287,16 @@ export class Stage {
     return dt;
   }
 
-  /** 开场前把看得见的材质一起编译：驱动能并着编，第一帧就不用一份份等。最多等六秒，等不到就照常开始。 */
+  /** 开场前把要用的材质一起编译：驱动能并着编，第一帧就不用一份份等。最多等六秒，等不到就照常开始。 */
   async prepare() {
     const r = this.renderer;
+    if (this.q.post) this.post.compile();
     r.setRenderTarget(this.q.post ? this.post.main : null); // 画到哪里，编出来的不一样
     const done = r.compileAsync(this.scene, this.camera);
     r.setRenderTarget(null);
     await Promise.race([done, new Promise((ok) => setTimeout(ok, 6000))]);
+    this.bake?.();
+    this.bake = null;
   }
 
   render() {

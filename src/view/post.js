@@ -192,6 +192,17 @@ export class Post {
     this.r.render(this.scene, this.cam);
   }
 
+  /** 先把几道工序的程序交给驱动去编。 */
+  compile() {
+    const { r, q } = this;
+    for (const [mat, to] of [[this.down, this.half], [this.up, this.half], [this.final, null], ...(q.ao ? [[this.ao, this.aoA], [this.soft, this.aoB]] : [])]) {
+      this.quad.material = mat;
+      r.setRenderTarget(to);
+      r.compile(this.scene, this.cam);
+    }
+    r.setRenderTarget(null);
+  }
+
   render(scene, camera, time) {
     const { r, u, q } = this;
     r.setRenderTarget(this.main);

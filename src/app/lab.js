@@ -18,7 +18,7 @@ function surfaces(tone) {
   const r = new THREE.WebGLRenderer();
   r.setSize(1600, 800);
   document.getElementById('app').append(r.domElement);
-  bakeSurfaces(r);
+  bakeSurfaces(r)();
   const m = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: { t: SURF },
     vertexShader: 'out vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -72,6 +72,7 @@ async function people() {
   stage.scene.fog.far = num('dist', 26) + 66;
   stage.sun.shadow.camera.left = -9; stage.sun.shadow.camera.right = 9; stage.sun.shadow.camera.top = 9; stage.sun.shadow.camera.bottom = -9;
   stage.sun.shadow.camera.updateProjectionMatrix();
+  await stage.prepare();
   stage.render();
   window.__ready = true;
 }

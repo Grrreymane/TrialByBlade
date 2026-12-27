@@ -33,6 +33,7 @@ const arts = Object.fromEntries((q.get('arts') ?? '').split(',').filter(Boolean)
 const s = newBattle({ ...p, act: ch, seed: num('seed', 1) * 7 + 3, mods: compile(arts).mods, hero: { kind: hero, at: START, hp: HEROES[hero].hp, max: HEROES[hero].hp, edge: 1 + ch, qiMax: HEROES[hero].qi, ult: num('ult', 0) } });
 fight.start(s, { scene: q.get('scene') ?? 'yard', seed: num('seed', 1), arts, boss: kind === 'boss' ? BOSS[ch] : null, undo: 3, onEnd: (r) => { window.__over = r.over; } });
 window.__lj = { stage, view, hud, fight, best };
+await stage.prepare();
 const manual = q.has('manual');
 let last = performance.now();
 const frame = (t) => {

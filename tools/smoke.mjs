@@ -76,16 +76,16 @@ const state = (p, f = '') => p.evaluate((k) => { const s = window.__app.fight.s;
 const plan = (p) => p.evaluate(() => window.__best(window.__app.fight.s, 1200));
 
 let { ctx, p } = await open([1280, 720]);
-await check('打开那一刻：台上没有特效，镜头不晃，时间不倒流', async () => {
+await check('打开那一刻：纹理画好了，台上没有特效，镜头不晃，时间不倒流', async () => {
   const r = await p.evaluate(() => {
     const { stage, view } = window.__app;
-    const out = { live: view.fx.live.size, bits: view.fx.bits.list.length, shake: stage.trauma, jobs: view.clock.jobs.length, back: 0 };
+    const out = { live: view.fx.live.size, bits: view.fx.bits.list.length, shake: stage.trauma, jobs: view.clock.jobs.length, bake: !!stage.bake, back: 0 };
     const t = stage.time;
     stage.tick(-0.8); // 浏览器报的第一帧时刻可能比现在还早
     out.back = Math.min(0, stage.time - t);
     return out;
   });
-  assert.deepEqual(r, { live: 0, bits: 0, shake: 0, jobs: 0, back: 0 });
+  assert.deepEqual(r, { live: 0, bits: 0, shake: 0, jobs: 0, bake: false, back: 0 });
 });
 await check('首页：点出发，第一次玩先进教学', async () => {
   await p.click('.title .go');

@@ -162,7 +162,7 @@ export class Fx {
     else this.light.intensity = 0;
   }
   /** 开场前把各种特效真画一帧（draw），着色器先编译好，第一次放的时候不卡。画完当场收走，玩家看不见。 */
-  warm(draw) {
+  async warm(draw) {
     const clock = this.clock;
     const still = () => new Promise(() => {}); // 停在半路，等着被收走
     this.clock = { run: (sec, fn) => { fn?.(0.4); return still(); }, wait: still };
@@ -182,7 +182,7 @@ export class Fx {
     r.feed(at, V(0, 1, 0), 1);
     this.clock = clock;
     this.update(0);
-    draw();
+    await draw();
     this.clear();
     this.stage.trauma = 0;
     this.stage.ripple.k = 0;

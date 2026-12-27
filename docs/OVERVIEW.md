@@ -47,6 +47,7 @@
 - **加一个心法**：`arts.js` 加一行（字不能重），效果用现成的 `mods`；要新效果就在 `battle.js` 的 `cut` / `fell` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
 - **加一个敌人**：`foes.js` 加一行，`plans.js` 的 `FOLK` 里排进去，`cast.js` 给个长相，`hud.js` 的 `FOE_LINE` 写一句话。
 - **加一个场地**：`scenes.js` 照着写一份光和天（`mood`）、石板（`pal`）、四边和天边的摆设。点着的灯最多两盏：灯的数目固定，换场才不用重新编译着色器。
+- **加一种特效**：写在 `fx.js`，再到 `warm()` 里放一次：开场就把它的着色器编译好，第一次放才不卡。
 - **改了界面上的字**：`FONT_SRC=放源字体的文件夹 python3 tools/build_fonts.py` 重新裁一次字体；`--check` 只检查缺不缺字。
 
 ## 检查
