@@ -85,9 +85,9 @@ const wear = (o) => (fig) => {
 
 const pants = (hex, k = 9) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
 export const LOOKS = {
-  tiger: { beast: 'tiger', scale: 1.28 },
-  wolf: { beast: 'wolf', scale: 1.24 },
-  fox: { beast: 'fox', scale: 1.3 },
+  tiger: { body: 'tiger', scale: 1.28 },
+  wolf: { body: 'wolf', scale: 1.24 },
+  fox: { body: 'fox', scale: 1.3 },
 
   // 刀客 猴 / 枪手 戴斗笠的狼 / 弓手 兔 / 盾卫 龟 / 火药郎 鼠 / 力士 熊 / 刺客 黑猫 / 郎中 羊 / 铁甲 牛 / 头目 野猪
   lou: { beast: 'wolf', style: 'sword', scale: 1.08, bob: true, head: 1, dye: cloth(0x7d8a4e, 0.75, 1.25), fur: 0xe0a878, furSat: 0.2, pants: pants(0x5a4636), arms: arms('saber', 1.15), wear: wear({ head: ['monkey'], hat: ['band', { hex: 0xa8402f }] }) },

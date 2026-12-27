@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { matte, solid, weld } from './mat.js';
 import { RIG } from './poses.js';
 import { buildArtBeast } from './beast_art.js';
+import { buildBody } from './body.js';
 
 export { RIG };
 
@@ -88,7 +89,7 @@ export class Figure {
   /** look: {beast: 'tiger'|'wolf'|'fox', arms: 'sword'|'spear'|'bow'…, scale, dye…}，见 cast.js。 */
   constructor(look) {
     this.look = look;
-    this.style = look.style ?? (look.beast === 'wolf' ? 'spear' : look.beast === 'fox' ? 'bow' : 'sword');
+    this.style = look.style ?? { wolf: 'spear', fox: 'bow' }[look.beast ?? look.body] ?? 'sword';
     this.size = look.scale ?? 1;
     this.root = new THREE.Group();
     this.root.scale.set(this.size * (look.wide ?? 1), this.size, this.size * (look.wide ?? 1));
@@ -102,7 +103,8 @@ export class Figure {
     this._sway = new THREE.Vector3();
     this._swayVel = new THREE.Vector3();
     this._lastPos = null;
-    buildArtBeast(this);
+    if (look.body) buildBody(this);
+    else buildArtBeast(this);
     look.wear?.(this);
     this.root.traverse((o) => { if (o.isMesh) o.userData.cast ??= o.castShadow; });
     this.tipLocal = new THREE.Vector3(this.weapon.userData.tip, 0, 0);
@@ -468,6 +470,15 @@ export class Figure {
     j.skirt.scale.set(1, 1, 1 + Math.max(0, dz - 0.3) * 0.8);
     j.skirt.rotation.x = -this._sway.z * 0.25;
 
+    // 衣摆：每一片跟着自己那条腿走，前片只往前掀、后片只往后掀，腿往外迈时一起往外撑
+    if (j.skFR) for (const [side, s] of [['R', 1], ['L', -1]]) {
+      _v.set(0, -1, 0).applyQuaternion(j['hip' + side].quaternion);
+      const f = Math.atan2(_v.x, -_v.y), o = Math.atan2(_v.z, -_v.y) * s;
+      const out = -s * Math.max(0, o - 0.12) * 0.75 - this._sway.z * 0.2;
+      j['skF' + side].rotation.set(out, 0, THREE.MathUtils.clamp(Math.max(f, 0) * 0.9 - Math.max(0, sx) * 0.2, -0.1, 1.3));
+      j['skB' + side].rotation.set(out, 0, THREE.MathUtils.clamp(Math.min(f, 0) * 0.9 - Math.max(0, sx) * 0.55, -1.3, 0.1));
+    }
+
     this._dangle(dt);
   }
 
@@ -506,6 +517,19 @@ export class Figure {
       // 这个姿势里尾巴整个甩向哪边（设计稿的站姿：尾巴甩在身侧）：在平时的摆动外面再转一次。[往外翘, 绕竖轴甩, 0]，度；先甩过去再翘
       if (this._tailSwing) j.tail.quaternion.premultiply(_q.setFromEuler(_tailE.set(this._tailSwing[0] * DEG, this._tailSwing[1] * DEG, this._tailSwing[2] * DEG, 'XYZ')));
     }
+    if (j.tail2) {
+      // 尾巴的后两节：慢一拍，越往尖上摆得越大
+      j.tail2.rotation.set(0, Math.sin(t * 1.3 - 0.8) * 0.16 + sz * 0.3, wind * 1.2 - Math.max(-0.4, sx) * 0.3);
+      j.tail3.rotation.set(0, Math.sin(t * 1.3 - 1.7) * 0.22 + sz * 0.3, wind * 1.6 + Math.sin(t * 0.9) * 0.08 - Math.max(-0.4, sx) * 0.2);
+    }
+    if (j.sashEnds) j.sashEnds.rotation.set(-sz * 0.7 + wind * 0.3, 0, -sx * 0.7 + wind * 0.8 + Math.max(0, (j.skFL?.rotation.z ?? 0)) * 0.8);
+    if (j.earR) {
+      // 耳朵隔一阵抖一下
+      const e = Math.max(0, Math.sin(t * 0.83) - 0.985) * 60 * Math.sin(t * 38);
+      j.earR.rotation.set(e * 0.35, 0, 0);
+      j.earL.rotation.set(Math.max(0, Math.sin(t * 0.71 + 2) - 0.985) * 21 * Math.sin(t * 38), 0, 0);
+    }
+    if (j.blink) j.blink.scale.y = Math.max(0.08, 1 - 14 * Math.max(0, Math.sin(t * 1.17 + Math.sin(t * 0.37) * 2) - 0.93));
     if (j.tassel) {
       // 剑穗总往下垂
       this.weapon.getWorldQuaternion(_q).invert();

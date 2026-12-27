@@ -1,0 +1,300 @@
+// 人物的身子和兵器：tools/sculpt 在 Blender 里捏好的网格（cast/），一片一片的平面，颜色和材料记在顶点上。
+// 身体是一个蒙皮的网格，绑在 figure.js 的关节上；兵器单独一件，挂在手里。
+import { THREE, lively, surfOf } from './mat.js';
+import { RIG } from './poses.js';
+import CAST from './cast/cast.json';
+import BIN from './cast/cast.bin';
+
+const srgb = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+
+// ---------- 网格 ----------
+
+/** 按颜色的名字认材料；没写的是毛。 */
+const STUFF = {
+  cloth: 'cloth', cloth2: 'cloth', hollow: 'cloth', trim: 'cloth', sash: 'cloth', sash2: 'cloth', pants: 'cloth', pants2: 'cloth', wrap: 'cloth', wrap2: 'cloth',
+  steel: 'steel', steel2: 'steel', iron: 'iron', gold: 'gold', grip: 'leather', leather: 'leather', leather2: 'leather', wood: 'wood', wood2: 'wood', claw: 'bone', horn: 'bone', shell: 'bone',
+  nose: 'glaze', line: 'glaze', iris: 'glaze', white: 'glaze',
+};
+/** 布和毛上只留一点点纹理：一片片的平面要干净。 */
+const GRAIN = { fur: 0.1, cloth: 0.12, leather: 0.2, bone: 0.1, wood: 0.3, steel: 0.16, iron: 0.4, gold: 0.2, glaze: 0 };
+
+/** 场上的光和调色会把深色的布越染越艳：先收一点浓淡、提一点亮，画出来才和设计稿一样素。[浓淡留几成, 亮度乘几]。 */
+const CALM = { cloth: [0.62, 1.2], leather: [0.75, 1.15], fur: [0.88, 1.02], wood: [0.8, 1.1] };
+
+const joined = (at, n, w) => {
+  // 低字节一面、高字节一面，存的是和前一个的差
+  const m = n * w, out = new Int32Array(m);
+  for (let k = 0; k < w; k++) {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      const j = k * n + i;
+      v += ((BIN[at + j] | (BIN[at + m + j] << 8)) << 16) >> 16;
+      out[i * w + k] = v & 65535;
+    }
+  }
+  return out;
+};
+const shapes = new Map();
+const other = (b) => (/[RL]$/.test(b) ? b.slice(0, -1) + (b.endsWith('R') ? 'L' : 'R') : b);
+/** 一份网格（同样的配色共用）。colors：{颜色名: '十六进制'}。左右对称的零件只存了右边的，左边的在这里翻出来。 */
+export function shape(name, colors) {
+  const key = `${name}|${JSON.stringify(colors)}`;
+  if (shapes.has(key)) return shapes.get(key);
+  const d = CAST.mesh[name];
+  const n = d.n, f = d.f * 3, v0 = d.mv ?? n, f0 = (d.mf ?? d.f) * 3; // v0、f0 往后是要翻一份的
+  const N = n * 2 - v0, M = f * 2 - f0, g = new THREE.BufferGeometry();
+  const from = (i) => (i < n ? i : i - n + v0);
+  let at = d.at;
+  const q = joined(at, n, 3), pos = new Float32Array(N * 3);
+  at += n * 6;
+  for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = (d.lo[k] + (q[from(i) * 3 + k] / 65535) * (d.hi[k] - d.lo[k])) * (k === 2 && i >= n ? -1 : 1);
+  const tone = d.pal.map((k) => {
+    const c = parseInt(colors[k] ?? 'ff00ff', 16), rgb = [c >> 16, (c >> 8) & 255, c & 255].map((v) => srgb(v / 255));
+    const l = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, [keep, lift] = CALM[STUFF[k] ?? 'fur'] ?? [1, 1];
+    return rgb.map((v) => (l + (v - l) * keep) * lift);
+  });
+  const stuff = d.pal.map((k) => { const s = STUFF[k] ?? 'fur', o = surfOf(s); return [o[0], o[1], o[2], Math.round(o[3] * GRAIN[s])]; });
+  const col = new Float32Array(N * 3), surf = new Uint8Array(N * 4), open = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const j = from(i), k = BIN[at + j];
+    col.set(tone[k], i * 3);
+    surf.set(stuff[k], i * 4);
+    open[i] = BIN[at + n + j];
+  }
+  at += n * 2;
+  if (d.bones) {
+    const bi = new Uint8Array(N * 4), bw = new Uint8Array(N * 4), swap = d.bones.map((b) => d.bones.indexOf(other(b)));
+    for (let k = 0; k < 4; k++) for (let i = 0; i < N; i++) {
+      const b = BIN[at + k * n + from(i)];
+      bi[i * 4 + k] = i < n ? b : swap[b];
+      bw[i * 4 + k] = BIN[at + (4 + k) * n + from(i)];
+    }
+    at += n * 8;
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(bi, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(bw, 4, true));
+  }
+  const src = joined(at, f, 1), idx = new Uint16Array(M);
+  idx.set(src);
+  for (let i = f0, o = f; i < f; i += 3, o += 3) for (let k = 0; k < 3; k++) idx[o + k] = src[i + 2 - k] - v0 + n; // 翻过去以后绕的方向也要反过来
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4, true));
+  g.setAttribute('aOpen', new THREE.BufferAttribute(open, 1, true));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  shapes.set(key, g);
+  return g;
+}
+
+// ---------- 材质 ----------
+
+/** 角落里暗一点（aOpen 是四周有多空旷）；每一片的深浅差一点点，像一笔笔刷上去的。 */
+const FACET = Object.assign((sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpen; varying float vOpen;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = aOpen;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vOpen;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 fn = normalize(cross(dFdx(vOwn), dFdy(vOwn)));
+        float h = fract(sin(dot(floor(fn * 41.0 + 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        diffuseColor.rgb *= (0.955 + 0.09 * h) * mix(vec3(0.42, 0.36, 0.40), vec3(1.0), smoothstep(0.05, 0.92, vOpen));
+      }`);
+}, { key: 'facet' });
+export function bodyMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true });
+  m.userData.art = lively(m, { surf: 'attr', uv: '(vOwn.zy * 2.0 + vOwn.xx)', bump: 0.6, extra: FACET });
+  return m;
+}
+
+// ---------- 兵器 ----------
+
+const STRING = 0.006; // 弓弦的粗细（米）
+const CORD = new THREE.BoxGeometry(1, STRING, STRING);
+
+/**
+ * 兵器挂到手上。本地 +X 朝尖端，刃宽沿 Z，原点在握着的地方；弓：箭往 +X 飞，弓臂沿 ±Y，弦在 -X 一侧。
+ * userData：tip / base 刃从哪到哪（画剑光用），hold 怎么握，setPull(拉开多少, 有没有箭) 只有弓用得着。
+ */
+function takeArms(fig, pal, kind) {
+  const d = CAST.mesh[kind], g = new THREE.Group(), zero = new THREE.Vector3();
+  g.userData = { tip: d?.tip ?? 0.3, base: d?.base ?? 0.05, hold: { at: zero, at2: zero, brace: d?.brace ?? 0.2, slide: 0 }, setPull() {} };
+  if (d) {
+    const m = bodyMaterial();
+    fig._mats.set('arms', m);
+    const mesh = new THREE.Mesh(shape(kind, pal), m);
+    mesh.castShadow = true;
+    g.add(mesh);
+    if (d.tassel) {
+      // 红缨：总往下垂，跟着动向晃（figure.js 的 _dangle 认 joints.tassel）
+      const t = (fig.joints.tassel = new THREE.Group());
+      t.position.fromArray(d.tassel);
+      const cloth = new THREE.Mesh(shape('tassel', pal), m);
+      cloth.castShadow = true;
+      t.add(cloth);
+      g.add(t);
+    }
+    if (d.brace) string(fig, g, d, pal);
+  }
+  fig.weapon = g;
+  fig.bothHands = fig.style === 'spear';
+  fig.joints[fig.style === 'bow' ? 'handL' : 'handR'].add(g);
+}
+
+/** 弓弦：一根细线（离得远也至少有一个像素）加两段细条（离得近时看得出粗细），和搭在上面的箭。 */
+function string(fig, g, d, pal) {
+  const nx = -d.brace, ny = d.nock, tone = new THREE.Color(`#${pal.cord ?? 'e8dcc8'}`);
+  const own = () => ({ uFlash: { value: new THREE.Color() }, uFlashAmt: { value: 0 }, uGone: { value: 0 }, thin: true });
+  const lineMat = new THREE.LineBasicMaterial({ color: tone }), cordMat = new THREE.MeshBasicMaterial({ color: tone });
+  lineMat.userData.art = own();
+  cordMat.userData.art = own();
+  fig._mats.set('line', lineMat);
+  fig._mats.set('cord', cordMat);
+  const geo = new THREE.BufferGeometry();
+  geo.userData.own = true; // 每张弓拉得不一样，各有一份
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  const line = new THREE.Line(geo, lineMat);
+  line.frustumCulled = false;
+  g.add(line);
+  const cords = [1, -1].map((side) => {
+    const c = new THREE.Mesh(CORD, cordMat);
+    c.userData.cast = false;
+    c.userData.side = side;
+    g.add(c);
+    return c;
+  });
+  const arrow = fig._arrow();
+  arrow.visible = false;
+  g.add(arrow);
+  g.userData.setPull = (pull, nocked) => {
+    const p = geo.attributes.position;
+    p.setXYZ(0, nx, -ny, 0);
+    p.setXYZ(1, nx - pull, 0, 0);
+    p.setXYZ(2, nx, ny, 0);
+    p.needsUpdate = true;
+    for (const c of cords) {
+      // 从弓梢 (nx, ±ny) 到勾弦的地方 (nx - pull, 0)
+      const sy = c.userData.side * ny;
+      c.position.set(nx - pull / 2, sy / 2, 0);
+      c.rotation.z = Math.atan2(sy, pull);
+      c.scale.x = Math.hypot(pull, ny);
+    }
+    arrow.visible = !!nocked;
+    arrow.position.set(nx - pull, 0, 0);
+  };
+  g.userData.setPull(0, false);
+}
+
+// ---------- 骨架 ----------
+
+/** 站直时量出来的骨架尺寸（米），左右取平均。 */
+function dimsOf(J) {
+  const len = (a, b) => V(J[a]).distanceTo(V(J[b])), avg = (a, b) => (a + b) / 2;
+  const thigh = avg(len('hipR', 'kneeR'), len('hipL', 'kneeL')), shin = avg(len('kneeR', 'ankleR'), len('kneeL', 'ankleL')), ankle = avg(J.ankleR[1], J.ankleL[1]);
+  return {
+    ...RIG, thigh, shin, ankle,
+    hip: ankle + ((thigh + shin) * (RIG.hip - RIG.ankle)) / (RIG.thigh + RIG.shin), // 站直时胯有多高：腿伸到和人站直时一样的程度
+    upper: avg(len('shoulderR', 'elbowR'), len('shoulderL', 'elbowL')),
+    fore: avg(len('elbowR', 'wristR'), len('elbowL', 'wristL')),
+  };
+}
+
+/** 站直的样子：网格就是在这个姿势下做的，绑骨头也在这个姿势下绑。 */
+function restPose(J) {
+  return {
+    raw: true, spin: 0, rise: 0, fall: 0, hips: J.body, lean: 0, turn: 0, roll: 0, twist: 0, bend: 0, head: [0, 0],
+    rh: J.wristR, lh: J.wristL, rElbow: J.elbowR, lElbow: J.elbowL, rf: J.ankleR, lf: J.ankleL, rKnee: J.kneeR, lKnee: J.kneeL,
+    rfYaw: 0, lfYaw: 0, wdir: [1, 0, 0], wroll: 0, grip: 0.5, draw: 0, nock: false, keepHands: true,
+  };
+}
+
+const binds = new Map();
+
+/** 给一个 Figure 搭上身子：关节、蒙皮的网格、兵器。 */
+export function buildBody(fig) {
+  const L = fig.look, R = CAST.rig[L.body], J = R.rest, j = fig.joints, D = (fig.dims = dimsOf(J));
+  const pal = { ...CAST.pal[L.body], ...L.pal };
+  fig.tall = R.height;
+  const material = bodyMaterial();
+  fig._mats.set('body', material);
+  const group = (parent, x = 0, y = 0, z = 0) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    parent.add(g);
+    return g;
+  };
+  const lift = RIG.waist - RIG.hip, body = (j.body = group(fig.rig));
+  j.skirt = group(body);
+  j.skirtF = group(j.skirt);
+  j.skirtB = group(j.skirt);
+  const hipZ = Math.abs(J.hipR[2] - J.hipL[2]) / 2;
+  for (const side of ['R', 'L']) {
+    const hip = (j['hip' + side] = group(body, 0, 0, side === 'R' ? hipZ : -hipZ)), knee = (j['knee' + side] = group(hip, 0, -D.thigh, 0));
+    j['foot' + side] = group(knee, 0, -D.shin, 0);
+  }
+  const torso = (j.torso = group(body, 0, lift, 0));
+  j.head = group(torso, J.neck[0] - J.body[0], J.neck[1] - J.body[1] - lift, J.neck[2] - J.body[2]);
+  const sx = (J.shoulderR[0] + J.shoulderL[0]) / 2 - J.body[0], sy = (J.shoulderR[1] + J.shoulderL[1]) / 2 - J.body[1] - lift, sz = Math.abs(J.shoulderR[2] - J.shoulderL[2]) / 2;
+  for (const side of ['R', 'L']) {
+    const shoulder = (j['shoulder' + side] = group(torso, sx, sy, side === 'R' ? sz : -sz)), elbow = (j['elbow' + side] = group(shoulder, 0, -D.upper, 0));
+    // hand 只管带着兵器；拳头跟 palm：它顺着小臂、绕小臂拧，拧的角度由 fore1–3 一段一段分摊在小臂上（figure.js 的 arm）
+    for (const k of ['drape', 'hand', 'fore1', 'fore2', 'fore3', 'palm', 'halfPalm']) j[k + side] = group(elbow, 0, k === 'drape' ? 0 : -D.fore, 0);
+  }
+  // 每个关节再配一个“转一半”的节点：关节那一圈顶点跟它，弯起来不会瘪
+  fig.halfJoints = [];
+  const halfway = (name, of) => fig.halfJoints.push({ node: (j[name] = group(of.parent, of.position.x, of.position.y, of.position.z)), of });
+  for (const side of ['R', 'L']) for (const k of ['Shoulder', 'Elbow', 'Hip', 'Knee', 'Foot']) halfway('half' + k + side, j[k.toLowerCase() + side]);
+  halfway('halfHead', j.head);
+  j.tail = group(body, J.tail[0] - J.body[0], J.tail[1] - J.body[1], J.tail[2] - J.body[2]);
+  // 多出来的几根骨头：衣摆、腰带头、尾巴的后两节、耳朵……[挂在谁下面, 相对它在哪]
+  for (const [k, [up, at]] of Object.entries(R.extra ?? {})) j[k] = group(j[up], ...at);
+  takeArms(fig, pal, L.arms ?? R.arms);
+
+  // 站直，量每根骨头相对身架的位置；同一种身子、同一种拿法只算一次
+  const bones = CAST.mesh[L.body].bones, key = `${L.body}|${fig.style}`;
+  fig.handRest = { R: new THREE.Quaternion(), L: new THREE.Quaternion() }; // 空着的手顺着小臂
+  if (!binds.has(key)) binds.set(key, bind(fig, R, J, bones));
+  const b = binds.get(key);
+  Object.assign(fig, { handBind: b.handBind, palm: b.palm, halfBind: b.halfBind, foreTwist: R.foreTwist ?? [0.3, 0.55, 0.8] });
+  fig._palmTwist = { R: 0, L: 0 };
+  fig._palmFlip = { R: false, L: false };
+  fig._gripOff = { R: 0, L: 0 };
+  // 拿剑的人空着的左手：摆在身侧哪里、手肘朝哪边拐（相对胸口、相对肩膀）
+  fig.armRest = { L: new THREE.Vector3(0.18, 0.18, -0.42).multiplyScalar(D.upper / 0.375) };
+  fig.armPole = { L: new THREE.Vector3(-0.09, -0.38, -0.12) };
+
+  const mesh = new THREE.SkinnedMesh(shape(L.body, pal), material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false; // 包围球是站直时算的，动作一大就不准
+  fig.rig.add(mesh);
+  mesh.bind(new THREE.Skeleton(bones.map((n) => j[n]), b.inverses.map((m) => m.clone())), new THREE.Matrix4());
+  fig.skin = mesh;
+}
+
+function bind(fig, R, J, bones) {
+  const j = fig.joints, rodY = fig.style === 'bow', hold = rodY ? 'L' : 'R', diag = ((R.gripDiag ?? 10) * Math.PI) / 180, reach = R.gripReach;
+  // 手心的空当朝前、往指尖那边斜 diag 度（tools/sculpt/body.py 的 fist）。剑、枪的长轴顺着这个空当；弓把穿过手心，弓臂一前一后
+  const handBind = { R: new THREE.Quaternion(), L: new THREE.Quaternion() };
+  const a = new THREE.Vector3(Math.cos(diag), -Math.sin(diag), 0), b = new THREE.Vector3(Math.sin(diag), Math.cos(diag), 0);
+  handBind[hold].setFromRotationMatrix(rodY ? new THREE.Matrix4().makeBasis(b, a, new THREE.Vector3().crossVectors(b, a)) : new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b)));
+  // 绑定时手的朝向（小臂的坐标里）：长轴顺着小臂往下，握向是 a 去掉顺着小臂的那一点。存它的逆，以后“现在的朝向 × 这个”就是手转了多少
+  const grasp = (tip) => {
+    const h = new THREE.Vector3(0, -1, 0), g = tip.clone().addScaledVector(h, -tip.dot(h)).normalize();
+    return { reach, tip, bindInv: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(h, g, new THREE.Vector3().crossVectors(h, g))).invert() };
+  };
+  const palm = { hold, diag, rodY, reach, tip: a, exact: true, [hold]: grasp(a) };
+  if (fig.style !== 'sword') palm[hold === 'R' ? 'L' : 'R'] = grasp(new THREE.Vector3(a.x, a.y, -a.z)); // 枪是两只手，弓是左手握弓、右手勾弦
+  Object.assign(fig, { handBind, palm: null });
+  fig.palm = palm;
+  fig.foreTwist = [0, 0, 0];
+  fig._palmTwist = { R: 0, L: 0 };
+  fig._palmFlip = { R: false, L: false };
+  fig._gripOff = { R: 0, L: 0 };
+  fig.setPose(restPose(J), 0);
+  const halfBind = fig.halfJoints.map((h) => { h.node.quaternion.copy(h.of.quaternion); return h.of.quaternion.clone(); });
+  fig.root.updateMatrixWorld(true);
+  const rigInv = new THREE.Matrix4().copy(fig.rig.matrixWorld).invert();
+  const inverses = bones.map((name) => new THREE.Matrix4().multiplyMatrices(rigInv, j[name].matrixWorld).invert());
+  return { inverses, handBind, palm, halfBind };
+}

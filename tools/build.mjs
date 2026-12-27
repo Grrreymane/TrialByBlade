@@ -22,7 +22,7 @@ await build({
   target: ['es2022'],
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
-  loader: { '.json': 'json', '.css': 'text', '.webp': 'dataurl' },
+  loader: { '.json': 'json', '.css': 'text', '.webp': 'dataurl', '.bin': 'binary' },
   logLevel: 'warning',
 });
 
