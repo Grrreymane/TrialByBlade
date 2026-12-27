@@ -292,7 +292,7 @@ export class Stage {
     const r = this.renderer;
     if (this.q.post) this.post.compile();
     r.setRenderTarget(this.q.post ? this.post.main : null); // 画到哪里，编出来的不一样
-    const done = r.compileAsync(this.scene, this.camera);
+    const done = r.extensions.has('KHR_parallel_shader_compile') ? r.compileAsync(this.scene, this.camera) : r.compile(this.scene, this.camera);
     r.setRenderTarget(null);
     await Promise.race([done, new Promise((ok) => setTimeout(ok, 6000))]);
     this.bake?.();

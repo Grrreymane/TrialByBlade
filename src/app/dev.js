@@ -1,4 +1,4 @@
-// 开发页：直接开一场。dev2.html?hero=tiger&ch=0&depth=2&kind=battle&seed=1&manual=1（manual：时间由脚本一帧帧推）
+// 开发页：直接开一场。dev.html?hero=tiger&ch=0&depth=2&kind=battle&seed=1&manual=1（manual：时间由脚本一帧帧推）
 import css from '../ui/style.css';
 import { h } from '../ui/dom.js';
 import { Stage } from '../view/stage.js';
@@ -7,10 +7,10 @@ import { artReady } from '../view/beast_art.js';
 import { Hud } from '../ui/hud.js';
 import { Fight } from './fight.js';
 import { planFor, START, BOSS } from '../game/plans.js';
-import { newBattle } from '../game/battle.js';
-import { best } from '../game/search.js';
+import { newBattle, begin, finish, enemyPhase, hop } from '../game/battle.js';
+import { best, draw, plot } from '../game/search.js';
 import { HEROES } from '../game/heroes.js';
-import { compile } from '../game/arts.js';
+import { ARTS, compile } from '../game/arts.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -32,7 +32,7 @@ const p = planFor(kind, ch, num('depth', 2), 0, { rng: num('seed', 1) });
 const arts = Object.fromEntries((q.get('arts') ?? '').split(',').filter(Boolean).map((x) => [x.split(':')[0], Number(x.split(':')[1] ?? 1)]));
 const s = newBattle({ ...p, act: ch, seed: num('seed', 1) * 7 + 3, mods: compile(arts).mods, hero: { kind: hero, at: START, hp: HEROES[hero].hp, max: HEROES[hero].hp, edge: 1 + ch, qiMax: HEROES[hero].qi, ult: num('ult', 0) } });
 fight.start(s, { scene: q.get('scene') ?? 'yard', seed: num('seed', 1), arts, boss: kind === 'boss' ? BOSS[ch] : null, undo: 3, onEnd: (r) => { window.__over = r.over; } });
-window.__lj = { stage, view, hud, fight, best };
+window.__lj = { stage, view, hud, fight, best, rules: { ARTS, HEROES, START, planFor, compile, newBattle, begin, finish, enemyPhase, hop, draw, plot } };
 await stage.prepare();
 const manual = q.has('manual');
 let last = performance.now();

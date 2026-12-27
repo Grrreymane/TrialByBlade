@@ -3,6 +3,7 @@ import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, fo
 import { FOES } from '../game/foes.js';
 import { HEROES } from '../game/heroes.js';
 import { plot, strokes } from '../game/search.js';
+import { report } from '../view/clock.js';
 
 export class Fight {
   /** o: {view, hud, stage, sound, el 接手指的那一层} */
@@ -72,6 +73,14 @@ export class Fight {
     this.hud.point(null);
     if (this.mode === 'plan') this.view.idle(this.s, this.s.hero.hopped ? [] : hopCells(this.s));
     this.sync();
+  }
+
+  /** 演一段。画面万一出错，不能把这一局卡死：直接摆成演完的样子（s），接着打。 */
+  async show(play, s) {
+    try { await play(); } catch (e) {
+      report(e);
+      this.view.load(s, this.opts.scene, this.opts.seed);
+    }
   }
 
   // ---------- 手指 ----------
@@ -288,7 +297,7 @@ export class Fight {
     this.past.push(this.s);
     this.mode = 'play';
     this.view.idleMarks();
-    await this.view.hop(r.ev);
+    await this.show(() => this.view.hop(r.ev), r.s);
     this.s = r.s;
     this.mode = 'plan';
     this.drop();
@@ -307,7 +316,7 @@ export class Fight {
     this.c = null;
     this.cmd = [];
     const token = (this.token = {});
-    await this.view.stroke(r.ev, before);
+    await this.show(() => this.view.stroke(r.ev, before), r.s);
     if (this.token !== token) return;
     this.s = r.s;
     this.hud.sync(r.s, { play: true });
@@ -315,7 +324,7 @@ export class Fight {
     if (r.s.over) { this.end(); return; }
     const boss = chiefOf(r.s);
     const n = enemyPhase(r.s, boss && FOES[boss.type].boss ? plot : null);
-    await this.view.enemy(n.ev, n.s);
+    await this.show(() => this.view.enemy(n.ev, n.s), n.s);
     if (this.token !== token) return;
     this.s = n.s;
     if (n.s.over) { this.end(); return; }
@@ -327,7 +336,7 @@ export class Fight {
     this.mode = 'over';
     this.sync();
     this.view.clock.rate = 1;
-    if (this.s.over === 'win') { this.sound.win(); this.hud.show(false); await this.view.rout(); }
+    if (this.s.over === 'win') { this.sound.win(); this.hud.show(false); await this.show(() => this.view.rout(), this.s); }
     this.opts.onEnd(this.s, this.undoLeft);
   }
   /** 输了还能悔一步：回到上一手。 */

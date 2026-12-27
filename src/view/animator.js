@@ -1,4 +1,5 @@
 // 让一个人物动起来：站架的呼吸、奔跑的步态、招式动作、挨打时的一震、认输。
+import { report } from './clock.js';
 import { BASE, STANCE, RELAX, RUN, GUARD, CLIPS, yieldClip, mixPose, fullPose, sampleClip, clipStart, clipEnd } from './poses.js';
 
 const smooth = (u) => u * u * (3 - 2 * u);
@@ -88,8 +89,8 @@ export class Animator {
    */
   play(name, { speed = 1, fade = 0.08, startAt } = {}) {
     if (this.state === 'yield') return 0;
-    const clip = name === 'yield' ? (this._yield ??= yieldClip(this.style)) : CLIPS[this.style][name];
-    if (!clip) throw new Error(`没有这个动作：${this.style}/${name}`);
+    let clip = name === 'yield' ? (this._yield ??= yieldClip(this.style)) : CLIPS[this.style][name];
+    if (!clip) { report(new Error(`没有这个动作：${this.style}/${name}`)); clip = Object.values(CLIPS[this.style])[0]; }
     this.clip = clip;
     this.clipName = name;
     this.clipT = startAt ?? clipStart(clip);

@@ -176,6 +176,23 @@ await check('守：原地得一层格挡', async () => {
   assert.equal(await mode(p), 'play');
   await settle(p);
 });
+await check('演到一半画面出错：不卡死，摆成演完的样子接着打', async () => {
+  const from = errors.length, was = await state(p, 'turn');
+  await p.evaluate(() => {
+    const V = window.__app.view;
+    V.enemy = () => { delete V.enemy; return Promise.reject(new Error('故意的')); };
+    V.clock.run(0.2, () => { throw new Error('故意的'); });
+  });
+  await p.keyboard.press(' ');
+  await settle(p);
+  const r = await p.evaluate(() => {
+    const { fight, view } = window.__app, s = fight.s;
+    return { mode: fight.mode, turn: s.turn, wrong: s.foes.filter((f) => view.actors.get(f.id)?.cell !== f.at).length, extra: view.actors.size - s.foes.length };
+  });
+  assert.deepEqual(r, { mode: 'plan', turn: was + 1, wrong: 0, extra: 0 });
+  await p.waitForTimeout(100);
+  assert.ok(errors.length > from && errors.splice(from).every((e) => e.includes('故意的'))); // 错照样报出来
+});
 await check('绝学：攒满亮起来，按下去这一笔气变多', async () => {
   await p.evaluate(() => { const F = window.__app.fight; F.s.hero.ult = 12; F.s.hero.hp = 5; F.drop(); });
   const before = await p.locator('.qi .ic').count();
@@ -271,6 +288,52 @@ await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出�
   assert.equal((await state(p, 'hero')).at, cell);
 });
 await ctx.close();
+await check('三个主角：规则里有的每一种事，画面都演得完，不会卡在半路', async () => {
+  const c = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+  const q = await c.newPage();
+  q.on('pageerror', (e) => errors.push(e.message));
+  await q.goto(url.replace('index.html', 'dev.html') + '&q=low');
+  await q.waitForFunction(() => window.__ready, null, { timeout: 60000 });
+  const r = await q.evaluate(async (first) => {
+    const { stage: S, view: V, fight, best, rules: R } = window.__lj, bad = [], kinds = {};
+    S.render = () => {};
+    S.settle();
+    fight.stop();
+    /** 演一段，看它是不是有始有终。 */
+    const watch = async (show) => {
+      let done = false, why = '';
+      show().then(() => { done = true; }, (e) => { why = e.message; });
+      for (let i = 0; i < 300 && !done && !why; i++) await window.__step(0.1, false);
+      return why || (done ? '' : '演不完');
+    };
+    for (const hero of Object.keys(R.HEROES)) {
+      const seen = new Set();
+      const fresh = (ev) => { const all = [...new Set(ev.map((e) => [e.t, e.src, e.kind].filter(Boolean).join('/')))].filter((k) => !seen.has(k)); all.forEach((k) => seen.add(k)); return all; };
+      for (let n = 0; n < 36; n++) {
+        const seed = first * 100 + n, ch = n % 3, kind = ['battle', 'elite', 'boss'][Math.floor(n / 3) % 3];
+        // 每场换一小把心法：全带上反而互相盖住
+        const arts = Object.fromEntries(Object.keys(R.ARTS).filter((_, i) => (i * 7 + n * 5) % 6 === 0).map((k) => [k, 1 + (n % 3)]));
+        const p = R.planFor(kind, ch, 3, 0, { rng: seed });
+        let s = R.newBattle({ ...p, act: ch, seed: seed * 7 + 3, mods: R.compile(arts).mods, hero: { kind: hero, at: R.START, hp: 60, max: 60, edge: 1 + ch, qiMax: R.HEROES[hero].qi, ult: 99 } });
+        for (let t = 0; t < 9 && !s.over; t++) {
+          const mine = t % 3 ? R.finish(R.draw(s, best(s, 160))) : R.finish(R.begin(s, false)); // 隔两手守一下，让人打着
+          const from = s, a = fresh(mine.ev);
+          if (a.length) { V.load(from, 'yard', 7); const why = await watch(() => V.stroke(mine.ev, from)); if (why) bad.push(`${hero} ${a.join('、')}：${why}`); }
+          s = mine.s;
+          if (s.over) break;
+          const theirs = R.enemyPhase(s, kind === 'boss' ? R.plot : null), b = fresh(theirs.ev);
+          if (b.length) { V.load(s, 'yard', 7); const why = await watch(() => V.enemy(theirs.ev, theirs.s)); if (why) bad.push(`${hero} ${b.join('、')}：${why}`); }
+          s = theirs.s;
+        }
+      }
+      kinds[hero] = seen.size;
+    }
+    return { bad, kinds };
+  }, seed);
+  await c.close();
+  assert.deepEqual(r.bad, []);
+  assert.ok(Math.min(...Object.values(r.kinds)) > 40, JSON.stringify(r.kinds)); // 见过的花样够多，才算查过
+});
 await check('掌门战：谁站在哪一格，体力牌都看得见，不被顶栏盖住', async () => {
   for (const size of [[1280, 720], [390, 844], [844, 390]]) {
     const c = await browser.newContext({ viewport: { width: size[0], height: size[1] } });

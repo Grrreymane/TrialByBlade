@@ -10,6 +10,7 @@ import { best, strokes, draw, plot } from '../src/game/search.js';
 import { planFor, terrain, heatSum, HEAT, BOSS, W, H, START } from '../src/game/plans.js';
 import * as Run from '../src/game/run.js';
 import { Pace } from '../src/app/pace.js';
+import { CLIPS, RIPOSTE, CAST, FINISH, SHEATH, STRUCK, DOWN, GUARD, RUN, RELAX } from '../src/view/poses.js';
 import { play, fight } from './bots.mjs';
 
 let n = 0;
@@ -401,6 +402,14 @@ test('存档：存下来再读回去，接着打的结果一样', () => {
   const copy = JSON.parse(JSON.stringify(run));
   const f = (r) => { let s = r.battle; for (let i = 0; i < 3 && !s.over; i++) s = enemyPhase(finish(draw(s, best(s, 400))).s).s; return JSON.stringify(s); };
   assert.equal(f(run), f(copy));
+});
+
+// ---------- 动作 ----------
+test('动作：剑、枪、弓三种身子，该有的都有', () => {
+  for (const style of Object.keys(CLIPS)) {
+    for (const [name, by] of Object.entries({ RIPOSTE, CAST })) assert.ok(CLIPS[style][by[style]], `${name} 缺 ${style}`);
+    for (const [name, by] of Object.entries({ FINISH, SHEATH, STRUCK, DOWN, GUARD, RUN, RELAX })) assert.ok(by[style], `${name} 缺 ${style}`);
+  }
 });
 
 // ---------- 画质自动降 ----------

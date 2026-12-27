@@ -10,7 +10,7 @@ import { buildScene } from './scenes.js';
 import { waterMaterial } from './props.js';
 import { grass } from './trees.js';
 import { make } from './cast.js';
-import { FINISH, SHEATH } from './poses.js';
+import { FINISH, SHEATH, RIPOSTE, CAST } from './poses.js';
 import { board } from '../game/hex.js';
 import { ROCK, PIT, dangerMap, incoming, threatens, foeById } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
@@ -122,6 +122,7 @@ export class BattleView {
   clear() {
     this.clock.clear();
     this.clock.rate = 1;
+    this.busy = false;
     this.aims = [];
     for (const m of this.jars?.values() ?? []) m.removeFromParent();
     this.jars?.clear();
@@ -759,7 +760,14 @@ export class BattleView {
         case 'land': await this.land(e.marks); break;
         case 'hurt': await this.heroHurt(e); break;
         case 'block': await this.heroBlock(e); break;
-        case 'riposte': if (a) { H.faceCell(a.cell); H.anim.play('guardcut', { startAt: -0.05, speed: 1.6 }); fx.slash(H.pos, H.wantYaw, { r: 1.7, color: 0xffe2a0 }); await C.wait(0.08); } break;
+        case 'riposte': {
+          if (!a) break;
+          H.faceCell(a.cell);
+          H.anim.play(RIPOSTE[H.fig.style], { startAt: -0.05, speed: 1.6 });
+          if (H.fig.style === 'bow') { this.sound.loose(); fx.shoot(H.pos, a.pos, { sec: 0.08 }); } else fx.slash(H.pos, H.wantYaw, { r: 1.7, color: 0xffe2a0 });
+          await C.wait(0.08);
+          break;
+        }
         case 'atk': if (a) await this.attack(a, e); break;
         case 'move': case 'blink': if (a) { a.faceCell(e.to); wait.push(a.go(e.to, { style: e.t === 'blink' ? 'blink' : 'run', sec: 0.26 }).then(() => a.faceDir(e.dir))); if (e.t === 'blink') this.sound.blink(); else this.sound.step(); } break;
         case 'face': a?.faceDir(e.dir); break;
@@ -901,7 +909,7 @@ export class BattleView {
     a.faceCell(this.hero.cell);
     fx.ring(a.pos, { color: 0xffb84a, r: 1.8, sec: 0.5 });
     if (e.kind === 'rain') { a.anim.play('power', { startAt: -0.4, speed: 1.1 }); await C.wait(0.34); this.sound.loose(); for (let k = 0; k < 6; k++) fx.bits.add({ k: 1, x: a.pos.x, y: 1.6, z: a.pos.z, vx: (Math.random() - 0.5) * 3, vy: 14, vz: (Math.random() - 0.5) * 2, g: 2, s: 0.07, life: 0.5, c: 0xffe2a0 }); }
-    else a.anim.play(e.kind === 'lines' ? 'pierce' : 'guardcut', { speed: 1 });
+    else a.anim.play(CAST[a.fig.style], { speed: 1 });
     await C.wait(0.2);
   }
   async bossDash(a, e) {

@@ -133,6 +133,10 @@ export const DOWN = {
 export const WINDUP = {
   sword: { hips: [-0.08, -0.1, 0], turn: -10, twist: -26, lean: -6, rf: [0.24, 0, 0.18], lf: [-0.24, 0, -0.2], rh: [-0.06, 1.62, 0.26], wdir: [-0.25, 0.95, 0.1], lh: [0.1, 1.5, -0.1], head: [16, -10] },
 };
+/** 挡下来还一下、掌门起手：同一件事，三种身子各用各的招（名字在 CLIPS 里）。 */
+export const RIPOSTE = { sword: 'guardcut', spear: 'butt', bow: 'snap' };
+export const CAST = { sword: 'guardcut', spear: 'pierce', bow: 'power' };
+
 const k = (t, p = {}, ease = 'io') => ({ t, p, ease });
 
 export const CLIPS = {

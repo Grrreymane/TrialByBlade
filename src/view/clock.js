@@ -15,6 +15,9 @@ export const ease = {
   },
 };
 
+/** 画面上出的错：照样报出去，但不打断正在演的。 */
+export const report = (e) => { setTimeout(() => { throw e; }); };
+
 export class Clock {
   constructor() {
     this.jobs = [];
@@ -34,8 +37,8 @@ export class Clock {
     this.jobs = [];
     for (const j of jobs) {
       j.t += dt;
-      const u = Math.min(1, j.t / j.sec);
-      j.fn?.(j.e(u));
+      let u = Math.min(1, j.t / j.sec);
+      try { j.fn?.(j.e(u)); } catch (e) { report(e); u = 1; } // 这一件算演完了，后面的接着来
       if (u >= 1) j.done();
       else this.jobs.push(j);
     }

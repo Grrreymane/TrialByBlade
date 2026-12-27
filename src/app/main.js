@@ -405,8 +405,8 @@ if (typeof document !== 'undefined' && document.getElementById('app') && !window
   const frame = (t) => {
     const real = (t - (last || t)) / 1000;
     last = t;
+    requestAnimationFrame(frame); // 先约好下一帧：这一帧里就算出了错，画面也不会从此停住
     if (!document.hidden) { app.stage.tick(real); app.stage.render(); app.watch(real); }
-    requestAnimationFrame(frame);
   };
   if (!manual) requestAnimationFrame(frame);
   // 检查用：时间由脚本一帧帧推
