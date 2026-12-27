@@ -1,8 +1,7 @@
 // 小像：借台子的渲染器给一个人拍一张，存成图片。同一个人只拍一次。
-import { THREE } from '../view/mat.js';
+import { THREE, CLOUD, AIR, ART_SELF } from '../view/mat.js';
 import { make } from '../view/cast.js';
 import { Animator } from '../view/animator.js';
-import { CLOUD } from '../view/mat.js';
 
 const done = new Map();
 export function snap(stage, type, { w = 176, h = 176, zoom = 1, turn = -0.62, lift = 0, pitch = 0.16, full = false } = {}) {
@@ -29,8 +28,12 @@ export function snap(stage, type, { w = 176, h = 176, zoom = 1, turn = -0.62, li
   cam.lookAt(0, y, 0);
   const K = 2;
   const rt = new THREE.WebGLRenderTarget(w * K, h * K, { samples: 4, type: THREE.UnsignedByteType });
-  const cloud = CLOUD.power.value;
-  CLOUD.power.value = 0;
+  // 不管现在在哪个场子，小像都用同一套光
+  const was = [CLOUD.power.value, CLOUD.leaf.value, ART_SELF.value, AIR.key.value.clone(), AIR.rim.value.clone()];
+  CLOUD.power.value = CLOUD.leaf.value = 0;
+  ART_SELF.value = 0.3;
+  AIR.key.value.set(0xffffff).multiplyScalar(0.1);
+  AIR.rim.value.set(0x9fc4ff);
   const old = r.getRenderTarget(), clear = r.getClearColor(new THREE.Color()).clone(), alpha = r.getClearAlpha(), auto = r.shadowMap.enabled;
   r.shadowMap.enabled = false;
   r.setRenderTarget(rt);
@@ -42,7 +45,9 @@ export function snap(stage, type, { w = 176, h = 176, zoom = 1, turn = -0.62, li
   r.setRenderTarget(old);
   r.setClearColor(clear, alpha);
   r.shadowMap.enabled = auto;
-  CLOUD.power.value = cloud;
+  [CLOUD.power.value, CLOUD.leaf.value, ART_SELF.value] = was;
+  AIR.key.value.copy(was[3]);
+  AIR.rim.value.copy(was[4]);
   rt.dispose();
   const c = document.createElement('canvas');
   c.width = w * K;

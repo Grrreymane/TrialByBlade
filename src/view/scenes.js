@@ -22,7 +22,7 @@ export const SCENES = {
       sun: 0xffd29a, power: 5.3, from: [-9, 8.6, -4.6], fill: 0.92, bounce: 0xa08468, front: [0xffe6cc, 0.35],
       sky: { top: 0x3d6cb2, mid: 0x9dbfe6, glow: 0xffc98c, at: [-7, 3.4, -14], disk: 3, cloud: [0.55, 0.2, 0.95, 1.0], lit: 0xfff2e0, dark: 0x93a4c6 },
       fog: 0xe6cdb2, near: 8, far: 66, sunFog: [0xffd7a0, 0.75], rim: [0xffdcae, 1.5], pen: [0.24, 0.06, -0.08],
-      cloud: 0.22, leaf: 0.3, vig: 0.26, contrast: 1.1, sat: 1.1, bloom: 0.32, exposure: 1.02, key: [0xffe9d0, 0.42], low: [0.95, 0.95, 1.07], high: [1.04, 1.0, 0.94], self: 0.16,
+      cloud: 0.22, leaf: 0.3, vig: 0.26, contrast: 1.1, sat: 1.1, bloom: 0.27, exposure: 1.02, key: [0xffe9d0, 0.32], low: [0.95, 0.95, 1.07], high: [1.04, 1.0, 0.94], self: 0.28,
     },
     pal: { stone: [0xb0a096, 0xa99a92, 0xb7a698], outer: [0x9a8a80, 0x91827a, 0xa19186, 0x968880], soil: 0x5f5147, moss: [0x71794a, 0x7c8450, 0x667044], mossy: 0.36, creep: 0.34, wet: 0.5, worn: 0.24, grass: 0x7f8a48, pit: 0x2c5a60, lily: true, pebble: 0x9a8c80, litter: [0xc25a2c, 0xd98a3a, 0xa8432a, 0xd8a648], litterN: 70 },
     /** 棋盘上挡路的东西。 */
@@ -33,7 +33,7 @@ export const SCENES = {
         { z: -70, h: 22, y: -4, top: 0x5a7290, base: 0xe4ccb4, air: 0.3, sharp: 1.8 },
         { z: -52, h: 12, y: -3, top: 0x4c6070, base: 0xdfc4a8, air: 0.12, sharp: 1.3 },
       ]));
-      far.add(F.woods(rng, Math.round(120 + 140 * dust)), F.birds(rng, 7, { y: 9, z: -34 }));
+      far.add(F.meadow(rng), F.woods(rng, Math.round(110 + 130 * dust)), F.birds(rng, 7, { y: 9, z: -34 }));
       put(back, F.hall(rng), 1.2, -6.6);
       // 院墙在殿前开着门
       put(back, P.wall(rng, 12.4, {}), -7.8, -0.7, 0.03);
@@ -71,7 +71,7 @@ export const SCENES = {
       sun: 0xa8c6ff, power: 3.2, from: [-7, 10, -6], fill: 1.3, bounce: 0x27403c, front: [0x7aa4c8, 0.45],
       sky: { top: 0x0a1830, mid: 0x1b4356, glow: 0xb8d4f4, at: [-5, 2.7, -16], moon: 1, stars: 1, cloud: [0.36, 0.3, 0.8, 0.42], lit: 0x7f9cb8, dark: 0x1c3044 },
       fog: 0x1f454c, near: 2, far: 30, sunFog: [0x6fa6b4, 0.5], mist: [0.9, 0.3], rim: [0x9cc8ff, 1.5], pen: [0.0, 0.05, 0.12],
-      cloud: 0.3, leaf: 0.42, vig: 0.36, contrast: 1.08, sat: 1.12, bloom: 0.55, exposure: 1.24, key: [0xc4d8ff, 0.85], low: [0.88, 0.98, 1.1], high: [1.06, 1.02, 0.94], self: 0.2,
+      cloud: 0.3, leaf: 0.42, vig: 0.36, contrast: 1.08, sat: 1.12, bloom: 0.55, exposure: 1.24, key: [0xc4d8ff, 0.85], low: [0.88, 0.98, 1.1], high: [1.06, 1.02, 0.94], self: 0.24,
     },
     pal: { stone: [0x7f8d94, 0x788890, 0x86949b], outer: [0x62716f, 0x5b6a69, 0x6a7977, 0x566665], soil: 0x2c3a34, moss: [0x4c7058, 0x5a8064, 0x406450], mossy: 0.62, creep: 0.55, wet: 0.95, worn: 0.18, dirt: 0x6a7f78, grass: 0x5f8f66, pit: 0x173844, pitLight: 0x9fd8e6, lily: true, pebble: 0x6a7a7c, litter: [0x7fa05c, 0xa8b060, 0x5f8450], litterN: 110, leaf: true },
     block: (rng, c) => (c % 3 === 0 ? P.lantern(rng, { stone: 0x7f8c8f, power: 3.0, k: 1.0 }) : P.rocks(rng, { n: 3, s: 0.62, stone: 0x66757a })),
@@ -113,7 +113,7 @@ export const SCENES = {
       sun: 0xffc698, power: 5.0, from: [9, 7.4, -5.5], fill: 1.0, bounce: 0xb8c8e0, front: [0xdfe8ff, 0.2],
       sky: { top: 0x3f74bc, mid: 0xa8c8ec, glow: 0xffb482, at: [8, 1.7, -14], disk: 5, cloud: [0.46, 0.2, 0.8, 1.04], lit: 0xffe6d2, dark: 0x8fa6cc },
       fog: 0xf0d6cc, near: 8, far: 70, sunFog: [0xffc9a0, 0.85], rim: [0xffd0b0, 1.6], pen: [0.26, 0.05, 0.0],
-      cloud: 0.14, vig: 0.24, contrast: 1.1, sat: 1.12, bloom: 0.34, exposure: 0.9, key: [0xf4f4ff, 0.36], low: [0.92, 0.97, 1.1], high: [1.05, 1.0, 0.95], self: 0.16,
+      cloud: 0.14, vig: 0.24, contrast: 1.1, sat: 1.12, bloom: 0.34, exposure: 0.9, key: [0xf4f4ff, 0.36], low: [0.92, 0.97, 1.1], high: [1.05, 1.0, 0.95], self: 0.24,
     },
     pal: { stone: [0xa7b1be, 0xa1acba, 0xadb7c3], outer: [0xd3dde9, 0xc6d2e0, 0xdde6ef, 0xb7c4d4], soil: 0xe6edf5, soft: 'snow', moss: [0xf2f7fb, 0xe6eef6], mossy: 0.9, creep: 0.75, wet: 0.35, worn: 0.16, dirt: 0xd8e2f0, dust: 0.9, grass: 0x9aa77e, pit: 0x3f6584, pitLight: 0xe6f4ff },
     block: (rng, c) => (c % 3 === 0 ? pine(rng, { h: 2.3, r: 0.85 }) : P.rocks(rng, { n: 3, s: 0.62, stone: 0x8492a4, snow: 0xf2f7fb })),

@@ -7,6 +7,7 @@ import { Animator } from '../view/animator.js';
 import { CLIPS, sampleClip } from '../view/poses.js';
 import { matte, solid } from '../view/mat.js';
 import { bakeSurfaces, SURF } from '../view/bake.js';
+import { SCENES } from '../view/scenes.js';
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
 
@@ -37,7 +38,8 @@ function surfaces(tone) {
 
 async function people() {
   const stage = new Stage(document.getElementById('app'), 'high');
-  stage.setMood({ sun: 0xffe9cf, power: 3.0, from: [-9, 13, 8], sky: 0xdfe6f2, ground: 0x8d7d74, fill: 1.9, fog: 0xa3928b, back: 0xa3928b, near: 60, far: 90, vig: 0.1, contrast: 1, sat: 1 });
+  const scene = q.get('scene') ?? 'yard';
+  stage.setMood({ ...SCENES[scene].mood, near: 60, far: 90, cloud: 0, leaf: 0, vig: 0.1 }, scene);
   await artReady;
   stage.scene.add(solid(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), matte(0xa3928b), { cast: false }));
   const who = (q.get('who') ?? Object.keys(LOOKS).slice(3).join(',')).split(',');

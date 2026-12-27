@@ -182,7 +182,7 @@ export class Vignette {
   }
   frameTitle() {
     const p = this.stage.portrait;
-    this.stage.cine = p ? { target: V(0, 2.6, 0.2), dist: 20, pitch: 4, yaw: 0, fov: 34 } : { target: V(1.35, 2.1, 0.2), dist: 11.6, pitch: 2.5, yaw: 4, fov: 34 };
+    this.stage.cine = p ? { target: V(0, 2.6, 0.2), dist: 20, pitch: 4, yaw: 0, fov: 34, sway: 1.6 } : { target: V(1.35, 2.1, 0.2), dist: 11.6, pitch: 2.5, yaw: 4, fov: 34, sway: 1.8 };
   }
   choose(k, quiet = false) {
     for (const [id, a] of Object.entries(this.heroes)) {
@@ -219,7 +219,7 @@ export class Vignette {
   frameScene() {
     const p = this.stage.portrait;
     const low = this.kind === 'shop' || this.kind === 'rest'; // 这两页的面板高，人往上挪
-    this.stage.cine = p ? { target: V(0.35, low ? -0.6 : 0.4, 0.1), dist: 15.5, pitch: 10, yaw: -5, fov: 36 } : { target: V(2.45, 1.5, 0), dist: 10.8, pitch: 8, yaw: -7, fov: 34 };
+    this.stage.cine = p ? { target: V(0.35, low ? -0.6 : 0.4, 0.1), dist: 15.5, pitch: 10, yaw: -5, fov: 36, sway: 1.4 } : { target: V(2.45, 1.5, 0), dist: 10.8, pitch: 8, yaw: -7, fov: 34, sway: 1.6 };
   }
   relayout() {
     if (!this.set) return;

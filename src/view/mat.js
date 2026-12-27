@@ -10,11 +10,11 @@ export { THREE, mergeGeometries, mergeVertices };
 export const TIME = { value: 0 };
 /** 云影：power 为 0 时没有。leaf：树叶的碎影有多重（林子里、大树下）。 */
 export const CLOUD = { power: { value: 0 }, scale: { value: 0.05 }, speed: { value: new THREE.Vector2(0.5, 0.2) }, leaf: { value: 0 } };
-/** 全场共用的光：rim 轮廓光的颜色，pen 影子边上透出来的暖色，sunDir 光从哪边来，look 天上看见太阳在哪边，sunFog 朝着太阳看过去雾是什么颜色（w 多重），mist 贴地的薄雾（多高、多浓），key 只照人的一盏灯：从镜头左上方来，逆着光也看得清脸；far 远山云海整个乘上的颜色（夜里压暗），beam 斜照下来的光柱几成。 */
+/** 全场共用的光：rim 轮廓光的颜色，pen 影子边上透出来的暖色，sunDir 光从哪边来，look 天上看见太阳在哪边，sunFog 朝着太阳看过去雾是什么颜色（w 多重），mist 贴地的薄雾（多高、多浓），key 只照人的一盏灯：从镜头左上方来，逆着光也看得清脸；far 远山云海整个乘上的颜色（夜里压暗），beam 斜照下来的光柱几成，dust 烟尘乘上的颜色，grade 省画质时的调色（对比、浓淡、明暗）。 */
 export const AIR = {
   rim: { value: new THREE.Color(0.5, 0.55, 0.65) }, pen: { value: new THREE.Color(0.14, 0.03, -0.05) },
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, look: { value: new THREE.Vector3(0, 0, -1) }, sunFog: { value: new THREE.Vector4(1, 0.9, 0.7, 0) }, mist: { value: new THREE.Vector2(1, 0) },
-  key: { value: new THREE.Color(0, 0, 0) }, far: { value: new THREE.Color(1, 1, 1) }, beam: { value: 1 },
+  key: { value: new THREE.Color(0, 0, 0) }, far: { value: new THREE.Color(1, 1, 1) }, beam: { value: 1 }, dust: { value: new THREE.Color(1, 1, 1) }, grade: { value: new THREE.Vector3(1, 1, 1) },
 };
 /** 画质分几级：0 省、1 中、2 全开。换级时所有材质重新编译。 */
 export const LEVEL = { value: 2 };
@@ -49,7 +49,7 @@ float ljNoise(vec2 p) {
 }`;
 const PARS_GLSL = /* glsl */ `
 uniform float uTime; uniform float uCloudPower; uniform float uCloudScale; uniform vec2 uCloudSpeed; uniform float uLeaf;
-uniform vec3 uRim; uniform vec3 uPen; uniform vec3 uSunDir; uniform vec3 uLook; uniform vec4 uSunFog; uniform vec2 uMist;
+uniform vec3 uRim; uniform vec3 uPen; uniform vec3 uSunDir; uniform vec3 uLook; uniform vec4 uSunFog; uniform vec2 uMist; uniform vec3 uGrade;
 varying vec3 vLjWorld;
 ${NOISE_GLSL}
 // 太阳照到几成：影子、云影、树叶的碎影都算在里面；影子的边上透一点暖色
@@ -116,6 +116,14 @@ const FOG = /* glsl */ `
   f = max( f, uMist.y * ( 1.0 - smoothstep( 0.0, uMist.x, vLjWorld.y ) ) * smoothstep( 5.0, 13.0, length( vLjWorld.xz ) ) );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fc, f );
 }
+#endif
+#if LJ_LEVEL == 0
+{
+  // 省画质没有后期：对比、浓淡、明暗就在这里调掉
+  vec3 g = gl_FragColor.rgb * uGrade.z;
+  g = mix( vec3( dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ) ), g, uGrade.y );
+  gl_FragColor.rgb = max( mix( vec3( 0.42 ), g, uGrade.x ), 0.0 );
+}
 #endif`;
 
 /**
@@ -141,7 +149,7 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uTime: TIME, uCloudPower: CLOUD.power, uCloudScale: CLOUD.scale, uCloudSpeed: CLOUD.speed, uLeaf: CLOUD.leaf,
-      uRim: AIR.rim, uPen: AIR.pen, uSunDir: AIR.sunDir, uLook: AIR.look, uSunFog: AIR.sunFog, uMist: AIR.mist, tSurf: SURF,
+      uRim: AIR.rim, uPen: AIR.pen, uSunDir: AIR.sunDir, uLook: AIR.look, uSunFog: AIR.sunFog, uMist: AIR.mist, uGrade: AIR.grade, tSurf: SURF,
     });
     const own = surf && uv === 'vSurfUv'; // 自己带 uv
     sh.vertexShader = sh.vertexShader
@@ -170,7 +178,7 @@ export function dress(m, { sway = 0, flutter = 0, extra = null, surf = null, uv 
     if (rim) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
         float e = 1.0 - saturate( dot( normal, geometryViewDir ) );
         vec3 up = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
-        outgoingLight += uRim * ( ${rim.toFixed(3)} * e * e * e * ( 0.45 + 0.55 * up.y ) ) * ( 0.25 + diffuseColor.rgb );
+        outgoingLight += uRim * ( ${rim.toFixed(3)} * e * e * e * ( 0.45 + 0.55 * up.y ) ) * ( 0.14 + diffuseColor.rgb );
       }
       #include <opaque_fragment>`);
     if (soft) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
@@ -318,6 +326,7 @@ export function noise2(seed) {
 
 /** 圆角的方块：棱上有一圈小倒角，受光才有那道亮边。 */
 export function block(w, h, d, r = 0.04) {
+  if (r <= 0.012) return new THREE.BoxGeometry(w, h, d); // 细条条的，倒角看不见，省面
   const g = new RoundedBoxGeometry(w, h, d, 1, Math.min(r, w / 3, h / 3, d / 3));
   g.userData.worn = true; // 棱角磨得发亮
   return g;

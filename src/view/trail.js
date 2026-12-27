@@ -1,5 +1,6 @@
 // 画出来的那一笔：贴在地上的一条墨色笔锋，越连越红；箭头在最前面。
 import { THREE, TIME } from './mat.js';
+import { ink } from './brush.js';
 
 const MAX = 40 * 10;
 const COLD = new THREE.Color(0x9fe9e2), GOLD = new THREE.Color(0xffc94a), HOT = new THREE.Color(0xf0502e);
@@ -25,27 +26,26 @@ export class Trail {
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.setDrawRange(0, 0);
     this.u = { uTime: TIME, uLen: { value: 1 }, uGone: { value: -1 }, uAlpha: { value: 1 } };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
-      vertexShader: 'attribute vec3 color; varying vec2 vUv; varying vec3 vC; void main() { vUv = uv; vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `
+    this.mesh = new THREE.Mesh(g, ink(this.u, /* glsl */ `
         varying vec2 vUv; varying vec3 vC; uniform float uTime; uniform float uLen; uniform float uGone; uniform float uAlpha;
-        float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
         void main() {
-          float y = vUv.y, x = vUv.x;
-          float edge = 0.78 + 0.22 * n(vec2(x * 3.1, 3.0 + sign(y)));
-          float body = 1.0 - smoothstep(edge - 0.16, edge, abs(y));
-          float dry = n(vec2(x * 1.3 - uTime * 0.5, y * 9.0)) * 0.6 + n(vec2(x * 5.0 - uTime * 1.4, y * 22.0)) * 0.4;
-          float a = body * (0.62 + 0.5 * dry);
-          a *= smoothstep(0.0, 0.5, x);
-          a *= smoothstep(uGone - 0.1, uGone + 0.5, x);
-          float flow = smoothstep(0.86, 1.0, sin(x * 2.4 - uTime * 7.0)) * 0.35 * (1.0 - abs(y));
-          gl_FragColor = vec4(vC * (0.92 + flow * 1.6), clamp(a, 0.0, 1.0) * uAlpha);
-          #include <colorspace_fragment>
-        }`,
-    }));
+          float y = vUv.y, x = vUv.x, q = abs(y);
+          // 笔锋的毛边：两侧各毛各的，起笔收笔更碎
+          float edge = 0.8 + 0.2 * n(vec2(x * 3.1, 3.0 + sign(y))) - 0.16 * n(vec2(x * 11.0, 7.0 + sign(y)));
+          float body = smoothstep(edge, edge - 0.09, q);
+          float hair = n(vec2(x * 0.9 - uTime * 0.4, y * 9.0)) * 0.5 + n(vec2(x * 2.6 - uTime * 0.9, y * 27.0)) * 0.5;
+          float dry = smoothstep(0.22, 0.6, hair + (1.0 - q) * 0.22);
+          float on = smoothstep(0.0, 0.5, x) * smoothstep(uGone - 0.1, uGone + 0.5, x) * uAlpha;
+          float a = body * (0.42 + 0.58 * dry) * on;
+          // 边上压一道深的，芯子透着光，光一段段往前流
+          float rim = smoothstep(edge - 0.34, edge - 0.08, q);
+          float core = pow(max(0.0, 1.0 - q), 1.6);
+          float flow = pow(0.5 + 0.5 * sin(x * 2.2 - uTime * 8.0), 14.0) * (1.0 - q) * dry;
+          vec3 c = vC * (0.8 + 0.3 * core + 0.8 * (hair - 0.45)) * (1.0 - 0.45 * rim) + mix(vC, vec3(1.0), 0.5) * flow * 0.6;
+          // 正在烧掉的那一头亮一下
+          c += vC * exp(-abs(x - uGone - 0.25) * 5.0) * step(-0.5, uGone) * 1.6;
+          gl_FragColor = vec4(c * a, a * 0.94);
+        }`, 'attribute vec3 color; varying vec2 vUv; varying vec3 vC; void main() { vUv = uv; vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
     // 笔锋

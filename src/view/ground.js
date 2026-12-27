@@ -1,6 +1,6 @@
 // 地面：一整片不规则石板（泰森多边形）。棋盘的格子就是正中那几十块，形状跟着六角格走，边角略有出入；
 // 外圈的石板更大、更旧、低一点。缝里有土，缝口长青苔。标格子用的那层颜色也在这里（一次画完，改颜色只动 uniform）。
-import { THREE, dress, mulberry, jitter, solid, at, many, matte, boulder } from './mat.js';
+import { THREE, dress, mulberry, jitter, solid, at, many, matte } from './mat.js';
 import { leafGeo } from './trees.js';
 
 const clip = (poly, px, pz, nx, nz) => {
@@ -289,8 +289,7 @@ function scatter(rng, group, joints, sites, pal, off) {
         tint.push(jitter(rng, pal.pebble, 0.07));
       }
     }
-    const g = boulder(rng, 1, 0.8, 1);
-    group.add(many(g, matte(0xffffff, { rough: 0.9 }), tr, { tints: tint, cast: false }));
+    group.add(many(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.75, 1), matte(0xffffff, { rough: 0.9 }), tr, { tints: tint, cast: false }));
   }
   if (pal.litter) {
     const tr = [], tint = [];

@@ -1,14 +1,11 @@
 // 远处的东西和空气：大殿、远山、云海、飞鸟、斜着照下来的光、火、灯晕、雾、飘的叶子和雪。
 import { THREE, matte, solid, many, at, block, boulder, weld, jitter, noise2, clamp01, TIME, AIR } from './mat.js';
 import { leafGeo } from './trees.js';
+import { NOISE } from './glsl.js';
 
 const hex = (c) => new THREE.Color(c);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const VC = () => matte(0xffffff, { vc: true });
-const NOISE = /* glsl */ `
-float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-float fbm(vec2 p) { return n(p) * 0.5 + n(p * 2.1 + 3.0) * 0.27 + n(p * 4.3 + 7.0) * 0.15 + n(p * 9.0) * 0.08; }`;
 
 // ---------- 大殿 ----------
 
@@ -54,17 +51,17 @@ function roof(p, rng, at, { W, D, H, rl, lift = 0.7, tile = 0x4d5b66, ridge = 0x
   p.push([g, tile, { at, kind: 'tile' }]);
   // 檐口下面：一圈椽子和望板
   const o = V(...at);
-  p.push([block(W - 0.5, 0.1, D - 0.5, 0.02), hex(wood).multiplyScalar(0.55), { at: [o.x, o.y - 0.05, o.z], kind: 'wood' }]);
+  p.push([block(W - 0.5, 0.1, D - 0.5, 0.01), hex(wood).multiplyScalar(0.55), { at: [o.x, o.y - 0.05, o.z], kind: 'wood' }]);
   for (let x = -W / 2 + 0.3; x < W / 2 - 0.2; x += 0.42) { const u = Math.abs(x) / (W / 2); if (u > 0.9) continue; p.push([block(0.1, 0.1, 0.9, 0.01), wood, { at: [o.x + x, o.y - 0.08 + up(u, 0) * 0.92, o.z + D / 2 - 0.42], kind: 'wood' }]); }
   // 正脊、四条戗脊
-  for (let i = 0; i < 9; i++) { const t = (i / 8) * 2 - 1; p.push([block((rl * 2) / 8 + 0.04, 0.34, 0.3, 0.04), ridge, { at: [o.x + t * rl, o.y + H + 0.1 + 0.2 * t ** 4, o.z], rot: [0, 0, Math.sign(t) * 0.12 * Math.abs(t) ** 3], kind: 'tile' }]); }
+  for (let i = 0; i < 9; i++) { const t = (i / 8) * 2 - 1; p.push([block((rl * 2) / 8 + 0.04, 0.34, 0.3, 0.01), ridge, { at: [o.x + t * rl, o.y + H + 0.1 + 0.2 * t ** 4, o.z], rot: [0, 0, Math.sign(t) * 0.12 * Math.abs(t) ** 3], kind: 'tile' }]); }
   for (const s of [1, -1]) {
     // 脊两头的吻兽：往里卷的一弯
-    for (let i = 0; i < 6; i++) { const a = i * 0.42; p.push([block(0.34 - i * 0.03, 0.26, 0.26 - i * 0.02, 0.04), i > 3 ? gold : ridge, { at: [o.x + s * (rl + 0.1 - Math.sin(a) * 0.36), o.y + H + 0.36 + (1 - Math.cos(a)) * 0.42 + i * 0.07, o.z], rot: [0, 0, s * a * 0.6], kind: i > 3 ? 'gold' : 'tile' }]); }
+    for (let i = 0; i < 6; i++) { const a = i * 0.42; p.push([block(0.34 - i * 0.03, 0.26, 0.26 - i * 0.02, 0.01), i > 3 ? gold : ridge, { at: [o.x + s * (rl + 0.1 - Math.sin(a) * 0.36), o.y + H + 0.36 + (1 - Math.cos(a)) * 0.42 + i * 0.07, o.z], rot: [0, 0, s * a * 0.6], kind: i > 3 ? 'gold' : 'tile' }]); }
     for (const q of [1, -1]) for (let j = 0; j < 9; j++) {
       const v0 = j / 9, v1 = (j + 1) / 9, A = V(...front(s * hw(v0), v0, q, 0.12)), B = V(...front(s * hw(v1), v1, q, 0.12));
       const d = B.clone().sub(A), len = d.length();
-      const b = block(0.2, len * 1.05, 0.2, 0.03).translate(0, len / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
+      const b = block(0.2, len * 1.05, 0.2, 0.01).translate(0, len / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
       p.push([b, ridge, { at: A.add(o).toArray(), kind: 'tile' }]);
       if (j < 3) p.push([new THREE.IcosahedronGeometry(0.1, 0).scale(1, 1.5, 1), j ? ridge : gold, { at: V(...front(s * hw(v0 + 0.05), v0 + 0.05, q, 0.32)).add(o).toArray(), kind: j ? 'tile' : 'gold' }]);
     }
@@ -88,8 +85,8 @@ export function hall(rng, { w = 15, d = 7.5, h = 3.7, red = 0x9c3426, wall = 0xd
   for (const s of [1, -1]) p.push([block(0.42, 0.34, 2.3, 0.05), hex(stone).multiplyScalar(1.05), { at: [s * 2.42, 0.62, z0 + 0.75], rot: [0.54, 0, 0], kind: 'stone' }]);
   // 台基上的栏杆
   for (const s of [1, -1]) for (let x = 3.1; x < w / 2 + 1.2; x += 1.25) {
-    p.push([block(0.22, 0.95, 0.22, 0.03), stone, { at: [s * x, base + 0.5, z0 - 0.12] }], [new THREE.IcosahedronGeometry(0.14, 0), hex(stone).multiplyScalar(1.1), { at: [s * x, base + 1.08, z0 - 0.12] }]);
-    if (x + 1.25 < w / 2 + 1.2) p.push([block(1.05, 0.12, 0.14, 0.02), stone, { at: [s * (x + 0.62), base + 0.8, z0 - 0.12] }], [block(1.05, 0.36, 0.09, 0.02), hex(stone).multiplyScalar(0.94), { at: [s * (x + 0.62), base + 0.42, z0 - 0.12] }]);
+    p.push([block(0.22, 0.95, 0.22, 0.01), stone, { at: [s * x, base + 0.5, z0 - 0.12] }], [new THREE.IcosahedronGeometry(0.14, 0), hex(stone).multiplyScalar(1.1), { at: [s * x, base + 1.08, z0 - 0.12] }]);
+    if (x + 1.25 < w / 2 + 1.2) p.push([block(1.05, 0.12, 0.14, 0.01), stone, { at: [s * (x + 0.62), base + 0.8, z0 - 0.12] }], [block(1.05, 0.36, 0.09, 0.01), hex(stone).multiplyScalar(0.94), { at: [s * (x + 0.62), base + 0.42, z0 - 0.12] }]);
   }
   const zc = z0 - 1.7, bays = 7, bw = (w - 0.8) / bays, top = base + h;
   // 屋身
@@ -98,20 +95,20 @@ export function hall(rng, { w = 15, d = 7.5, h = 3.7, red = 0x9c3426, wall = 0xd
     const x = -((w - 0.8) / 2) + i * bw;
     p.push([new THREE.CylinderGeometry(0.2, 0.23, h, 10), red, { at: [x, base + h / 2, zc], kind: 'lacquer' }], [new THREE.CylinderGeometry(0.3, 0.36, 0.2, 10), hex(stone).multiplyScalar(1.1), { at: [x, base + 0.15, zc], kind: 'stone' }]);
     // 斗拱：一层比一层宽
-    for (let k = 0; k < 3; k++) p.push([block(0.34 + k * 0.32, 0.13, 0.3 + k * 0.26, 0.02), k % 2 ? 0x3f6f78 : 0x2f565f, { at: [x, top + 0.02 + k * 0.15, zc], kind: 'lacquer' }]);
+    for (let k = 0; k < 3; k++) p.push([block(0.34 + k * 0.32, 0.13, 0.3 + k * 0.26, 0.01), k % 2 ? 0x3f6f78 : 0x2f565f, { at: [x, top + 0.02 + k * 0.15, zc], kind: 'lacquer' }]);
     if (i === bays) continue;
     const cx = x + bw / 2, door = Math.abs(i - (bays - 1) / 2) < 1.5;
     const y0 = base + (door ? 0.12 : 1.0), y1 = top - 0.62;
-    if (!door) p.push([block(bw - 0.4, 0.95, 0.16, 0.02), hex(red).multiplyScalar(0.8), { at: [cx, base + 0.5, zc - 0.16], kind: 'lacquer' }]);
+    if (!door) p.push([block(bw - 0.4, 0.95, 0.16, 0.01), hex(red).multiplyScalar(0.8), { at: [cx, base + 0.5, zc - 0.16], kind: 'lacquer' }]);
     lit.push([new THREE.BoxGeometry(bw - 0.42, y1 - y0, 0.04, 2, 6), glow, { at: [cx, (y0 + y1) / 2, zc - 0.2] }]);
     const cols = 6, rows = Math.round((y1 - y0) / 0.32);
     for (let k = 0; k <= cols; k++) p.push([block(k % 3 ? 0.045 : 0.1, y1 - y0, 0.07, 0.01), hex(red).multiplyScalar(0.72), { at: [cx + (k / cols - 0.5) * (bw - 0.42), (y0 + y1) / 2, zc - 0.14], kind: 'lacquer' }]);
     for (let k = 0; k <= rows; k++) p.push([block(bw - 0.42, k % rows ? 0.04 : 0.1, 0.06, 0.01), hex(red).multiplyScalar(0.72), { at: [cx, y0 + (k / rows) * (y1 - y0), zc - 0.13], kind: 'lacquer' }]);
-    for (let k = 0; k < 2; k++) p.push([block(0.24 + k * 0.3, 0.13, 0.24 + k * 0.24, 0.02), k ? 0x2f565f : 0x3f6f78, { at: [cx, top + 0.14 + k * 0.15, zc], kind: 'lacquer' }]);
+    for (let k = 0; k < 2; k++) p.push([block(0.24 + k * 0.3, 0.13, 0.24 + k * 0.24, 0.01), k ? 0x2f565f : 0x3f6f78, { at: [cx, top + 0.14 + k * 0.15, zc], kind: 'lacquer' }]);
     if (i % 2 === 0) { hung(p, cx, top - 0.95, zc + 0.75, 1.15); lamp.push([new THREE.IcosahedronGeometry(0.3, 1).scale(1, 0.86, 1), 0xd8280f, { at: [cx, top - 0.95, zc + 0.75] }]); }
   }
   // 额枋：青绿的彩画，描金边
-  p.push([block(w - 0.4, 0.34, 0.3, 0.03), 0x2f5f68, { at: [0, top - 0.24, zc], kind: 'lacquer' }], [block(w - 0.36, 0.06, 0.34, 0.01), 0xd8ae5c, { at: [0, top - 0.42, zc], kind: 'gold' }], [block(w - 0.36, 0.06, 0.34, 0.01), 0xd8ae5c, { at: [0, top - 0.06, zc], kind: 'gold' }]);
+  p.push([block(w - 0.4, 0.34, 0.3, 0.01), 0x2f5f68, { at: [0, top - 0.24, zc], kind: 'lacquer' }], [block(w - 0.36, 0.06, 0.34, 0.01), 0xd8ae5c, { at: [0, top - 0.42, zc], kind: 'gold' }], [block(w - 0.36, 0.06, 0.34, 0.01), 0xd8ae5c, { at: [0, top - 0.06, zc], kind: 'gold' }]);
   const zm = zc - (d - 1.8) / 2;
   roof(p, rng, [0, top + 0.5, zm], { W: w + 3.4, D: d + 2.4, H: 2.0, rl: w / 2 - 2.6, lift: 0.95 });
   // 二层
@@ -119,7 +116,7 @@ export function hall(rng, { w = 15, d = 7.5, h = 3.7, red = 0x9c3426, wall = 0xd
   p.push([block(w2, 1.5, d2, 0.04), hex(red).multiplyScalar(0.72), { at: [0, y2 + 0.6, zm], kind: 'lacquer' }]);
   for (let i = 0; i < 6; i++) { const x = (i / 5 - 0.5) * (w2 - 1.2); lit.push([new THREE.BoxGeometry(0.95, 0.66, 0.05), glow, { at: [x, y2 + 0.72, zm + d2 / 2 + 0.01] }]); for (let k = 0; k < 4; k++) p.push([block(0.05, 0.66, 0.05, 0.01), hex(red).multiplyScalar(0.6), { at: [x + (k / 3 - 0.5) * 0.9, y2 + 0.72, zm + d2 / 2 + 0.05], kind: 'lacquer' }]); p.push([block(0.05 + 1.0, 0.05, 0.05, 0.01), hex(red).multiplyScalar(0.6), { at: [x, y2 + 0.72, zm + d2 / 2 + 0.05], kind: 'lacquer' }]); }
   roof(p, rng, [0, y2 + 1.4, zm], { W: w2 + 2.9, D: d2 + 3.0, H: 2.3, rl: w2 / 2 - 0.9, lift: 0.9 });
-  g.add(solid(weld(p), VC()));
+  g.add(solid(weld(p), VC(), { cast: false })); // 在影子图的范围外面
   // 窗纸：灯在屋里低处，越往上越暗，左右也不匀
   const paper = weld(lit, { kind: 'plain' }), q = paper.attributes.position, k = paper.attributes.color;
   for (let i = 0; i < q.count; i++) {
@@ -196,15 +193,34 @@ export function mountains(list) {
   return g;
 }
 
+/** 顶上亮、底下暗：远处的一团树冠靠这个鼓起来。 */
+function shadeUp(g, lo, hi) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox, p = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) { const u = clamp01((p.getY(i) - min.y) / (max.y - min.y)), k = lo + (hi - lo) * u * u * (3 - 2 * u); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); }
+  return g;
+}
 /** 远处的林子：一团团树冠，高高低低排几行，没在雾里。 */
-export function woods(rng, n, { x = 44, z = [-25, -44], s = [1.0, 1.9], y = 0.5, colors = [0xb0552c, 0xc98a3e, 0x8c8a48, 0xa8683a] } = {}) {
+export function woods(rng, n, { x = 46, z = [-17, -40], s = [0.75, 1.5], y = 0.3, colors = [0xd8602c, 0xf0a844, 0xa0a850, 0xe08a40, 0xb4bc58] } = {}) {
+  const parts = [[boulder(rng, 1, 1.05, 1), 0xffffff, { at: [0, 0, 0] }]];
+  for (let i = 0; i < 2; i++) { const a = i * 3 + rng(); parts.push([boulder(rng, 1, 1, 1), 0xffffff, { at: [Math.cos(a) * 0.75, -0.2 + rng() * 0.3, Math.sin(a) * 0.75], scale: 0.6 + rng() * 0.2 }]); }
+  const crown = shadeUp(weld(parts, { kind: 'leaf' }), 0.3, 1.25);
   const tr = [], tint = [];
   for (let i = 0; i < n; i++) {
-    const u = rng(), k = s[0] + rng() * (s[1] - s[0]);
-    tr.push(at((rng() * 2 - 1) * x, y + u * 0.8, z[0] + (z[1] - z[0]) * u, rng() * 6.3, k, k * (0.8 + rng() * 0.6), k));
+    const u = rng() ** 0.8, k = (s[0] + rng() * (s[1] - s[0])) * (0.8 + u * 0.6);
+    tr.push(at((rng() * 2 - 1) * x, y * k + u * 1.6, z[0] + (z[1] - z[0]) * u, rng() * 6.3, k, k * (0.85 + rng() * 0.6), k));
     tint.push(jitter(rng, colors[Math.floor(rng() * colors.length)], 0.06, 0.02));
   }
-  return many(boulder(rng, 1, 0.95, 1), matte(0xffffff, { rough: 0.95 }), tr, { tints: tint, cast: false, receive: false });
+  return many(crown, VC(), tr, { tints: tint, cast: false, receive: false });
+}
+/** 场子外头的野地：微微起伏，两种草色掺着。殿前那一块是石板，压下去不露出来。 */
+export function meadow(rng, { hallX = 1.2, color = 0x8f8a4e, color2 = 0xb08c4c, z = [-8, -60], w = 130 } = {}) {
+  const f = noise2(77), g = new THREE.PlaneGeometry(w, z[0] - z[1], 44, 20).rotateX(-Math.PI / 2).translate(0, 0, (z[0] + z[1]) / 2).toNonIndexed();
+  const p = g.attributes.position, c = new Float32Array(p.count * 3), a = hex(color), b = hex(color2), m = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const X = p.getX(i), Z = p.getZ(i), u = clamp01((z[0] - Z) / 40); const out = Math.max(clamp01((Math.abs(X - hallX) - 9) / 4), clamp01((-20 - Z) / 4)); p.setY(i, -0.32 + out * (0.15 + u * 1.9 * f(X * 0.09 + 5, Z * 0.09) + u * 0.4)); m.copy(a).lerp(b, f(X * 0.2, Z * 0.2)).multiplyScalar(0.8 + 0.4 * f(X * 0.7 + 9, Z * 0.7)); c.set([m.r, m.g, m.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.computeVertexNormals();
+  return solid(g, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { cast: false, receive: false });
 }
 /** 远处的竹竿：一根根细影子，越远越淡。 */
 export function stalks(rng, n, { x = 40, z = [-11, -28], h = 13, color = 0x3f6a5c } = {}) {

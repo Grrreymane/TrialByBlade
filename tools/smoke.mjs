@@ -30,6 +30,8 @@ const check = async (name, fn) => {
 const step = (p, sec) => p.evaluate((s) => window.__step(s, false), sec);
 /** 等场景切完（墨色一盖一掀）。 */
 const calm = async (p) => { await p.waitForTimeout(80); await p.waitForFunction(() => !window.__app.veiling, null, { timeout: 30000 }); await p.waitForTimeout(60); };
+/** 开场镜头落定。 */
+const landed = async (p) => { for (let i = 0; i < 30 && (await p.evaluate(() => window.__app.stage.flying)) > 0; i++) await step(p, 0.2); };
 const mode = (p) => p.evaluate(() => window.__app.fight.mode);
 const settle = async (p) => { for (let i = 0; i < 90 && (await mode(p)) === 'play'; i++) await step(p, 0.15); await step(p, 0.3); };
 const at = (p, c, y = 0.5) => p.evaluate(([cell, h]) => { const a = window.__app, V = a.view, q = a.stage.toScreen(V.world(V.pt(cell), h)); return [q.x, q.y]; }, [c, y]);
@@ -88,7 +90,7 @@ await check('打开那一刻：台上没有特效，镜头不晃，时间不倒�
 await check('首页：点出发，第一次玩先进教学', async () => {
   await p.click('.title .go');
   await calm(p);
-  await step(p, 0.4);
+  await landed(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'battle');
   assert.match(await p.textContent('.words'), /1、2、3/);
 });
@@ -108,9 +110,17 @@ await check('教学打完，回到路线图', async () => {
 await check('路线图：点一个能走的节点，开打', async () => {
   await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
   await calm(p);
-  await step(p, 0.6);
   assert.equal(await mode(p), 'plan');
   assert.equal(await p.evaluate(() => window.__app.view.fx.live.size), 0, '上一场的特效还留在场上');
+  // 镜头还在飞的时候碰一下：马上落定，不当成画线
+  await p.mouse.move(...(await at(p, 16)));
+  await p.mouse.down();
+  await p.mouse.move(...(await at(p, 18)), { steps: 4 });
+  await p.mouse.up();
+  assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 0);
+  await step(p, 0.3);
+  assert.equal(await p.evaluate(() => window.__app.stage.flying), 0);
+  await step(p, 0.3);
 });
 await check('敌人的说明牌：不压住自己，不跑出画面', async () => {
   const r = await tips(p);
@@ -197,7 +207,7 @@ await check('关掉再打开：接着打，还是那一局那一手', async () =
   assert.match(await p.textContent('.title .side'), /接着打/);
   await p.click('.title .go');
   await calm(p);
-  await step(p, 0.4);
+  await landed(p);
   assert.equal(JSON.stringify(await state(p)), saved);
 });
 await check('倒下：还有悔棋就能悔这一步，接着打', async () => {
@@ -246,7 +256,7 @@ await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出�
   assert.equal(await p.textContent('.purse .num'), '0'); // 没钱也要写着 0
   await p.click('.node.can', { force: true }); // 它一直在一鼓一鼓地动
   await calm(p);
-  await step(p, 0.6);
+  await landed(p);
   const t = await tips(p);
   assert.equal(t.bad, 0, JSON.stringify(t));
   const cell = await p.evaluate(() => { const a = window.__app, s = a.fight.s, B = a.view.B; return B.ring(s.hero.at, 1).find((c) => s.terr[c] === 0 && !s.foes.some((f) => f.at === c)); });

@@ -70,6 +70,10 @@ varying vec2 vUv;
 uniform sampler2D tMap; uniform sampler2D tBloom; uniform sampler2D tSoft; uniform sampler2D tAo;
 uniform float uBloom; uniform float uAo; uniform float uTilt; uniform vec2 uBand; uniform float uVig; uniform float uTime; uniform float uDrain; uniform float uGrain;
 uniform vec3 uLow; uniform vec3 uHigh; uniform float uSat; uniform float uContrast; uniform float uExposure; uniform vec4 uFlash; uniform vec3 uInk;
+uniform vec2 uPx; uniform vec4 uWave; uniform float uShift; uniform vec3 uRush;
+float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+float grey(vec2 o) { return dot(min(texture2D(tMap, vUv + o * uPx).rgb, vec3(1.5)), vec3(0.3, 0.6, 0.1)); }
 // 只压高光：0.76 以下原样，往上慢慢收，过亮的地方往白里去
 vec3 neutral(vec3 color) {
   float s = 0.76;
@@ -81,7 +85,28 @@ vec3 neutral(vec3 color) {
   return mix(color, vec3(p), 1.0 - 1.0 / (0.15 * (peak - p) + 1.0));
 }
 void main() {
-  vec3 c = texture2D(tMap, vUv).rgb;
+  float asp = uPx.y / uPx.x;
+  vec2 uv = vUv;
+  float shift = uShift;
+  if (uWave.w > 0.004) {
+    // 空气震开一圈：圈上的画面往外折一下
+    vec2 d = (vUv - uWave.xy) * vec2(asp, 1.0);
+    float l = length(d) + 1e-4, b = exp(-pow((l - uWave.z) / 0.05, 2.0)) * uWave.w;
+    uv -= d / l / vec2(asp, 1.0) * b * 0.034;
+    shift += b * 0.9;
+  }
+  vec3 c = texture2D(tMap, uv).rgb;
+  if (shift > 0.01) {
+    vec2 o = (vUv - 0.5) * shift * 0.011;
+    c = vec3(texture2D(tMap, uv + o).r, c.g, texture2D(tMap, uv - o).b);
+  }
+  if (uRush.z > 0.01) {
+    // 冲起来的时候，四周朝着人拉出一道道
+    vec2 d = uRush.xy - vUv;
+    float k = uRush.z * smoothstep(0.24, 0.95, length(d * vec2(asp, 1.0))) * 0.011, j = h(gl_FragCoord.xy);
+    for (int i = 0; i < 6; i++) c += texture2D(tMap, uv + d * (float(i) + j) * k).rgb;
+    c /= 7.0;
+  }
   if (uAo > 0.0) c *= mix(vec3(1.0), mix(vec3(0.16, 0.12, 0.16), vec3(1.0), texture2D(tAo, vUv).r), uAo);
   float t = smoothstep(0.0, 1.0, max(uBand.x - vUv.y, vUv.y - uBand.y) / 0.2) * uTilt;
   if (t > 0.0) c = mix(c, texture2D(tSoft, vUv).rgb, t);
@@ -94,8 +119,18 @@ void main() {
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVig * smoothstep(0.18, 0.78, dot(q, q) * 2.0);
   if (uDrain > 0.0) {
+    // 褪成水墨：四五层墨色、勾边、纸纹，只留朱砂那种红
     float g = dot(c, vec3(0.3, 0.6, 0.1));
-    vec3 ink = mix(uInk, vec3(0.97, 0.95, 0.9), smoothstep(0.03, 0.62, g));
+    vec2 px = gl_FragCoord.xy;
+    float paper = n(px * 0.35) * 0.5 + n(px * 0.9) * 0.3 + n(px * vec2(0.05, 0.4)) * 0.2;
+    float t = smoothstep(0.02, 0.5, g + (n(px * 0.02) - 0.5) * 0.05);
+    t = mix(t, floor(t * 4.0 + 0.5) / 4.0, 0.6);
+    float gx = grey(vec2(1.5, 0.0)) - grey(vec2(-1.5, 0.0)), gy = grey(vec2(0.0, 1.5)) - grey(vec2(0.0, -1.5));
+    t *= 1.0 - 0.85 * smoothstep(0.16, 0.6, sqrt(gx * gx + gy * gy) / (g + 0.2));
+    t = t * (0.93 + 0.07 * paper) * (1.0 - 0.75 * smoothstep(0.3, 0.85, dot(q, q) * 2.0 + (n(px * 0.012) - 0.5) * 0.35));
+    vec3 ink = mix(uInk, vec3(0.93, 0.89, 0.8), t);
+    float red = smoothstep(0.25, 0.13, max(c.g, c.b) / (c.r + 0.001)) * smoothstep(0.1, 0.3, c.r);
+    ink = mix(ink, vec3(0.86, 0.09, 0.03) * (0.55 + g), red);
     c = mix(c, ink, uDrain);
   }
   c = mix(c, uFlash.rgb, uFlash.a);
@@ -121,7 +156,8 @@ export class Post {
     this.soft = mk(SOFT, { tMap: null, uTexel: v2() });
     this.final = mk(FINAL, {
       tMap: null, tBloom: null, tSoft: null, tAo: null, uBloom: 0.5, uAo: 0, uTilt: 0, uBand: new THREE.Vector2(0.18, 0.8), uVig: 0.3, uTime: 0, uDrain: 0, uGrain: 0.018,
-      uLow: new THREE.Vector3(1, 1, 1), uHigh: new THREE.Vector3(1, 1, 1), uSat: 1.04, uContrast: 1.05, uExposure: 1, uFlash: new THREE.Vector4(1, 1, 1, 0), uInk: new THREE.Vector3(0.05, 0.045, 0.05),
+      uLow: new THREE.Vector3(1, 1, 1), uHigh: new THREE.Vector3(1, 1, 1), uSat: 1.04, uContrast: 1.05, uExposure: 1, uFlash: new THREE.Vector4(1, 1, 1, 0), uInk: new THREE.Vector3(0.035, 0.03, 0.036),
+      uPx: v2(), uWave: new THREE.Vector4(0.5, 0.5, 0, 0), uShift: 0, uRush: new THREE.Vector3(0.5, 0.5, 0),
     });
     this.u = this.final.uniforms;
     this.rts = [];
@@ -136,6 +172,7 @@ export class Post {
     };
     this.q = q;
     this.main = rt(w, h, { depthBuffer: true, samples: q.msaa });
+    this.u.uPx.value.set(1 / this.main.width, 1 / this.main.height);
     if (q.ao) {
       this.main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
       this.aoA = rt(w / 2, h / 2, { type: THREE.UnsignedByteType });

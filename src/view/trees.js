@@ -86,7 +86,7 @@ export function tree(rng, { h = 3.4, r = 1.8, leaf = [0xb8502a, 0xcf7432, 0xa540
   const n = V(), o = V(), dir = V(), out = V();
   for (const b of blobs) {
     const tone = leaf[Math.floor(rng() * leaf.length)];
-    core.push([new THREE.IcosahedronGeometry(b.s * 0.64, 1).scale(1, 0.7, 1), jitter(rng, tone, 0.02).multiplyScalar(0.24), { at: b.c.toArray(), kind: 'plain' }]);
+    core.push([new THREE.IcosahedronGeometry(b.s * 0.62, 1).scale(1, 0.7, 1), jitter(rng, tone, 0.02).multiplyScalar(0.34), { at: b.c.toArray(), kind: 'plain' }]);
     const count = Math.round(leaves * RICH.value * (0.6 + b.s / r));
     for (let k = 0; k < count; k++) {
       const v = 1 - 1.75 * rng(), a = rng() * 6.283, w = Math.sqrt(Math.max(0, 1 - v * v));

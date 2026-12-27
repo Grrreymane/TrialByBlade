@@ -386,6 +386,8 @@ export class Actor {
   async fall(dir, k = 1) {
     if (this.gone) return;
     this.gone = true;
+    this.unbrand?.();
+    this.unbrand = null;
     const C = this.view.clock, fx = this.view.fx;
     this.ring(null);
     if (this.halo) this.halo.visible = false;
@@ -435,9 +437,8 @@ export class Actor {
       }
     }
     if (this.flash > 0 || this.lit) {
-      this.flash = Math.max(0, this.flash - dt * 6);
-      const v = this.flash * 0.85;
-      if (this.fig) this.fig.setFlash(v, 0xffffff);
+      this.flash = Math.max(0, this.flash - dt * 8);
+      if (this.fig) this.fig.setFlash(this.flash * this.flash * 0.75, 0xfff1d8);
       this.lit = this.flash > 0;
     }
     // 站着不动的人隔两帧才更新一次骨架，人多的时候省一半

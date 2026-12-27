@@ -35,9 +35,12 @@ export class Stage {
     this.scene.add(this.board);
     this.post = new Post(r);
     this.time = 0;
+    this.still = matchMedia('(prefers-reduced-motion: reduce)').matches; // 系统里设了“减少动态效果”：镜头不飞
     this.scale = 1; // 时间快慢
     this.hold = 0; // 顿帧
     this.trauma = 0;
+    this.ripple = { x: 0.5, y: 0.5, r: 0, k: 0 }; // 空气震开的那一圈
+    this.dash = { at: new THREE.Vector3(), k: 0, want: 0 }; // 冲刺时四周拉出的线
     this.focus = { on: 0, want: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), zoom: 1.3 };
     this.fit = { dist: 30, target: new THREE.Vector3() };
     this.pitch = 50;
@@ -89,6 +92,8 @@ export class Stage {
     u.uExposure.value = m.exposure ?? 1;
     AIR.far.value.set(m.farTint ?? 0xffffff);
     AIR.beam.value = m.beam ?? 1;
+    AIR.dust.value.set(m.dustTint ?? 0xffffff);
+    AIR.grade.value.set(m.contrast ?? 1.05, m.sat ?? 1.04, m.exposure ?? 1);
     ART_SELF.value = m.self ?? 0.2;
     this.resize();
   }
@@ -171,6 +176,26 @@ export class Stage {
   push(at, zoom = 1.3) { this.focus.to.copy(at); this.focus.zoom = zoom; if (this.focus.on < 0.05) this.focus.at.copy(at); this.focus.want = 1; }
   pull() { this.focus.want = 0; }
 
+  /** 空气震开一圈。at：棋盘坐标。 */
+  wave(at, k = 1) {
+    const p = this.toScreen(this.board.localToWorld(_v.set(at.x, at.y ?? 0.6, at.z)), {});
+    Object.assign(this.ripple, { x: p.x / this.w, y: 1 - p.y / this.h, r: 0.015, k });
+  }
+  /** 冲起来：四周朝着 at（世界坐标）拉线。k 0 就停。 */
+  rush(k, at) { this.dash.want = this.still ? 0 : k; if (at) this.dash.at.copy(at); }
+
+  /**
+   * 特写：{target, dist, pitch, yaw, fov, rate 多快到位, sway 慢慢晃几度}；给 null 就收回来（rate 多快收）。
+   * 盖在平时的机位上面，人和规则都不受影响。
+   */
+  act(shot, rate = 5) { this.shot = this.still ? null : shot; this.easeOut = rate; }
+  /** 开场：从 from 那个机位落到棋盘上方，sec 秒。 */
+  fly(from, sec = 1.4) { if (!this.still) this.entry = { from: { fov: FOV, yaw: 0, ...from }, sec, t: 0 }; }
+  /** 玩家等不及：马上落定。 */
+  land() { if (this.entry) this.entry.t = Math.max(this.entry.t, this.entry.sec - 0.12); }
+  /** 还有几秒落定。 */
+  get flying() { return this.entry ? this.entry.sec - this.entry.t : 0; }
+
   toScreen(v, out = {}) {
     const p = _v.copy(v).project(this.camera);
     out.x = (p.x * 0.5 + 0.5) * this.w;
@@ -199,27 +224,47 @@ export class Stage {
     F.at.lerp(F.to, 1 - Math.exp(-7 * real));
     const z = 1 + (F.zoom - 1) * F.on;
     // 平时框住整块棋盘；过场（首页、客栈、奇遇）用 cine 给的机位，两者之间滑过去
-    const G = this.cine ?? { target: this.fit.target, dist: this.fit.dist, pitch: this.pitch, yaw: 0, fov: FOV };
+    const G = this.shot ?? this.cine ?? { target: this.fit.target, dist: this.fit.dist, pitch: this.pitch, yaw: 0, fov: FOV };
     const K = this.cur ?? (this.cur = { target: G.target.clone(), dist: G.dist, pitch: G.pitch, yaw: G.yaw ?? 0, fov: G.fov ?? FOV });
-    const g = this.jump ? 1 : 1 - Math.exp(-real * 5);
+    const g = this.jump ? 1 : 1 - Math.exp(-real * (this.shot?.rate ?? this.easeOut ?? 5));
     this.jump = false;
     K.target.lerp(G.target, g);
     K.dist += (G.dist - K.dist) * g;
     K.pitch += (G.pitch - K.pitch) * g;
     K.yaw += ((G.yaw ?? 0) - K.yaw) * g;
     K.fov += ((G.fov ?? FOV) - K.fov) * g;
-    this.camera.fov = K.fov;
-    if (this.scene.fog && this.mood) {
-      this.scene.fog.near = K.dist + (this.mood.near ?? 6);
-      this.scene.fog.far = K.dist + (this.mood.far ?? 40);
+    if (!this.shot && this.easeOut !== 5 && Math.abs(K.dist - G.dist) < 0.05) this.easeOut = 5;
+    let { dist, pitch, yaw, fov } = K;
+    const T = _t.copy(K.target);
+    if (this.entry) {
+      const E = this.entry, u = Math.min(1, (E.t += real) / E.sec), e = u * u * u * (u * (u * 6 - 15) + 10), mix = (a, b) => a + (b - a) * e;
+      dist = mix(E.from.dist, dist); pitch = mix(E.from.pitch, pitch); yaw = mix(E.from.yaw, yaw); fov = mix(E.from.fov, fov);
+      T.lerpVectors(E.from.target, T, e);
+      if (u >= 1) this.entry = null;
     }
-    const t = _t.copy(K.target).lerp(F.at, F.on * 0.62);
+    if (G.sway) { yaw += Math.sin(this.time * 0.23) * G.sway; pitch += Math.sin(this.time * 0.17 + 1) * G.sway * 0.25; }
+    this.camera.fov = fov;
+    if (this.scene.fog && this.mood) {
+      this.scene.fog.near = dist + (this.mood.near ?? 6);
+      this.scene.fog.far = dist + (this.mood.far ?? 40);
+    }
+    const t = T.lerp(F.at, F.on * 0.62);
     this.trauma = Math.max(0, this.trauma - real * 2.1);
     const k = this.trauma * this.trauma;
     const n = this.shakeT = (this.shakeT ?? 0) + real * 38;
     t.x += (Math.sin(n * 1.1) + Math.sin(n * 2.3)) * 0.14 * k;
     t.z += (Math.cos(n * 1.4) + Math.sin(n * 1.9)) * 0.14 * k;
-    this.place(t, K.dist / z, Math.sin(n * 0.9) * 0.012 * k, K.pitch, K.yaw);
+    this.place(t, dist / z, Math.sin(n * 0.9) * 0.012 * k, pitch, yaw);
+    if (this.q.post) {
+      const u = this.post.u, R = this.ripple, D = this.dash;
+      R.r += real * 1.5;
+      R.k = R.k > 0.01 ? R.k * Math.exp(-real * 5) : 0;
+      u.uWave.value.set(R.x, R.y, R.r, R.k);
+      D.k = damp(D.k, D.want, D.want > D.k ? 14 : 7, real);
+      const p = this.toScreen(D.at, _o);
+      u.uRush.value.set(p.x / this.w, 1 - p.y / this.h, D.k < 0.01 ? 0 : D.k);
+      u.uShift.value = k * 1.1 + D.k * 0.25;
+    }
     return dt;
   }
 
@@ -229,4 +274,4 @@ export class Stage {
     else this.renderer.render(this.scene, this.camera);
   }
 }
-const _v = new THREE.Vector3(), _t = new THREE.Vector3();
+const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _o = {};

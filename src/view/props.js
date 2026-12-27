@@ -228,7 +228,7 @@ export function rail(rng, len, { stone = 0xa3aebb, snow = 0xf2f6fb, gap = 2.1 } 
     if (snow !== null) p.push([new THREE.IcosahedronGeometry(0.18, 1).scale(1.05, 0.6, 1.05), snow, { at: [x, 1.42, 0], kind: 'snow' }], [block(0.47, 0.07, 0.47, 0.03), snow, { at: [x, 1.13, 0], kind: 'snow' }]);
     if (x + gap <= len / 2) {
       p.push([block(gap - 0.3, 0.14, 0.17, 0.03), jitter(rng, stone, 0.03), { at: [x + gap / 2, 0.8, 0] }], [block(gap - 0.3, 0.34, 0.11, 0.02), jitter(rng, stone, 0.03).multiplyScalar(0.92), { at: [x + gap / 2, 0.36, 0] }]);
-      for (const q of [-0.45, 0, 0.45]) p.push([block(0.09, 0.24, 0.13, 0.02), jitter(rng, stone, 0.03), { at: [x + gap / 2 + q, 0.64, 0] }]);
+      for (const q of [-0.45, 0, 0.45]) p.push([block(0.09, 0.24, 0.13, 0.01), jitter(rng, stone, 0.03), { at: [x + gap / 2 + q, 0.64, 0] }]);
       if (snow !== null) p.push([block(gap - 0.32, 0.075, 0.24, 0.035), snow, { at: [x + gap / 2, 0.9, 0], kind: 'snow' }]);
     }
   }

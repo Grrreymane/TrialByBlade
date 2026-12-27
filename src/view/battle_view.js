@@ -4,6 +4,7 @@ import { Clock, ease } from './clock.js';
 import { Fx } from './fx.js';
 import { Actor, lootMesh } from './actor.js';
 import { Trail, heat } from './trail.js';
+import { ghostMaterial, aimInk } from './brush.js';
 import { buildGround, Marks } from './ground.js';
 import { buildScene } from './scenes.js';
 import { waterMaterial } from './props.js';
@@ -14,6 +15,7 @@ import { board } from '../game/hex.js';
 import { ROCK, PIT, dangerMap, incoming, threatens, foeById } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
 
+const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 const RED = 0xb23a28, CYAN = 0x8fe6de, AMBER = 0xe8922e;
 const lerp = (a, b, u) => a + (b - a) * u;
 
@@ -88,9 +90,10 @@ export class BattleView {
     this.hero.place(s.hero.at).faceDir(0, true);
     this.hero.ring(CYAN);
     this.stage.board.add(this.hero.root);
+    if (this.hero.fig.style !== 'bow') this.hero.ribbon = this.fx.ribbon(heat(0));
     this.ghosts = [0, 1, 2, 3].map(() => {
       const f = make(s.hero.kind);
-      const m = new THREE.MeshBasicMaterial({ color: 0x9fe9e2, transparent: true, opacity: 0, depthWrite: false, fog: false });
+      const m = ghostMaterial();
       f.root.traverse((o) => { if (o.isMesh) { o.material = m; o.castShadow = false; o.renderOrder = 4; } else if (o.isLine) o.visible = false; });
       f.root.visible = false;
       this.stage.board.add(f.root);
@@ -100,6 +103,11 @@ export class BattleView {
     for (const it of s.items) this.item(it);
     this.s = s;
     this.idle(s);
+  }
+  /** 开打前的那一眼：贴着地从主角身边掠过去，再升到棋盘上方。 */
+  arrive(sec = 1.6) {
+    const port = this.stage.portrait;
+    this.stage.fly({ target: new THREE.Vector3(port ? 0 : -0.4, port ? 2.3 : 1.9, 0), dist: port ? 18 : 12.5, pitch: port ? 6 : 4, yaw: port ? 9 : 14, fov: 36 }, sec);
   }
   lily(rng, at) {
     const g = new THREE.Group();
@@ -130,6 +138,9 @@ export class BattleView {
     this.aim([]);
     this.stage.pull();
     this.stage.scale = 1;
+    this.stage.act(null);
+    this.stage.entry = null;
+    this.stage.rush(0);
     this.stage.post.u.uDrain.value = 0;
     this.stage.renderer.domElement.style.filter = '';
   }
@@ -195,7 +206,7 @@ export class BattleView {
     for (const a of this.actors.values()) a.update(dt, real);
     for (const g of this.ghosts ?? []) if (g.f.root.visible) {
       g.t -= dt;
-      g.m.opacity = Math.max(0, g.t / 0.26) * 0.42;
+      g.m.opacity = Math.max(0, g.t / 0.3) ** 1.5 * 0.85;
       if (g.t <= 0) g.f.root.visible = false;
     }
     const side = this.stage.portrait;
@@ -209,7 +220,30 @@ export class BattleView {
       o.m.scale.setScalar(o.m.scale.x + (k - o.m.scale.x) * Math.min(1, dt * 12));
     }
     this.marks?.update(real, this.stage.time);
-    for (const a of this.aims) a.material.opacity = 0.55 + 0.3 * Math.sin(this.stage.time * 9);
+    this.blades(dt);
+  }
+
+  /** 兵器划过去的光：越快越亮。谁身上带着拖尾就喂谁。 */
+  blades(dt) {
+    if (dt < 1e-4) return;
+    for (const a of [this.hero, ...this.actors.values()]) {
+      const r = a?.ribbon;
+      if (!r || !a.fig || !a.root.visible) continue;
+      a.fig.weaponPoints(_t, _b);
+      this.stage.board.worldToLocal(_t);
+      this.stage.board.worldToLocal(_b);
+      _b.lerp(_t, a.fig.style === 'spear' ? 0.62 : 0.22);
+      const v = a.lastTip ? a.lastTip.distanceTo(_t) / dt : 0;
+      (a.lastTip ??= new THREE.Vector3()).copy(_t);
+      r.feed(_b, _t, Math.min(1, Math.max(0, (v - 5) / 11)));
+    }
+  }
+  /** 给他的兵器带上拖尾，sec 秒以后收掉。 */
+  trace(a, color, sec) {
+    if (!a.fig || a.fig.style === 'bow' || a.ribbon) return;
+    a.ribbon = this.fx.ribbon(color);
+    a.lastTip = null;
+    this.clock.wait(sec).then(() => { this.fx.unribbon(a.ribbon); a.ribbon = null; });
   }
 
   // ---------- 标记 ----------
@@ -247,7 +281,7 @@ export class BattleView {
       if (c === end) M.set(c, hits ? { fill: RED, fa: 0.5, line: 0xff6a4a, la: 1, width: 0.09, beat: 1 } : { fill: CYAN, fa: 0.4, line: 0xd8fffa, la: 1, width: 0.09 });
       else if (on.has(c)) M.set(c, { fill: CYAN, fa: 0.2, line: CYAN, la: 0.55, width: 0.045 });
       else if (mk) M.set(c, { fill: AMBER, fa: 0.36, line: 0xffb84a, la: 0.95, width: 0.07, inset: 0.12, beat: 0.8, hatch: d > mk.dmg ? 1 : 0 });
-      else if (d) M.set(c, { fill: RED, fa: Math.min(0.5, 0.2 + d * 0.09), hatch: 1, line: RED, la: 0.45, width: 0.045 });
+      else if (d) M.set(c, { fill: RED, fa: Math.min(0.56, 0.27 + d * 0.09), hatch: 1, line: 0xc8351f, la: 0.72, width: 0.05 });
       else if (hopSet.has(c)) M.set(c, { fill: CYAN, fa: 0.07, line: CYAN, la: 0.5, width: 0.035, inset: 0.16 });
       else M.set(c);
     }
@@ -258,7 +292,7 @@ export class BattleView {
     while (this.aims.length > list.length) this.fx.give('aim', this.aims.pop());
     while (this.aims.length < list.length) {
       this.aims.push(this.fx.take('aim', () => {
-        const m = new THREE.Mesh(this.fx.geo.cut, new THREE.MeshBasicMaterial({ color: 0xff5a38, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+        const m = new THREE.Mesh(this.fx.geo.cut, aimInk());
         m.renderOrder = 6;
         m.rotation.order = 'YXZ';
         return m;
@@ -268,7 +302,7 @@ export class BattleView {
       const A = this.pt(a), Z = this.pt(b), m = this.aims[i];
       m.position.set((A.x + Z.x) / 2, 0.09, (A.z + Z.z) / 2);
       m.rotation.set(-Math.PI / 2, 0, Math.atan2(-(Z.z - A.z), Z.x - A.x));
-      m.scale.set(Math.hypot(Z.x - A.x, Z.z - A.z) * 0.42, 0.11, 1);
+      m.scale.set(Math.hypot(Z.x - A.x, Z.z - A.z) * 0.4, 0.34, 1);
     });
   }
 
@@ -320,7 +354,7 @@ export class BattleView {
   ghost() {
     const H = this.hero;
     const g = this.ghosts.reduce((a, b) => (a.t <= b.t ? a : b));
-    g.t = 0.26;
+    g.t = 0.3;
     g.f.root.visible = true;
     g.f.root.position.copy(H.pos);
     g.f.root.rotation.y = H.yaw;
@@ -372,15 +406,15 @@ export class BattleView {
           // 狐狸人在远处：镜头往中箭的那群人那边让
           const mid = { x: H.pos.x, z: H.pos.z };
           if (before.hero.kind === 'fox') { const hit = [...this.actors.values()].filter((a) => a.badge && !a.badge.s.visible); if (hit.length) { mid.x = lerp(mid.x, hit.reduce((q, a) => q + a.pos.x, 0) / hit.length, 0.7); mid.z = lerp(mid.z, hit.reduce((q, a) => q + a.pos.z, 0) / hit.length, 0.7); } }
-          S.push(this.world(mid), before.hero.kind === 'fox' ? 1.25 : n >= 5 ? 1.5 : 1.3);
-          this.drain(n >= 5 ? 0.9 : 0.55, 0.12);
+          this.still(mid, n, before.hero.kind === 'fox');
+          this.drain(n >= 5 ? 1 : 0.8, 0.1);
           this.sound.hush();
         }
-        await C.wait(big ? 0.3 + Math.min(0.16, n * 0.016) : 0.1);
+        await C.wait(big ? 0.34 + Math.min(0.26, n * 0.026) : 0.1);
         H.anim.hold(SHEATH[H.fig.style], big ? 0.12 : 0.1);
         await C.wait(big ? 0.12 : 0.05);
         this.sound.sheath(n);
-        if (big) { S.shake(0.16 + n * 0.02); this.drain(0, 0.14); }
+        if (big) { S.wave(H.pos, 0.5 + Math.min(0.6, n * 0.06)); S.shake(0.16 + n * 0.02); this.drain(0, 0.16); S.act(null, n >= 5 ? 3.4 : 5); }
       }
       if (n >= 3) this.hooks.shout?.(n);
       await this.burst(pend, n);
@@ -390,6 +424,17 @@ export class BattleView {
       if (under) this.gather();
     } else if (after.length) await this.burst(after, 0, true);
     this.busy = false;
+  }
+  /** 收势那半拍的机位：连得多就压低下来，绕着人慢慢转，身后是山门和天。 */
+  still(at, n, far) {
+    const S = this.stage, p = this.world(at, 0);
+    if (n < 5) { S.push(this.world(at), far ? 1.25 : 1.3); return; }
+    S.pull();
+    // 人在左边就从右边看过去，画面里留得下身后那群人
+    const side = p.x > 0 ? -1 : 1, port = S.portrait;
+    const shot = { target: p.setY(far ? 0.7 : 0.95), dist: (far ? 17 : 11.5) * (port ? 1.5 : 1), pitch: far ? 26 : 17, yaw: side * 26, fov: 30, rate: 11 };
+    S.act(shot);
+    this.clock.run(0.9, (u) => { shot.yaw = side * (26 - 13 * u); shot.pitch = (far ? 26 : 17) - 4 * u; });
   }
   part(foe) {
     const H = this.hero, c = this.pt(H.cell), k = H.wantYaw;
@@ -412,7 +457,8 @@ export class BattleView {
     H.turning = 40;
     let done = 0;
     const burn = () => { done++; const from = (done - 1) / steps, to = done / steps; return (u) => this.trail.burn(lerp(from, to, u) * 0.98); };
-    if (steps > 2) S.push(this.world(this.pt(run[0].to ?? H.cell)), 1.16);
+    if (steps > 2) { S.push(this.world(this.pt(run[0].to ?? H.cell)), 1.16); S.rush(Math.min(1, 0.3 + steps * 0.07), this.world(H.pos)); }
+    fx.puff(H.pos, { n: 7, s: 0.17, speed: 2.6, a: 0.6 });
     if (kind === 'tiger') {
       // 起手：压低一沉
       H.anim.run(0.05);
@@ -428,7 +474,7 @@ export class BattleView {
         const b2 = burn();
         this.ghost();
         S.focus.to.lerp(this.world(b), 0.5);
-        await C.run(sec, (u) => { H.at(lerp(a.x, b.x, u), lerp(a.z, b.z, u)); H.anim.advance(0.3); b2(u); });
+        await C.run(sec, (u) => { H.at(lerp(a.x, b.x, u), lerp(a.z, b.z, u)); H.anim.advance(0.3); b2(u); S.dash.at.copy(this.world(H.pos)); });
         H.cell = e.to;
         if (foe && !foe.gone) this.touch(foe, yaw);
       }
@@ -450,7 +496,7 @@ export class BattleView {
         } else if (e.t === 'follow') {
           const a = this.pt(e.from), b = this.pt(e.to);
           const b2 = burn();
-          await C.run(0.055, (u) => { H.at(lerp(a.x, b.x, 0.4 + u * 0.6), lerp(a.z, b.z, 0.4 + u * 0.6)); b2(u); });
+          await C.run(0.055, (u) => { H.at(lerp(a.x, b.x, 0.4 + u * 0.6), lerp(a.z, b.z, 0.4 + u * 0.6)); b2(u); S.dash.at.copy(this.world(H.pos)); });
           H.cell = e.to;
         } else if (e.t === 'cut' && e.main) {
           const foe = this.actors.get(e.foe);
@@ -468,6 +514,7 @@ export class BattleView {
       }
     }
     this.trail.clear();
+    S.rush(0);
     H.turning = 14;
   }
 
@@ -476,8 +523,14 @@ export class BattleView {
     this.n++;
     foe.struck();
     if (foe.badge) foe.badge.s.visible = false;
-    this.fx.cut(foe.pos, yaw, { len: 1.45 + Math.min(0.7, this.n * 0.07), w: 0.12 + Math.min(0.12, this.n * 0.012), color: heat(this.n).getHex(), tilt: this.n % 2 ? 0.35 : -0.35 });
-    this.fx.sparks(foe.pos, { n: 5, color: heat(this.n).getHex(), dir: { x: Math.cos(yaw), z: -Math.sin(yaw) }, speed: 6 });
+    const color = heat(this.n).getHex(), tilt = this.n % 2 ? 0.42 : -0.38;
+    this.fx.cut(foe.pos, yaw, { len: 1.5 + Math.min(0.7, this.n * 0.07), w: 0.12 + Math.min(0.12, this.n * 0.012), color, tilt });
+    this.fx.glint(foe.pos, { color, s: 1.1 + Math.min(0.8, this.n * 0.1) });
+    this.fx.sparks(foe.pos, { n: 6 + Math.min(8, this.n), color, dir: { x: Math.cos(yaw), z: -Math.sin(yaw) }, speed: 7 });
+    this.fx.scars.add(0, foe.pos.x, foe.pos.z, { yaw: yaw + tilt * 0.5, len: 1.9, wid: 0.2 + Math.min(0.14, this.n * 0.014), sec: 7, color });
+    foe.unbrand?.();
+    foe.unbrand = foe.fig ? this.fx.brand(foe.pos, yaw, -tilt, foe.tall * 0.55) : null;
+    this.hero.ribbon?.color.set(color);
     this.stage.freeze(0.022 + Math.min(0.02, this.n * 0.002));
     this.stage.shake(0.07);
     this.sound.cut(this.n);
@@ -558,6 +611,8 @@ export class BattleView {
             fx.pop(a.pos, String(e.dmg), { k: size * (heavy ? 1.25 : 1), color: e.main || heavy || e.src ? color : '#fff6e2', y: a.tall * 0.86 });
           }
           if (e.weak) fx.pop(a.pos, '破绽', { k: 0.8, color: '#ffd257', y: a.tall + 0.5, rise: 0.4 });
+          a.unbrand?.();
+          a.unbrand = null;
           if (e.main) this.sound.fall(k, main);
           else this.sound.hit();
           if (!e.kill) {
@@ -604,7 +659,7 @@ export class BattleView {
           for (let q = 1; q < e.path.length; q++) {
             const p0 = this.pt(e.path[q - 1]), p1 = this.pt(e.path[q]);
             const g = this.ghosts[q % 4];
-            g.t = 0.26; g.f.root.visible = true; g.f.root.position.set(p1.x, 0, p1.z); g.f.root.rotation.y = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
+            g.t = 0.3; g.f.root.visible = true; g.f.root.position.set(p1.x, 0, p1.z); g.f.root.rotation.y = Math.atan2(-(p1.z - p0.z), p1.x - p0.x);
             g.f.setPose(this.hero.anim._shown, 0); g.m.color.set(0xb79af0);
             fx.cut(p1, g.f.root.rotation.y, { color: 0xc9b0ff, w: 0.08 });
             await C.wait(0.035);
@@ -769,6 +824,7 @@ export class BattleView {
       await fx.shoot(from, to, { sec: 0.12 });
     } else {
       const clip = st === 'spear' ? 'thrust' : a.type === 'tou' || a.type === 'jia' ? 'heavy' : 'slash';
+      this.trace(a, 0xffb48a, 0.5);
       const t = a.anim.play(clip, { startAt: -0.2, speed: 1.35, fade: 0.06 });
       const x0 = from.x, z0 = from.z, dx = to.x - x0, dz = to.z - z0, l = Math.hypot(dx, dz) || 1;
       const lunge = st === 'spear' ? 0.35 : 0.55;
@@ -796,7 +852,7 @@ export class BattleView {
         await C.wait(0.12);
         this.sound.smash();
         S.shake(0.6);
-        if (a) { fx.ring(a.pos, { r: 2.6, color: 0xffd9b0, sec: 0.4 }); fx.puff(a.pos, { n: 14, s: 0.24, speed: 4 }); }
+        if (a) { fx.ring(a.pos, { r: 2.6, color: 0xffd9b0, sec: 0.4 }); fx.puff(a.pos, { n: 14, s: 0.24, speed: 4 }); fx.scars.add(3, a.pos.x, a.pos.z, { yaw: Math.random() * 6.283, len: 3.6, sec: 11 }); S.wave(a.pos, 0.8); }
         for (const c of cells) fx.chips(this.pt(c), { n: 4, color: [0x8b7d74, 0xa3928b], y: 0.1, up: 4 });
         await C.wait(0.08);
       } else if (kind === 'bomb') {
@@ -898,8 +954,13 @@ export class BattleView {
       a.anim.run(0.08);
       C.wait(Math.random() * 0.25).then(() => C.run(0.7, (u) => { a.at(x0 + (dx / l) * u * 6, z0 + (dz / l) * u * 6); a.anim.advance(0.12); if (u > 0.55) a.fig.setOpacity(1 - (u - 0.55) / 0.45); })).then(() => this.drop(a));
     }
-    this.stage.push(this.world(this.hero.pos), 1.5);
-    this.hero.anim.hold(SHEATH[this.hero.fig.style], 0.2);
-    await C.wait(1.0);
+    // 收刀：镜头落下来，主角站在自己打完的场子里
+    const S = this.stage, p = this.world(this.hero.pos, 0), port = S.portrait;
+    const shot = { target: p.setY(port ? 1.6 : 1.5), dist: port ? 16 : 11, pitch: 7, yaw: p.x > 0 ? -16 : 16, fov: 34, rate: 2.6, sway: 1.2 };
+    S.pull();
+    S.act(shot);
+    this.hero.face(-Math.PI / 2 + (port ? -Math.PI / 2 : 0) + (p.x > 0 ? 0.35 : -0.35));
+    this.hero.anim.hold(SHEATH[this.hero.fig.style], 0.3);
+    await C.wait(1.5);
   }
 }

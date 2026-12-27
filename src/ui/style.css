@@ -137,6 +137,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
 
 /* ---------- 首页 ---------- */
+.title::before { content: ''; position: absolute; inset: 0; background: radial-gradient(52% 74% at 6% 6%, rgba(40, 20, 28, .56), rgba(40, 20, 28, .3) 45%, transparent 78%); pointer-events: none; }
 .title .brand { position: absolute; left: 6vw; top: 9vh; }
 .title .brand h1 { font-family: LjTitle; font-size: clamp(84px, 15vh, 150px); line-height: 1; color: #fff4dc; text-shadow: 0 5px 0 rgba(58, 32, 24, .75), 0 0 40px rgba(58, 32, 24, .55); letter-spacing: .04em; }
 .title .brand p { font-size: 21px; letter-spacing: .3em; margin-top: 10px; color: #fff0d4; text-shadow: 0 2px 6px rgba(40, 24, 18, .9); }
@@ -218,6 +219,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 .words { position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); padding: 11px 26px; background: var(--panel); clip-path: var(--cut-s); font-size: 22px; opacity: 0; transition: opacity .25s; white-space: nowrap; pointer-events: none; color: #fff0d0; } .words.on { opacity: 1; } .hud.play ~ .words { opacity: 0; }
 
 @media (max-aspect-ratio: 95/100) {
+  .title::before { background: linear-gradient(rgba(40, 20, 28, .5), rgba(40, 20, 28, .26) 26%, transparent 44%); }
   .title .brand { left: 0; right: 0; top: 11vh; text-align: center; } .title .brand h1 { font-size: 27vw; } .title .brand p { font-size: 18px; }
   .title .side { left: 18px; right: 18px; width: auto; bottom: calc(22px + env(safe-area-inset-bottom)); }
   .map { padding: 0; } .scroll { width: 100%; height: 100%; clip-path: none; padding: calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); }

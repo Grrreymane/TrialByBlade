@@ -27,6 +27,7 @@ export class Fight {
     this.past = [];
     this.undoLeft = opts.undo ?? 0;
     this.view.load(s, opts.scene, opts.seed);
+    this.view.arrive(opts.boss?.title ? 2.1 : 1.6);
     this.hud.setup(s, opts.arts ?? {}, opts.boss);
     this.hud.show(true);
     this.ready();
@@ -57,7 +58,7 @@ export class Fight {
       if (this.mode !== 'plan' || this.cmd.length) return;
       this.peek(f.at);
       this.introT = setTimeout(() => this.hud.foe(null), 3600);
-    }, 500);
+    }, 500 + this.stage.flying * 1000);
   }
   hint() { return { c: this.c, undo: this.undoLeft && this.past.length ? this.undoLeft : 0, ult: this.ultOn, play: this.mode !== 'plan' }; }
   sync() { if (this.s) this.hud.sync(this.s, this.hint()); }
@@ -87,6 +88,7 @@ export class Fight {
   }
 
   press(e) {
+    if (this.stage.flying) { this.stage.land(); return; } // 镜头还没落定：点一下就落
     if (this.mode === 'play') { this.view.clock.rate = 3.2; this.hud.el.classList.add('hurry'); return; }
     if (this.mode !== 'plan' || (e.button ?? 0) > 0) return;
     this.sound.wake();
@@ -323,7 +325,7 @@ export class Fight {
     this.mode = 'over';
     this.sync();
     this.view.clock.rate = 1;
-    if (this.s.over === 'win') { this.sound.win(); await this.view.rout(); }
+    if (this.s.over === 'win') { this.sound.win(); this.hud.show(false); await this.view.rout(); }
     this.opts.onEnd(this.s, this.undoLeft);
   }
   /** 输了还能悔一步：回到上一手。 */
