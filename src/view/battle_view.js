@@ -20,6 +20,7 @@ const _t = new THREE.Vector3(), _b = new THREE.Vector3();
 const RED = 0xb23a28, CYAN = 0x8fe6de; // 红：停在这会挨打。青：你
 const GOLD = 0xf0b93a; // 金：这一笔震得到
 const AMBER = 0xe8922e, VIOLET = 0x8a5cd0; // 虚实两招：一招橙、一招紫，斜纹也朝两边，只有一招是真的
+const CLOSE = 8; // 一笔斩这么多个，收势时镜头压到人身边，画面褪成水墨
 const lerp = (a, b, u) => a + (b - a) * u;
 
 const STRAND = {
@@ -482,15 +483,16 @@ export class BattleView {
           fx.sweep();
           this.shown = this.pow;
           H.level(this.pow, this.from);
+          if (n >= CLOSE && H.badge) H.badge.s.visible = false; // 特写里右上角已经写着，头上这块先摘下来
           this.still(mid, n, fox);
-          this.drain(n >= 8 ? 1 : 0.75, 0.1);
+          this.drain(n >= CLOSE ? 1 : 0.75, 0.1);
           this.sound.hush();
         }
         await C.wait(big ? 0.3 + Math.min(0.26, n * 0.022) : 0.08);
         H.anim.hold(SHEATH[H.fig.style], big ? 0.12 : 0.1);
         await C.wait(big ? 0.12 : 0.05);
         this.sound.sheath(n);
-        if (big) { S.wave(H.pos, 0.5 + Math.min(0.6, n * 0.05)); S.shake(0.16 + Math.min(0.24, n * 0.02)); this.drain(0, 0.16); S.act(null, n >= 8 ? 3.4 : 5); }
+        if (big) { S.wave(H.pos, 0.5 + Math.min(0.6, n * 0.05)); S.shake(0.16 + Math.min(0.24, n * 0.02)); this.drain(0, 0.16); S.act(null, n >= CLOSE ? 3.4 : 5); if (H.badge) H.badge.s.visible = true; }
       }
       if (n >= 4) this.hooks.shout?.(n, this.pow);
       await this.burst(pend, n);
@@ -509,7 +511,7 @@ export class BattleView {
   /** 收势那半拍的机位：连得多就压低下来，绕着人慢慢转，身后是山门和天。 */
   still(at, n, far) {
     const S = this.stage, p = this.world(at, 0);
-    if (n < 8) { S.push(this.world(at), far ? 1.25 : 1.3); return; }
+    if (n < CLOSE) { S.push(this.world(at), far ? 1.25 : 1.3); return; }
     S.pull();
     // 让主角在前、倒霉的那群在后：镜头落在“从那群人指向主角”的方向上，但不绕到场子背面去（那边没有景）
     const hit = [...this.actors.values()].filter((a) => a.unbrand && !a.gone), mid = p.clone();
