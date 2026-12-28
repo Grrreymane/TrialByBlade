@@ -13,7 +13,12 @@ export function load() {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s?.v === 1) {
       const out = { ...fresh(), ...s, set: { ...fresh().set, ...s.set } };
-      if (!s.meta && s.guide) out.meta.got.push('wolf', 'fox'); // 早就在玩的人：三个主角都还是他的
+      if (!s.meta && s.guide) {
+        // 没有江湖谱的老存档：三个主角都还是他的；规则没见过，头一回出发再教一遍
+        out.meta.got.push('wolf', 'fox');
+        out.guide = false;
+        out.met = {};
+      }
       return out;
     }
   } catch { /* 存不了、读坏了都当第一次玩 */ }

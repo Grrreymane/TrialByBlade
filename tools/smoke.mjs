@@ -343,6 +343,23 @@ await check('江湖谱：没请来的人出不了发；名望够了请出来，�
   const r = await p.evaluate(() => { const { run } = window.__app; return [run.hero, run.kit.relic, run.kit.schools.length]; });
   assert.deepEqual(r, ['wolf', 'jian', 3]);
 });
+await check('以前玩过、没见过现在这套规则的人：三个主角都还在，头一回出发先教一遍，教完就不再教', async () => {
+  const old = { v: 1, run: { v: 1, phase: 'map' }, guide: true, seen: { lie: 1 }, met: { lou: 1 }, wins: { wolf: 1 }, heat: 2, daily: {}, last: 'wolf', set: { music: 0, sfx: 0, quality: 'low', speed: 1 } };
+  const st = { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'trial-by-blade.2', value: JSON.stringify(old) }] }] };
+  const o = await open([1280, 720], false, st);
+  try {
+    assert.equal(await o.p.locator('.title .who.shut').count(), 0);
+    assert.match(await o.p.textContent('.title .go'), /出发/);
+    await o.p.click('.title .go');
+    await calm(o.p);
+    await landed(o.p);
+    assert.deepEqual(await o.p.evaluate(() => [window.__app.run.hero, window.__app.store.heat]), ['wolf', 2]);
+    assert.match(await o.p.textContent('.words'), /拖过这三个数/);
+    await o.p.reload();
+    await o.p.waitForFunction(() => window.__ready, null, { timeout: 60000 });
+    assert.equal(await o.p.evaluate(() => window.__app.store.guide), true);
+  } finally { await o.ctx.close(); }
+});
 await check('奇遇：每个选项都写着得什么、失什么', async () => {
   await p.evaluate(() => { const a = window.__app, r = a.run; a.setOut(r.offer.picks[0]); r.phase = 'event'; r.silver = 50; r.offer = { id: 'biao', result: null }; a.place('event'); });
   await calm(p);
