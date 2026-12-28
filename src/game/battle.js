@@ -2,34 +2,39 @@
 //   begin(s) → step(c, 格子)… → finish(c)   画一笔。预览和真打用的是同一套，所以预览一定准
 //   enemyPhase(s)                            敌人行动
 // ev 是给画面播放用的事件流。
+//
+// 主规则只有一条：每个人头上一个数，是他的功力（代码里叫 hp）。
+//   不高过你的，一剑就倒，功力归你，不花气；
+//   高过你的，砍掉他一截（你有多少砍多少），花一点气从他身边过去；没气了，砍完就停。
+// 空地也是一格一点气。收笔以后，吸来的功力就散了，下一笔又从修为起手。
 import { board, opposite, turn } from './hex.js';
 import { stream } from './rng.js';
 import { FOES } from './foes.js';
 
 export const FLOOR = 0, ROCK = 1, PIT = 2;
-export const SHI_CAP = 3; // 收笔时剩下的气，最多存成几点势
 /** 地上捡得到的：一笔经过那一格就归你。 */
 export const ITEMS = {
-  qian: { name: '钱袋', w: 4 }, // 银子，越往后越多
-  sui: { name: '剑穗', w: 3, shi: 2 }, // 势立刻涨
+  dan: { name: '大还丹', w: 4, pow: 2 }, // 功力当场翻倍：越晚吃越值
   qi: { name: '真气', w: 3, qi: 2 }, // 气立刻回
+  qian: { name: '钱袋', w: 3 }, // 银子，越往后越多
   yao: { name: '药葫芦', w: 1.2, hp: 1 }, // 掉了血才会出
 };
-export const LADDER = 3; // 场上至少留几个能从小砍到大的
-export const BREAK = 3; // 势到几点能正面劈开盾
+export const QUAKE = 5; // 一笔里每斩倒几个，震一圈
+export const FLAGS = 3; // 一笔连过三面旗，功力翻几倍
 export const TIRED = 12; // 头目、掌门打到第几回合力竭：往后伤害翻倍，每再过六回合又多一倍（拖不死人）
-export const ULT_COST = 12; // 斩倒几个攒满绝学
+export const ULT_COST = 20; // 斩倒几个攒满绝学
 export const THIEF = 4; // 飞贼几回合以后溜走
 export const DRUM = 2; // 鼓手在，每回合多几个人发怒
-export const OUTWIT = 3; // 识破一次虚招，多几点势
+export const OUTWIT = 2; // 识破一次虚招，下一笔起手翻几倍
 export const STAY = 4; // 对头头一回来，最多待几回合
+export const BLAST = 3; // 酒坛炸开、敌人砸到自己人，按几倍修为算；火药郎按他自己功力的几倍
+export const RISE = [1, 1.5, 2.2]; // 头目要破几次才倒：破一次，他退开，再上来功力是头一回的几倍
 
 export function clone(s) {
   return { ...s, hero: { ...s.hero }, foes: s.foes.map((f) => ({ ...f })), marks: s.marks.slice(), items: s.items.slice(), flags: s.flags.slice() };
 }
 
 export const boardOf = (s) => board(s.w, s.h);
-export const cost = (f) => f.hp + (FOES[f.type].armor ?? 0); // 要多重的一下才斩得倒
 export const foeAt = (s, cell) => {
   for (const f of s.foes) if (f.at === cell) return f;
   return null;
@@ -39,24 +44,41 @@ export const foeById = (s, id) => s.foes.find((f) => f.id === id) ?? null;
 export const chiefOf = (s) => s.foes.find((f) => f.main) ?? s.foes.find((f) => FOES[f.type].chief) ?? null;
 const walkable = (s, cell) => cell >= 0 && s.terr[cell] === FLOOR;
 export const free = (s, cell) => walkable(s, cell) && s.hero.at !== cell && !foeAt(s, cell);
+/** 这一场的人按多少修为来配。 */
+const baseOf = (s) => s.plan.base ?? s.hero.edge;
+
+/** 起手的功力：修为，加上心法和眼下的处境。你头上写的就是这个数。 */
+export function power(s) {
+  const h = s.hero, m = s.mods;
+  let k = 1 + (m.pow ?? 0);
+  if (m.scar) k += m.scar * Math.max(0, h.full - h.hp); // 体力每空一格
+  if (m.fort) k += m.fort * h.guard; // 每层格挡
+  if (m.mob) k += m.mob * s.foes.reduce((n, f) => n + (f.mad ? 1 : 0), 0); // 每有一个发怒的
+  if (m.last && h.hp <= m.last) k *= 2;
+  return Math.max(1, Math.round(h.edge * Math.max(0.2, k) * h.gift)) + h.carry;
+}
+/** 攒满绝学要斩倒几个。 */
+export const ultCost = (s) => ULT_COST + (s.mods.slow ?? 0);
 
 // ---------- 开场 ----------
 
 /**
- * setup: {w, h, terr, hero: {kind, at, hp, max, edge, qiMax, ult}, act, seed, mods, plan}
+ * setup: {w, h, terr, hero: {kind, at, hp, max, full 没扣过的体力上限, edge 修为, qiMax, ult, ultLv, skill 绝学用哪一式}, act, seed, mods, plan}
  * plan: {goal 'count'|'chief', target 斩够几个赢, crowd 场上保持几个, flow 一回合最多补几个, table [[种类, 权重]…],
- *        hp [[体力, 权重]…], mad [第一回合起每回合新发怒几个…], chief {type, hp}, fixed [[种类, 格子, 体力]…],
- *        scene 场面（见 plans.js 的 SCENES）, rival {type, hp, max, turn 第几回合来, part 掉多少就走}, open 招式全亮出来（入门） }
+ *        base 这一场的人按多少修为来配, tiers 分几档 [[从修为的几倍, 到几倍, 占几成]…]（小的垫脚，大的要一路吸上去才够得着）,
+ *        mad [第一回合起每回合新发怒几个…], fixed [[种类, 格子, 功力]…], scene 场面（见 plans.js 的 SCENES）, open 招式全亮出来,
+ *        chief {type, might 头一重的功力, total 一共破几次才倒, lives 还剩几次}, rival {type, might, total, lives, turn 第几回合来} }
  */
 export function newBattle(setup) {
   const B = board(setup.w, setup.h);
   const s = {
     w: setup.w, h: setup.h, terr: setup.terr ?? new Array(B.n).fill(FLOOR),
     act: setup.act ?? 0, rng: setup.seed, turn: 1, over: '', plan: setup.plan, mods: setup.mods ?? {},
-    hero: { kind: 'tiger', hp: 5, max: 5, edge: 1, qiMax: 3, shi: 0, guard: 0, dir: 0, hopped: false, ult: 0, ultLv: 1, ...setup.hero },
-    foes: [], nextId: 1, marks: [], items: [], flags: [], kills: 0, best: 0, hurt: 0, loot: 0, thunder: 0, drunk: 0,
+    hero: { kind: 'tiger', hp: 5, max: 5, edge: 1, qiMax: 3, guard: 0, dir: 0, hopped: false, ult: 0, ultLv: 1, skill: 0, gift: 1, carry: 0, spare: 0, ...setup.hero },
+    foes: [], nextId: 1, marks: [], items: [], flags: [], kills: 0, best: 0, peak: 0, hurt: 0, loot: 0, drunk: 0,
   };
-  s.hero.qi = s.hero.qiMax + (s.mods.qi ?? 0) + (s.mods.opening ?? 0);
+  s.hero.full ??= s.hero.max;
+  s.hero.qi = breath(s) + (s.mods.opening ?? 0);
   s.hero.guard += s.mods.guard ?? 0;
   const ev = [];
   for (const [type, cell, hp] of s.plan.fixed ?? []) addFoe(s, type, cell, hp, ev);
@@ -64,9 +86,10 @@ export function newBattle(setup) {
     const R = stream(s);
     const far = [];
     for (let c = 0; c < B.n; c++) if (free(s, c) && B.dist(c, s.hero.at) >= 3) far.push(c);
-    const f = addFoe(s, s.plan.chief.type, R.pick(far), s.plan.chief.hp, ev);
+    const f = addFoe(s, s.plan.chief.type, R.pick(far), 1, ev);
     f.main = true;
-    f.max = s.plan.chief.max ?? f.max;
+    muster(f, s.plan.chief);
+    ev[ev.length - 1].hp = f.hp;
   }
   const sc = s.plan.scene;
   if (sc === 'gu') bring(s, 'gu', ev);
@@ -76,19 +99,28 @@ export function newBattle(setup) {
   enrage(s, ev);
   const boss = chiefOf(s);
   if (boss) openUp(s, boss);
+  flask(s, ev);
   if (s.plan.items) for (let k = 0; k < 2; k++) litter(s, ev, 1);
   return s;
 }
+/** 头目上场：还要破几次，眼下是第几重功力。 */
+function muster(f, { might, total = 3, lives = total }) {
+  Object.assign(f, { might, total, lives });
+  f.hp = f.max = Math.max(1, Math.round(might * RISE[total - lives]));
+}
+/** 头目还剩多少家底：破一次少 1，零头看眼下这一重掉了几成。 */
+export const stock = (f) => (f.lives ?? 1) - 1 + f.hp / f.max;
+/** 一回合几点气。 */
+export const breath = (s) => Math.max(1, s.hero.qiMax + (s.mods.qi ?? 0));
 
-/** 场面里的那个人进场：鼓手站得远远的，飞贼也是。体力比场上的小兵高一截。 */
+/** 场面里的那个人进场：鼓手站得远远的，飞贼也是。功力不上不下，吸一小路就够得着。 */
 function bring(s, type, ev) {
   const B = boardOf(s), R = stream(s);
   const far = [];
   for (let c = 0; c < B.n; c++) if (free(s, c)) far.push([B.dist(c, s.hero.at) + R.f(), c]);
   far.sort((a, b) => b[0] - a[0]);
   if (!far.length) return;
-  const hp = s.hero.edge + (s.mods.edge ?? 0) + Math.round((3 + s.act * 2) * (type === 'gu' ? 1 : 1.4));
-  const f = addFoe(s, type, far[Math.min(far.length - 1, R.int(4))][1], hp, ev);
+  const f = addFoe(s, type, far[Math.min(far.length - 1, R.int(4))][1], Math.round(baseOf(s) * (type === 'gu' ? 2.5 : 3.5)), ev);
   f.left = type === 'zei' ? THIEF : 0;
 }
 /** 插三面旗：彼此隔开，也别插在你脚边。 */
@@ -104,7 +136,7 @@ function plant(s, ev) {
   ev.push({ t: 'plant', at: s.flags.slice() });
 }
 
-/** 地上又冒出一样东西（场上最多两样）：离你远一点，得绕一绕才拿得到。 */
+/** 地上又冒出一样东西（场上最多两样，不重样）：离你远一点，得绕一绕才拿得到。 */
 export function litter(s, ev, chance) {
   const R = stream(s);
   if (s.items.length >= 2 || !R.chance(chance)) return;
@@ -112,8 +144,18 @@ export function litter(s, ev, chance) {
   const cells = [];
   for (let c = 0; c < B.n; c++) if (walkable(s, c) && c !== s.hero.at && B.dist(c, s.hero.at) >= 3 && !s.items.some((i) => B.dist(i.at, c) < 3)) cells.push(c);
   if (!cells.length) return;
-  const kinds = Object.keys(ITEMS).filter((k) => k !== 'yao' || s.hero.hp < s.hero.max);
+  const kinds = Object.keys(ITEMS).filter((k) => (k !== 'yao' || s.hero.hp < s.hero.max) && !s.items.some((i) => i.kind === k));
   const it = { kind: R.weighted(kinds.map((k) => [k, ITEMS[k].w])), at: R.pick(cells) };
+  s.items.push(it);
+  ev.push({ t: 'item', ...it });
+}
+/** 酒葫芦：场上总有一颗大还丹。 */
+function flask(s, ev) {
+  if (!s.mods.flask || s.items.some((i) => i.kind === 'dan')) return;
+  const B = boardOf(s), cells = [];
+  for (let c = 0; c < B.n; c++) if (walkable(s, c) && B.dist(c, s.hero.at) >= 2 && !s.items.some((i) => i.at === c)) cells.push(c);
+  if (!cells.length) return;
+  const it = { kind: 'dan', at: stream(s).pick(cells) };
   s.items.push(it);
   ev.push({ t: 'item', ...it });
 }
@@ -124,46 +166,46 @@ function take(c, cell) {
   if (i < 0) return;
   const it = s.items[i], d = ITEMS[it.kind];
   s.items.splice(i, 1);
-  let n = d.shi ?? d.qi ?? d.hp ?? 5 + s.act * 3;
-  if (d.shi) c.shi += d.shi;
+  let n = d.pow ?? d.qi ?? d.hp ?? 5 + s.act * 3;
+  if (d.pow) c.pow *= d.pow;
   if (d.qi) c.qi += d.qi;
   if (d.hp) { n = Math.min(d.hp, s.hero.max - s.hero.hp); s.hero.hp += n; }
   if (it.kind === 'qian') s.loot += n;
-  c.ev.push({ t: 'take', kind: it.kind, at: cell, n });
+  c.ev.push({ t: 'take', kind: it.kind, at: cell, n, pow: c.pow });
 }
 
-/** 补人：补到 crowd 个，一回合最多来 flow 个。挑离你两三格、挨着别人的空格（好让人能一笔串起来）。 */
+/** 补人：补到 crowd 个，一回合最多来 flow 个。缺哪一档补哪一档；小的离你近，大的离你远，都挨着别人站（好让人能一笔串起来）。 */
 export function refill(s, ev, flow) {
   const B = boardOf(s);
   const R = stream(s);
   const p = s.plan;
-  if (enough(s)) return; // 斩够了数还没完，只会是在等对头：剩下的人不敢再上
-  const n = Math.min(flow, p.crowd - s.foes.filter((f) => !FOES[f.type].chief && !FOES[f.type].thing && !FOES[f.type].guest).length);
+  if (enough(s)) return;
+  const crowd = () => s.foes.filter((f) => !FOES[f.type].chief && !FOES[f.type].thing && !FOES[f.type].guest);
+  const n = Math.min(flow, p.crowd - crowd().length);
+  const base = baseOf(s), low = Math.min(base, power(s)), tiers = p.tiers; // low：你的起手再低，也总有几个垫脚的
   for (let k = 0; k < n; k++) {
+    const have = [0, 0, 0, 0];
+    for (const f of crowd()) have[f.hp <= low ? 0 : f.hp <= base * tiers[1][1] ? 1 : f.hp <= base * tiers[2][1] ? 2 : 3]++;
+    const lack = tiers.map((t, i) => t[2] * p.crowd - have[i]);
     let type = R.weighted(p.table);
     if (type !== 'lou' && s.foes.filter((f) => f.type === type).length >= (type === 'yi' ? 1 : 2)) type = 'lou';
+    let span = FOES[type].tier ?? [0, 3];
+    if (!lack.some((x, i) => x > 0.2 && i >= span[0] && i <= span[1])) { type = 'lou'; span = [0, 3]; }
+    const tier = R.weighted(lack.map((x, i) => [i, i >= span[0] && i <= span[1] ? Math.max(0.02, x) : 0]).filter((x) => x[1] > 0));
     let best = -1, bv = -1e9;
     for (let c = 0; c < B.n; c++) {
       if (!free(s, c)) continue;
       const dd = B.dist(s.hero.at, c);
       let near = 0;
       for (let d = 0; d < 6; d++) if (foeAt(s, B.next(c, d))) near++;
-      const v = (dd < 2 ? -4 : 0) - Math.abs(dd - 3) * 0.4 + Math.min(near, 3) * 0.5 + R.f() * 3;
+      const v = (dd < 2 ? -4 : 0) - Math.abs(dd - 2.2 - tier * 0.7) * 0.5 + Math.min(near, 3) * 0.5 + R.f() * 3;
       if (v > bv) { bv = v; best = c; }
     }
     if (best < 0) return;
-    let hp = R.weighted(p.hp) * (FOES[type].big ?? 1);
-    if (FOES[type].hunt) hp = Math.min(hp, s.hero.edge + (s.mods.edge ?? 0) + 2 + s.act); // 刺客身子薄：盯上你的人，得有办法先斩掉
-    // 场上总要有几个砍得动的：从你的剑锋起，一个比一个多一点，好让这一笔起得了头
-    const base = s.hero.edge + (s.mods.edge ?? 0);
-    const soft = (n) => s.foes.filter((f) => !FOES[f.type].thing && !FOES[f.type].guest && cost(f) <= base + n).length;
-    for (let q = 0; q < LADDER; q++) {
-      if (hp <= base + q || soft(q) > q) continue;
-      hp = base + q;
-      if (FOES[type].armor || FOES[type].big) type = 'lou';
-      break;
-    }
-    addFoe(s, type, best, hp, ev);
+    const [lo, hi] = tiers[tier];
+    let hp = tier ? Math.max(Math.floor(base * lo) + 1, Math.round(base * (lo + (hi - lo) * R.f() ** 1.3))) : Math.round(low * (lo + (hi - lo) * R.f()));
+    if (FOES[type].hunt) hp = Math.min(hp, Math.round(low * 1.5)); // 刺客身子薄：盯上你的人，得有办法先斩掉
+    addFoe(s, type, best, Math.max(1, hp), ev);
   }
 }
 
@@ -174,17 +216,18 @@ export function addFoe(s, type, cell, hp, ev = []) {
   return f;
 }
 
-/** 又有几个发怒，先挑离你近的。 */
+/** 又有几个发怒：先挑离你近的，越往后的章节，功力高的越容易怒（斩不掉，只能绕着走）。 */
 export function enrage(s, ev) {
   const B = boardOf(s);
   const R = stream(s);
   const list = s.plan.mad ?? [0];
-  let n = list[Math.min(s.turn - 1, list.length - 1)] - (s.mods.calm ?? 0);
+  let n = Math.max(0, list[Math.min(s.turn - 1, list.length - 1)] + (s.mods.mad ?? 0));
   if (s.turn > 1 && s.foes.some((f) => FOES[f.type].drum && f.stun <= 0)) n += DRUM;
   const cool = s.foes.filter((f) => !f.mad && !FOES[f.type].calm && f.stun <= 0);
   cool.sort((a, b) => B.dist(a.at, s.hero.at) - B.dist(b.at, s.hero.at) || a.id - b.id);
   while (n-- > 0 && cool.length) {
-    const f = cool.splice(R.int(Math.min(5, cool.length)), 1)[0];
+    const f = R.weighted(cool.slice(0, 5).map((x) => [x, 1 + s.act * Math.min(3, Math.log2(Math.max(1, x.hp / baseOf(s))) / 2)]));
+    cool.splice(cool.indexOf(f), 1);
     if (FOES[f.type].hunt && s.foes.some((g) => g.mad && FOES[g.type].hunt)) { n++; continue; } // 盯着你的刺客一次只有一个
     f.mad = true;
     ev.push({ t: 'mad', foe: f.id });
@@ -233,13 +276,6 @@ export function threatens(s, f, cell) {
   }
 }
 
-/** 怒枪手横在身前的枪：面朝的那条线两格。从枪尖前面穿过去要挨一下（先斩了他，或者绕开）。 */
-export function spearLine(s, f) {
-  if (!FOES[f.type].bar || !f.mad || f.stun > 0) return [];
-  const B = boardOf(s), out = [];
-  for (let k = 0, c = B.next(f.at, f.dir); k < 2 && c >= 0 && s.terr[c] !== ROCK; k++, c = B.next(c, f.dir)) out.push(c);
-  return out;
-}
 /** 盯上你的刺客：停在哪都躲不掉，只能这一笔先斩了他。 */
 export const huntersOf = (s) => s.foes.filter((f) => FOES[f.type].hunt && f.mad && f.stun <= 0);
 
@@ -280,225 +316,282 @@ export function dangerMap(s) {
 
 // ---------- 画一笔 ----------
 
-/** ult：这一笔用绝学。 */
+/**
+ * 一笔：pow 眼下的功力，start 起手的功力，kills 斩倒几个，next 斩到第几个再震一圈，qi 剩几点气。ult：这一笔用绝学。
+ */
 export function begin(s0, ult = false) {
   const s = clone(s0);
-  const m = s.mods;
+  const m = s.mods, h = s.hero;
+  const pow = power(s), every = Math.max(2, QUAKE - (m.quick ?? 0));
   const c = {
-    s, start: s.hero.at, at: s.hero.at, path: [s.hero.at], qi: s.hero.qi, shi: s.hero.shi, dir: -1, run: 0,
-    cuts: 0, kills: 0, last: 0, loops: 0, glide: m.glide ?? 0, ev: [], booms: [], stood: true, done: false, ult, log: [], grazed: [], flags: [],
+    s, from: h.at, at: h.at, path: [h.at], qi: h.qi, pow, start: pow, dir: -1, run: 0, bent: false,
+    cuts: 0, kills: 0, every, next: every, glide: m.glide ?? 0, brim: h.ult >= ultCost(s), drain: 0,
+    ev: [], booms: [], stood: true, done: false, live: true, ult, log: [], flags: [],
   };
   if (ult) {
-    s.hero.ult = 0;
-    c.qi += s.hero.kind === 'tiger' ? 4 + s.hero.ultLv : 1 + s.hero.ultLv;
+    h.ult = 0;
+    if (h.kind === 'tiger' && h.skill) { c.every = c.next = 2; c.qi += h.ultLv; } else c.qi += h.kind === 'tiger' ? 4 + h.ultLv : 1 + h.ultLv;
   }
   return c;
 }
 
-export const cloneStroke = (c) => ({ ...c, s: clone(c.s), path: c.path.slice(), ev: c.ev.slice(), booms: c.booms.slice(), log: c.log.slice(), grazed: c.grazed.slice(), flags: c.flags.slice() });
+export const cloneStroke = (c) => ({ ...c, s: clone(c.s), path: c.path.slice(), ev: c.ev.slice(), booms: c.booms.slice(), log: c.log.slice(), flags: c.flags.slice() });
 
-/** 往下一格画。行得通返回 ''；行不通返回原因：far 不挨着 / wall 过不去 / qi 没气了 / shield 正面是盾 / bend 弯太急 / done 这一笔到头了。 */
+/** 往下一格画。行得通返回 ''；行不通返回原因：far 不挨着 / wall 过不去 / qi 没气了 / bend 弯太急 / done 这一笔到头了。 */
 export function step(c, cell) {
   if (c.done) return 'done';
-  const B = boardOf(c.s);
-  const d = B.dirTo(c.at, cell);
+  const d = boardOf(c.s).dirTo(c.at, cell);
   if (d < 0) return 'far';
   const kind = c.s.hero.kind;
   if (kind === 'fox') return stepArrow(c, cell, d);
   if (!walkable(c.s, cell)) return 'wall';
-  return kind === 'wolf' ? stepSpear(c, cell, d) : stepBlade(c, cell, d);
+  if (kind !== 'wolf') return stepBlade(c, cell, d);
+  return c.dir >= 0 && turn(c.dir, d) > 1 ? 'bend' : stepSpear(c, cell, d); // 冲起来收不住脚，只能拐小弯
 }
 
-/** 走一步的气：直行时“顺势”能省。气不够返回 false。 */
-function pay(c, d) {
-  const straight = d === c.dir;
-  c.bent = c.dir >= 0 && !straight;
-  if (straight && c.glide > 0) c.glide--;
-  else if (c.qi < 1) return false;
-  else c.qi--;
-  c.run = straight ? c.run + 1 : 0;
+/** 朝 d 去：记下是直着走还是拐弯。一路直行，功力越走越高（直捣黄龙）。 */
+function head(c, d) {
+  const m = c.s.mods;
+  c.bent = c.dir >= 0 && d !== c.dir;
+  c.run = d === c.dir ? c.run + 1 : 0;
   c.dir = d;
   c.stood = false;
+  if (m.straight && c.run) c.pow += Math.max(1, Math.round(c.pow * m.straight));
+}
+/** 踩一格空地、从斩不倒的人身边过去：一点气。直着踩空地，“顺势”能省。气不够返回 false。 */
+function pay(c, d, bare = false) {
+  if (bare && d === c.dir && c.glide > 0) c.glide--;
+  else if (c.qi < 1) return false;
+  else c.qi--;
   return true;
 }
-
-/** 正面砍在盾上：势不到 BREAK 就进不去，到了一刀劈开。（不然被盾堵在墙角就动不了了） */
-const blocked = (c, f, d) => FOES[f.type].shield && f.stun <= 0 && c.shi < BREAK && turn(f.dir, opposite(d)) <= 1;
-
-/** 身子从怒枪手的枪尖前面穿过去：挨一下。一笔里同一杆枪只管一次。 */
-function graze(c, cell) {
-  const { s } = c;
-  for (const f of s.foes) {
-    if (c.grazed.includes(f.id) || !spearLine(s, f).includes(cell)) continue;
-    c.grazed.push(f.id);
-    c.ev.push({ t: 'graze', foe: f.id, at: f.at, to: cell });
-    hitHero(s, 1, c.ev, { foe: f.id, src: 'graze' });
-    if (s.over) c.done = true;
-  }
+/** 踩空地也涨功力（风门凑三）。 */
+function stride(c) {
+  const m = c.s.mods;
+  if (m.stride) c.pow += Math.max(1, Math.round(c.start * m.stride));
 }
-/** 一笔经过旗子。 */
+/** 一笔经过旗子。连过三面，功力当场翻几倍。 */
 function pass(c, cell) {
   if (!c.s.flags.includes(cell) || c.flags.includes(cell)) return;
   c.flags.push(cell);
   c.ev.push({ t: 'flag', at: cell, n: c.flags.length });
+  if (c.flags.length < 3) return;
+  c.pow *= FLAGS;
+  c.ev.push({ t: 'banner', pow: c.pow });
 }
-
-/** 剑：穿身而过。 */
-function stepBlade(c, cell, d) {
-  const { s } = c;
-  const foe = foeAt(s, cell);
-  if (foe && blocked(c, foe, d)) return 'shield';
-  if (!pay(c, d)) return 'qi';
-  c.ev.push({ t: 'step', from: c.at, to: cell, dir: d, qi: c.qi, foe: foe?.id ?? 0 });
+/** 到了新的一格。 */
+function arrive(c, cell) {
   c.at = cell;
   c.path.push(cell);
-  graze(c, cell);
-  if (c.done) return '';
   take(c, cell);
   pass(c, cell);
+}
+
+const isWeak = (f, d) => f.bare || (f.open >= 0 && f.open === opposite(d));
+/** 盾挡在正面。 */
+export const shielded = (f, d) => !!FOES[f.type].shield && f.stun <= 0 && turn(f.dir, opposite(d)) <= 1;
+/** 朝 d 这一下打在 f 身上，按多少功力算：破绽、背后、动不了的翻倍，盾的正面只算一半。 */
+export function edgeOn(c, f, d) {
+  const { s } = c, m = s.mods, def = FOES[f.type];
+  let k = 1;
+  if (m.first && c.cuts === 0) k *= 1 + m.first;
+  if (m.back && turn(f.dir, d) === 0) k *= 1 + m.back;
+  if (m.press && (f.stun > 0 || f.poison > 0)) k *= 1 + m.press;
+  if (isWeak(f, d)) k *= 2;
+  if (def.chief && s.turn > TIRED) k *= 1 + Math.ceil((s.turn - TIRED) / 6);
+  if (shielded(f, d)) k /= 2;
+  return Math.max(1, Math.floor(c.pow * k));
+}
+/** 这一下斩得倒他吗。 */
+export const fells = (c, f, d) => f.ward < 1 && !f.safe && f.hp <= edgeOn(c, f, d);
+
+/** 剑：穿身而过。斩不倒的也过得去，只是要花气。 */
+function stepBlade(c, cell, d) {
+  const foe = foeAt(c.s, cell);
+  if (!foe && !pay(c, d, true)) return 'qi';
+  if (foe && !fells(c, foe, d) && !pay(c, d)) c.done = true; // 没气了也劈得出最后一刀，劈完就停
+  head(c, d);
+  if (!foe) stride(c);
+  c.ev.push({ t: 'step', from: c.at, to: cell, dir: d, qi: c.qi, foe: foe?.id ?? 0, pow: c.pow });
+  arrive(c, cell);
   if (foe) cut(c, foe, d);
   return '';
 }
 
-/** 枪：枪尖先扎到前面两格；扎不倒的顶退一格，前面空了就跟上去，空不出来这一笔就到这里。 */
+/** 枪：一枪扎前面两格，扎倒了人就不花气。跟前那个扎不倒的顶退一格、跟上去；顶不动，这一笔就到这里。 */
 function stepSpear(c, cell, d) {
   const { s } = c;
   const B = boardOf(s);
-  if (!pay(c, d)) return 'qi';
   const from = c.at;
-  const far = B.next(cell, d);
-  const cells = [cell, far];
-  if (c.ult) cells.push(B.next(from, (d + 1) % 6), B.next(from, (d + 5) % 6));
+  const cells = [cell, B.next(cell, d)];
+  if (c.ult && s.hero.skill) for (let k = 0; k < 2; k++) cells.push(cells[cells.length - 1] >= 0 ? B.next(cells[cells.length - 1], d) : -1);
+  else if (c.ult) cells.push(B.next(from, (d + 1) % 6), B.next(from, (d + 5) % 6));
   const hits = cells.map((x) => (x >= 0 ? foeAt(s, x) : null)).filter(Boolean);
-  c.ev.push({ t: 'thrust', from, to: cell, dir: d, qi: c.qi, hit: hits.length, sweep: c.ult });
-  const shi = c.shi, last = c.last;
-  let any = false, top = last, back = false;
-  for (const f of hits) {
-    if (!s.foes.includes(f)) continue;
-    if (f.at === cell && blocked(c, f, d)) {
-      c.ev.push({ t: 'clang', foe: f.id });
-      continue;
-    }
-    // 同一枪扎到的几个：伤害一样，都和这一枪之前斩的比大小，气最多回一点
-    c.shi = shi;
-    c.last = last;
-    const had = c.qi;
-    cut(c, f, d);
-    if (c.qi > had && back) { c.qi--; c.ev.splice(c.ev.findLastIndex((e) => e.t === 'refund'), 1); }
-    back = back || c.qi > had;
-    top = Math.max(top, c.last);
-    any = true;
-  }
-  c.last = top;
-  c.shi = shi + (any ? 1 + (s.mods.snow ?? 0) : 0);
+  if (!hits.length && !pay(c, d, true)) return 'qi';
+  head(c, d);
+  if (!hits.length) stride(c);
+  c.ev.push({ t: 'thrust', from, to: cell, dir: d, qi: c.qi, hit: hits.length, sweep: c.ult && !s.hero.skill, long: c.ult && !!s.hero.skill });
+  const had = c.kills;
+  for (const f of hits) if (s.foes.includes(f)) cut(c, f, d);
+  if (hits.length && c.kills === had && !pay(c, d)) { c.done = true; c.path.push(cell); return ''; } // 没气了，扎完就停
   const near = foeAt(s, cell);
   if (near) shove(c, near, d);
   if (foeAt(s, cell)) {
+    c.path.push(cell);
     c.done = true;
     return '';
   }
-  c.ev.push({ t: 'follow', from, to: cell, dir: d });
-  c.at = cell;
-  c.path.push(cell);
-  graze(c, cell);
-  if (c.done) return '';
-  take(c, cell);
-  pass(c, cell);
+  c.ev.push({ t: 'follow', from, to: cell, dir: d, pow: c.pow });
+  arrive(c, cell);
   return '';
 }
 
-/** 弓：画的是箭的路。飞过谁就伤谁，一步最多偏 60°；人不动。 */
+/** 弓：画的是箭的路，一步最多偏 60°，人不动。射不倒的也穿得过去，只是要花气。 */
 function stepArrow(c, cell, d) {
   const { s } = c;
   if (s.terr[cell] === ROCK) return 'wall';
   if (cell === s.hero.at) return 'wall';
-  if (c.dir >= 0 && turn(c.dir, d) > 1) return 'bend';
-  if (!pay(c, d)) return 'qi';
+  if (c.dir >= 0 && turn(c.dir, d) > (c.ult && s.hero.skill ? 2 : 1)) return 'bend';
   const foe = foeAt(s, cell);
-  c.ev.push({ t: 'fly', from: c.at, to: cell, dir: d, qi: c.qi });
-  c.at = cell;
-  c.path.push(cell);
-  take(c, cell);
-  pass(c, cell);
-  if (foe) {
-    if (blocked(c, foe, d)) {
-      c.ev.push({ t: 'clang', foe: foe.id });
-      c.done = true;
-    } else cut(c, foe, d);
-  }
+  if (!foe && !pay(c, d, true)) return 'qi';
+  if (foe && !fells(c, foe, d) && !pay(c, d)) c.done = true;
+  head(c, d);
+  if (!foe) stride(c);
+  c.ev.push({ t: 'fly', from: c.at, to: cell, dir: d, qi: c.qi, foe: foe?.id ?? 0, pow: c.pow });
+  arrive(c, cell);
+  if (foe) cut(c, foe, d);
   return '';
 }
 
-/** 一剑（一枪、一箭）打在一个敌人身上。 */
+/** 亲手的一下：斩得倒，功力归你；斩不倒，砍掉他一截。 */
 function cut(c, f, d) {
   const { s } = c;
-  const m = s.mods;
-  const def = FOES[f.type];
-  let dmg = s.hero.edge + c.shi + (m.edge ?? 0) + (m.straight ?? 0) * c.run;
-  if (c.cuts === 0) dmg += m.first ?? 0;
-  const back = turn(f.dir, d) === 0;
-  const weak = f.bare || (f.open >= 0 && f.open === opposite(d));
-  if (back && m.back) dmg *= 1 + m.back;
-  if (weak) dmg *= 2;
-  if (def.chief && s.turn > TIRED) dmg *= 1 + Math.ceil((s.turn - TIRED) / 6);
-  if (m.last && s.hero.hp <= m.last) dmg *= 2;
-  if (f.stun > 0 && m.press) dmg *= 1 + m.press;
-  if (def.chief && weak) { f.open = -1; f.bare = false; } // 破绽一笔里只管一下，他立刻护住
+  const m = s.mods, def = FOES[f.type];
+  const dmg = edgeOn(c, f, d), dead = fells(c, f, d), weak = isWeak(f, d), back = !!m.back && turn(f.dir, d) === 0;
   c.cuts++;
-  c.shi += 1 + (m.snow ?? 0);
-  if (m.sting && c.cuts % 3 === 0) c.shi += m.sting;
   c.log.push({ at: f.at, d, dmg });
-  const was = f.hp;
-  if (strike(c, f, dmg, { d, n: c.cuts, back: back && !!m.back, weak, main: true })) {
-    // 斩倒一个比上一个大的，这一步的气就回来了：从小斩到大，一路不停
-    const round = c.bent && c.loops < (m.loop ?? 0) && was <= c.last; // 回旋步：拐着弯斩倒的，小的也算
-    if (round) c.loops++;
-    if (def.thing || was > c.last || round) { c.qi++; c.ev.push({ t: 'refund', at: f.at, qi: c.qi }); }
-    if (!def.thing) c.last = was;
-  } else {
-    if (m.poison) f.poison = Math.max(f.poison, 0) + m.poison;
-    if (m.numb && c.cuts <= m.numb && !def.chief) f.stun = Math.max(f.stun, 1);
+  if (weak) { f.open = -1; f.bare = false; } // 破绽一笔里只管一下，他立刻护住
+  if (!dead) {
+    strike(c, f, dmg, { d, back, weak, main: true, n: c.kills });
+    if (m.poison) f.poison += Math.max(1, Math.round(c.pow * m.poison));
+    if (m.numb && !def.chief) f.stun = Math.max(f.stun, m.numb);
+    if (m.drain) c.drain = Math.max(c.drain, Math.round(dmg * m.drain));
+    return;
+  }
+  let k = 1 + (m.soak ?? 0);
+  if (m.loop && c.bent) k += m.loop;
+  if (m.brim && c.brim) k += m.brim;
+  if (m.third && (c.kills + 1) % 3 === 0) k *= 1 + m.third;
+  const gain = def.thing ? 0 : Math.max(1, Math.round(f.hp * Math.max(0.1, k)));
+  c.pow += gain;
+  strike(c, f, dmg, { d, back, weak, main: true, n: c.kills + 1, gain, pow: c.pow });
+  if (m.wave && c.live) wave(c, f.at, d);
+  tremble(c, f.at);
+}
+
+/**
+ * 震：一笔里每斩倒 every 个，从刚倒下的那一格震开一圈。功力不高过你的都倒，高过你的掉一截。
+ * 震倒的也算数：又够了数就接着震，圈再大一圈。
+ */
+function tremble(c, at) {
+  const { s } = c, m = s.mods, B = boardOf(s);
+  for (let r = 1; c.live && c.kills >= c.next && r < 6; r++) {
+    c.next += c.every;
+    c.ev.push({ t: 'quake', at, r, pow: c.pow, n: c.kills });
+    const pow = c.pow;
+    for (const g of s.foes.slice()) if (g.hp > 0 && B.dist(g.at, at) <= r) strike(c, g, pow, { d: g.at === at ? -1 : B.face(at, g.at), src: 'quake' });
+    if (m.thunder && s.foes.length) {
+      const g = s.foes.reduce((a, b) => (b.hp > a.hp ? b : a));
+      c.ev.push({ t: 'thunder', foe: g.id, at: g.at });
+      strike(c, g, Math.max(1, Math.round(pow * m.thunder)), { src: 'thunder' });
+    }
+  }
+}
+/** 剑气：斩倒时沿原方向飞出去，打第一个碰到的。 */
+function wave(c, from, d) {
+  const { s } = c, B = boardOf(s);
+  for (let k = 0, at = B.next(from, d); k < 4 && at >= 0 && s.terr[at] !== ROCK; k++, at = B.next(at, d)) {
+    const g = foeAt(s, at);
+    if (!g) continue;
+    c.ev.push({ t: 'wave', from, to: at, dir: d });
+    strike(c, g, Math.max(1, Math.round(c.pow * s.mods.wave)), { d, src: 'wave' });
+    return;
   }
 }
 
-/** 掉血、护甲、护体、倒下：所有伤人的事都走这里。c 是一笔，或者笔外的 {s, ev, booms}。 */
+/** 掉功力、护体、倒下：所有伤人的事都走这里。src 是余波（震、雷、炸…），铁甲不吃余波。c 是一笔，或者笔外的 {s, ev, booms}。 */
 export function strike(c, f, raw, info = {}) {
   const { s } = c;
-  const def = FOES[f.type];
-  const m = s.mods;
   let dmg = Math.round(raw);
-  if (info.src && info.src !== 'poison') dmg += m.quake ?? 0;
-  if (!info.pure) dmg = Math.max(0, dmg - (def.armor ?? 0));
+  if (f.safe || (info.src && FOES[f.type].firm && info.src !== 'poison')) { c.ev.push({ t: 'clang', foe: f.id }); return false; }
   if (f.ward > 0 && dmg > 0) {
     f.ward--;
     dmg = 0;
     c.ev.push({ t: 'ward', foe: f.id });
   }
-  const over = Math.max(0, dmg - f.hp);
-  f.hp -= dmg;
+  const had = f.hp;
+  f.hp = Math.max(0, f.hp - dmg);
+  if (f.hp <= 0 && s.mods.reap && info.src && c.live && !FOES[f.type].thing) { info.gain = Math.max(1, Math.round(had * s.mods.reap)); c.pow += info.gain; info.pow = c.pow; }
   c.ev.push({
-    t: 'cut', foe: f.id, at: f.at, dmg, dir: info.d ?? -1, n: info.n ?? 0, src: info.src ?? '', back: !!info.back, weak: !!info.weak,
-    kill: f.hp <= 0, main: !!info.main, left: Math.max(0, f.hp),
+    t: 'cut', foe: f.id, at: f.at, dmg, had, dir: info.d ?? -1, n: info.n ?? 0, src: info.src ?? '', back: !!info.back, weak: !!info.weak,
+    kill: f.hp <= 0, main: !!info.main, left: f.hp, gain: info.gain ?? 0, pow: info.pow ?? 0,
   });
   if (f.hp > 0) return false;
-  fell(c, f, info, over);
+  if (f.lives > 1) breakOff(c, f);
+  else fell(c, f, info);
   return true;
 }
 
-function fell(c, f, info, over) {
+/** 头目被破了一次：招也散了，退到远处，换更高的一重；这一笔再也砍不到他。对头要是来串场子的，破一次就走。 */
+function breakOff(c, f) {
+  const { s } = c, B = boardOf(s), R = stream(s);
+  f.lives--;
+  c.ev.push({ t: 'broke', foe: f.id, at: f.at, lives: f.lives });
+  if (s.marks.some((k) => k.by === f.id)) { s.marks = s.marks.filter((k) => k.by !== f.id); c.ev.push({ t: 'unmark', foe: f.id }); }
+  tally(c);
+  if (f.rival && s.plan.goal === 'count') { depart(s, f, c.ev); return; }
+  const cells = [];
+  for (let k = 0; k < B.n; k++) if (free(s, k) && k !== c.at && B.dist(k, f.at) >= 3) cells.push(k);
+  if (!cells.length) for (let k = 0; k < B.n; k++) if (free(s, k) && k !== c.at) cells.push(k);
+  muster(f, f);
+  f.safe = true;
+  f.open = f.real = -1;
+  f.bare = false;
+  f.seen = true;
+  f.routes = null;
+  f.poison = f.stun = 0;
+  if (!cells.length) return;
+  const to = R.pick(cells);
+  c.ev.push({ t: 'retreat', foe: f.id, from: f.at, to, hp: f.hp });
+  f.at = to;
+}
+/** 对头走人：还剩几次没破，下回见面接着算。 */
+function depart(s, f, ev) {
+  s.rival = { lives: f.lives };
+  s.foes.splice(s.foes.indexOf(f), 1);
+  ev.push({ t: 'leave', foe: f.id, at: f.at });
+}
+/** 又斩倒一个：记数，攒绝学。 */
+function tally(c) {
+  const { s } = c, m = s.mods;
+  s.kills++;
+  s.hero.ult = Math.min(ultCost(s), s.hero.ult + 1);
+  if (c.kills === undefined) return;
+  c.kills++;
+  if (m.borrow && c.kills % (5 - m.borrow) === 0) { c.qi++; c.ev.push({ t: 'refund', qi: c.qi }); }
+}
+
+function fell(c, f, info) {
   const { s } = c;
   const m = s.mods;
   const B = boardOf(s);
   const def = FOES[f.type];
   s.foes.splice(s.foes.indexOf(f), 1);
   c.ev.push({ t: 'fall', foe: f.id, at: f.at, dir: info.d ?? -1, type: f.type });
-  if (def.boom) c.booms.push({ at: f.at, dmg: def.boom + s.act * 3 });
-  if (!def.thing) {
-    s.kills++;
-    s.hero.ult = Math.min(ULT_COST, s.hero.ult + 1);
-  }
+  if (def.boom) c.booms.push({ at: f.at, dmg: Math.round(BLAST * (def.thing ? baseOf(s) : Math.max(baseOf(s), f.max))) });
+  if (!def.thing) tally(c);
   if (f.main) s.chiefDown = true;
-  if (f.rival) { s.rival = { hp: 0 }; c.ev.push({ t: 'fallen', foe: f.id }); }
+  if (f.rival) { s.rival = { lives: 0 }; c.ev.push({ t: 'fallen', foe: f.id }); }
   // 人倒了，他举起来的招也就散了（扔出去的火药照样落）
   if (s.marks.some((k) => k.by === f.id && k.kind !== 'bomb')) {
     s.marks = s.marks.filter((k) => k.by !== f.id || k.kind === 'bomb');
@@ -517,42 +610,10 @@ function fell(c, f, info, over) {
     s.drumAt = s.turn + 3; // 过几回合又抬上来一面
     c.ev.push({ t: 'quell', at: f.at, foes: calm.map((g) => g.id) });
   }
-  if (m.miasma && f.poison > 0) for (const g of s.foes) if (B.dist(g.at, f.at) === 1) g.poison += f.poison + m.miasma - 1;
-  if (c.kills !== undefined) {
-    if (!def.thing) c.kills++;
-    if (m.borrow && c.kills > 0 && c.kills % (4 - m.borrow) === 0) c.qi += 1;
-    if (m.burst && c.kills === 5 - m.burst && !def.thing) c.booms.push({ at: f.at, dmg: 3 + m.burst * 2 + s.act * 2 });
-  }
-  // 惊雷：每斩倒第五个，劈体力最高的
-  if (m.thunder && !def.thing) {
-    s.thunder++;
-    if (s.thunder % 5 === 0 && s.foes.length) {
-      const t = s.foes.reduce((a, b) => (b.hp > a.hp ? b : a));
-      c.ev.push({ t: 'thunder', foe: t.id, at: t.at });
-      strike(c, t, 2 + m.thunder * 3, { src: 'thunder', pure: true });
-    }
-  }
-  // 剑气：斩倒时沿原方向飞出去，打第一个碰到的
-  if (m.wave && info.main && info.d >= 0) {
-    let at = f.at;
-    for (let k = 0; k < 4; k++) {
-      at = B.next(at, info.d);
-      if (at < 0 || s.terr[at] === ROCK) break;
-      const g = foeAt(s, at);
-      if (!g) continue;
-      c.ev.push({ t: 'wave', from: f.at, to: at, dir: info.d });
-      strike(c, g, m.wave, { d: info.d, src: 'wave' });
-      break;
-    }
-  }
-  // 余劲：多出来的伤害溅给旁边
-  if (m.spill && over > 0 && info.main) {
-    const near = s.foes.filter((g) => B.dist(g.at, f.at) === 1).sort((a, b) => b.hp - a.hp || a.id - b.id);
-    for (const g of m.spill >= 2 ? near : near.slice(0, 1)) if (g.hp > 0) strike(c, g, Math.ceil(over / 2), { src: 'spill' });
-  }
+  if (m.miasma && f.poison > 0) for (const g of s.foes) if (B.dist(g.at, f.at) === 1) g.poison += Math.round(f.poison * m.miasma);
 }
 
-/** 顶退一格：后面空就退，后面是坑就掉下去，后面有东西就撞一下（都受伤）。头目不动。 */
+/** 顶退一格：后面空就退，后面是坑就掉下去；后面有东西就顶不动。头目不动。 */
 export function shove(c, f, d) {
   const { s } = c;
   const B = boardOf(s);
@@ -562,7 +623,7 @@ export function shove(c, f, d) {
     c.ev.push({ t: 'shove', foe: f.id, from: f.at, to, pit: true });
     f.hp = 0;
     f.at = to;
-    fell(c, f, { d }, 0);
+    fell(c, f, { d });
     return;
   }
   if (walkable(s, to) && !foeAt(s, to) && to !== c.at) {
@@ -570,83 +631,79 @@ export function shove(c, f, d) {
     f.at = to;
     return;
   }
-  const other = to >= 0 ? foeAt(s, to) : null;
-  const dmg = 1 + s.act + (s.mods.bump ?? 0);
   c.ev.push({ t: 'bump', foe: f.id, at: f.at, dir: d });
-  strike(c, f, dmg, { d, src: 'bump', pure: true });
-  if (other && other.hp > 0) strike(c, other, dmg, { d, src: 'bump', pure: true });
 }
 
-/** 现在能不能收笔：不能停在还站着的敌人身上（箭可以）。 */
-export const canEnd = (c) => c.s.hero.kind === 'fox' || !foeAt(c.s, c.at);
+/** 收笔落在哪：最后一格上的人还站着，就退回到他跟前。 */
+export function landing(c) {
+  let i = c.path.lastIndexOf(c.at);
+  while (i > 0 && foeAt(c.s, c.path[i])) i--;
+  return c.path[i];
+}
 
-/** 收笔：停下时的那些招、爆炸、存势。敌人还没动。 */
+/** 收笔：停下时的那些招、爆炸。敌人还没动。 */
 export function finish(c) {
   const { s } = c;
   const m = s.mods;
   const B = boardOf(s);
   const h = s.hero;
-  if (h.kind !== 'fox') h.at = c.at;
+  c.live = false; // 往后倒下的不再引震，也不再长功力
+  if (h.kind !== 'fox') {
+    h.at = landing(c);
+    if (h.at !== c.at) c.ev.push({ t: 'recoil', from: c.at, to: h.at });
+  }
   if (c.dir >= 0) h.dir = c.dir;
-  const inStroke = c.kills;
-  c.ev.push({ t: 'rest', at: h.at, stood: c.stood, cuts: c.cuts, kills: inStroke, shi: c.shi });
-  if (c.stood) {
-    h.guard = Math.max(h.guard, 1);
-    if (m.still) c.shi += m.still;
-  } else {
-    if (h.kind === 'fox' && c.ult) {
+  const near = (r = 1) => s.foes.filter((g) => B.dist(g.at, h.at) <= r);
+  c.ev.push({ t: 'rest', at: h.at, stood: c.stood, cuts: c.cuts, kills: c.kills, pow: c.pow });
+  const part = (k) => Math.max(1, Math.round(c.pow * k));
+  if (c.stood) h.guard = Math.max(h.guard, 1);
+  else {
+    if (h.kind === 'fox' && c.ult && !h.skill) {
       // 万箭：箭收尾时分成几支，各找一个最近的
-      const near = s.foes.slice().sort((a, b) => B.dist(a.at, c.at) - B.dist(b.at, c.at) || a.id - b.id).slice(0, 4 + h.ultLv);
-      for (const g of near) {
+      const list = s.foes.slice().sort((a, b) => B.dist(a.at, c.at) - B.dist(b.at, c.at) || a.id - b.id).slice(0, 4 + h.ultLv);
+      for (const g of list) {
         c.ev.push({ t: 'split', from: c.at, to: g.at, foe: g.id });
-        if (g.hp > 0) strike(c, g, Math.max(2, Math.ceil(c.shi / 2)), { src: 'split' });
+        if (g.hp > 0) strike(c, g, c.pow, { src: 'split' });
       }
     }
-    // 随影：残影跟着这一笔再走一遍，每一刀斩左右两旁，伤害一半
     if (m.shadow && c.log.length) {
+      // 随影：残影跟着这一笔再走一遍，每一刀斩左右两旁，算一半功力
       c.ev.push({ t: 'shadow', path: c.path.slice() });
       for (const L of c.log) for (const q of [1, 5]) {
         const g = foeAt(s, B.next(L.at, (L.d + q) % 6));
-        if (g) strike(c, g, Math.ceil(L.dmg / 2), { d: (L.d + q) % 6, src: 'shadow' });
+        if (g) strike(c, g, part(m.shadow), { d: (L.d + q) % 6, src: 'shadow' });
       }
     }
-    for (let d = 0; d < 6 && m.sheath; d++) {
-      const g = foeAt(s, B.next(h.at, d));
-      if (g) strike(c, g, m.sheath, { d, src: 'sheath' });
-    }
-    for (let d = 0; d < 6 && m.push; d++) {
-      const g = foeAt(s, B.next(h.at, d));
-      if (g) shove(c, g, d);
-    }
-    if (m.myriad && c.shi >= 10) {
+    if (m.sheath) for (const g of near()) strike(c, g, part(m.sheath), { d: B.face(h.at, g.at), src: 'sheath' });
+    if (m.push) for (const g of near()) if (g.hp > 0) shove(c, g, B.face(h.at, g.at));
+    if (m.myriad) {
       c.ev.push({ t: 'myriad' });
-      for (const g of s.foes.slice()) if (g.hp > 0) strike(c, g, Math.floor(c.shi / 3), { src: 'myriad' });
+      for (const g of s.foes.slice()) if (g.hp > 0) strike(c, g, part(m.myriad), { src: 'myriad' });
     }
   }
   blowUp(c);
-  if (c.flags.length && c.flags.length === s.flags.length) {
-    // 一笔连过所有的旗：绝学立刻攒满，旗子换个地方再插
-    h.ult = ULT_COST;
-    c.ev.push({ t: 'banner' });
-    if (!s.over) plant(s, c.ev);
-  }
-  if (m.scabbard && inStroke >= 6 - m.scabbard && h.guard < 1) {
-    h.guard = 1;
+  if (c.flags.length >= 3 && !s.over) plant(s, c.ev); // 旗子换个地方再插
+  const n = c.kills;
+  if (m.scabbard && n >= 9 - m.scabbard) {
+    h.guard++;
     c.ev.push({ t: 'guard' });
   }
-  if (m.drink && inStroke >= 8 - m.drink && h.hp < h.max && s.drunk < 1) {
+  if (m.drink && n >= 11 - m.drink && h.hp > 0 && h.hp < h.max && s.drunk < 2) {
     s.drunk++;
     h.hp++;
     c.ev.push({ t: 'heal', n: 1 });
   }
-  if (m.coin) s.loot += Math.floor(inStroke / 5) * m.coin * 2;
-  if (m.thousand && inStroke >= 8) s.awe = true;
-  s.best = Math.max(s.best, inStroke);
-  const left = Math.min(SHI_CAP, Math.max(0, c.stood ? h.qi : c.qi));
-  h.shi = left * (1 + (m.store ?? 0)) + (c.stood ? m.still ?? 0 : 0);
-  s.decoy = m.decoy && !c.stood && h.kind !== 'fox' ? c.start : -1;
+  if (m.coin) s.loot += Math.floor(n / 5) * m.coin * 2;
+  if (m.thousand && n >= 10) s.awe = true;
+  s.best = Math.max(s.best, n);
+  s.peak = Math.max(s.peak, c.pow);
+  h.gift = c.stood ? 1 + (m.still ?? 0) : 1;
+  h.carry = c.drain;
+  h.spare = m.spare && !c.stood ? Math.min(c.qi, m.spare) : 0;
+  s.decoy = !m.decoy || c.stood ? -1 : h.kind === 'fox' ? s.hopFrom ?? -1 : c.from;
+  if (s.decoy === h.at) s.decoy = -1;
   checkOver(s);
-  return { s, ev: c.ev, kills: inStroke, cuts: c.cuts };
+  return { s, ev: c.ev, kills: n, cuts: c.cuts, pow: c.pow };
 }
 
 /** 火药：收笔以后一起炸，会引着旁边的。炸得到你（1 点），也炸得到他们。 */
@@ -656,7 +713,7 @@ export function blowUp(c) {
   for (let guard = 0; c.booms.length && guard < 60; guard++) {
     const b = c.booms.shift();
     c.ev.push({ t: 'boom', at: b.at });
-    for (const g of s.foes.slice()) if (g.hp > 0 && B.dist(g.at, b.at) === 1) strike(c, g, b.dmg, { d: B.dirTo(b.at, g.at), src: 'boom', pure: true });
+    for (const g of s.foes.slice()) if (g.hp > 0 && B.dist(g.at, b.at) === 1) strike(c, g, b.dmg, { d: B.dirTo(b.at, g.at), src: 'boom' });
     if (B.dist(s.hero.at, b.at) === 1) hitHero(s, 1, c.ev, { src: 'boom' });
   }
 }
@@ -677,13 +734,10 @@ export function hitHero(s, dmg, ev, info = {}) {
 }
 
 function checkOver(s) {
-  if (s.over) return;
-  if (s.plan.goal === 'chief' ? s.chiefDown : enough(s) && !waiting(s)) s.over = 'win';
+  if (!s.over && (s.plan.goal === 'chief' ? s.chiefDown : enough(s))) s.over = 'win';
 }
 /** 斩够数了。 */
 const enough = (s) => s.plan.goal === 'count' && s.kills >= s.plan.target;
-/** 对头这一场还没了结：没来就等他来，来了就得把他打跑（或者斩了）。 */
-const waiting = (s) => !!s.plan.rival && (!s.rival || s.foes.some((f) => f.rival));
 
 /** 敌人这一回合要不要猜你会停在哪（要的话 enemyPhase 得带上 search.js 的 plot）。 */
 export const guesses = (s) => s.plan.scene === 'leng' || s.foes.some((f) => FOES[f.type].boss);
@@ -704,7 +758,7 @@ export function read(s0, id) {
 /** 狐：放箭之前先挪一步（最多两格，要走得过去），一回合一次。 */
 export function hopCells(s) {
   if (s.hero.kind !== 'fox' || s.hero.hopped) return [];
-  return reach(s, s.hero.at, 2 + (s.mods.hop ?? 0)).filter((c) => c !== s.hero.at);
+  return reach(s, s.hero.at, 2).filter((c) => c !== s.hero.at);
 }
 export function hop(s0, cell) {
   if (!hopCells(s0).includes(cell)) return null;
@@ -712,6 +766,7 @@ export function hop(s0, cell) {
   const from = s.hero.at;
   s.hero.at = cell;
   s.hero.hopped = true;
+  s.hopFrom = from;
   return { s, ev: [{ t: 'hop', from, to: cell }] };
 }
 
@@ -728,10 +783,11 @@ export function enemyPhase(s0, plot = null) {
   const at = s.hero.at;
   const awed = !!s.awe; // 千里不留行：吓住了，这一回合谁都不动
   s.awe = false;
+  for (const f of s.foes) f.safe = false;
   if (awed) ev.push({ t: 'awe' });
 
   for (const f of s.foes.slice()) {
-    if (f.poison > 0 && f.hp > 0) strike(c, f, f.poison, { src: 'poison', pure: true });
+    if (f.poison > 0 && f.hp > 0) strike(c, f, f.poison, { src: 'poison' });
   }
 
   if (s.marks.length && !awed) {
@@ -745,7 +801,7 @@ export function enemyPhase(s0, plot = null) {
     const tricked = foeById(s, fake.find((k) => k.cell === at)?.by ?? 0);
     if (tricked && !tricked.seen && !marks.some((k) => k.cell === at)) {
       tricked.bare = true;
-      s.hero.shi += OUTWIT;
+      s.hero.gift *= OUTWIT;
       ev.push({ t: 'outwit', foe: tricked.id, n: OUTWIT });
     }
     if (byCell.has(at)) {
@@ -754,7 +810,7 @@ export function enemyPhase(s0, plot = null) {
     }
     for (const f of s.foes.slice()) {
       const k = byCell.get(f.at);
-      if (k && f.id !== k.by && f.hp > 0 && !FOES[f.type].chief) strike(c, f, k.dmg * 2 + s.act * 2, { src: k.kind, pure: true });
+      if (k && f.id !== k.by && f.hp > 0 && !FOES[f.type].chief) strike(c, f, BLAST * baseOf(s), { src: k.kind });
     }
     for (const k of marks) if (k.kind === 'crack') crumble(s, k.cell, ev);
     for (const f of s.foes) if (f.wind > 0) { f.wind = 0; f.cd = 1; f.acted = true; }
@@ -779,7 +835,7 @@ export function enemyPhase(s0, plot = null) {
       const hurt = hitHero(s, def.atk, ev, { foe: f.id });
       if (!hurt && m.riposte) {
         ev.push({ t: 'riposte', foe: f.id });
-        strike(c, f, m.riposte * 2 + s.hero.edge, { src: 'riposte', d: B.face(at, f.at) });
+        strike(c, f, power(s) * m.riposte, { src: 'riposte', d: B.face(at, f.at) });
       }
       if (s.over) return { s, ev };
     }
@@ -788,15 +844,9 @@ export function enemyPhase(s0, plot = null) {
   checkOver(s);
   if (s.over) return { s, ev };
 
-  // 对头挨够了就走，下回再来
+  // 对头是来串场子的，待够了就走，下回再来
   const rv = s.foes.find((f) => f.rival);
-  if (rv && (rv.max0 - rv.hp >= s.plan.rival.part || (s.plan.goal === 'count' && s.turn >= s.plan.rival.turn + STAY))) {
-    s.rival = { hp: rv.hp };
-    s.foes.splice(s.foes.indexOf(rv), 1);
-    ev.push({ t: 'leave', foe: rv.id, at: rv.at });
-    checkOver(s);
-    if (s.over) return { s, ev };
-  }
+  if (rv && s.plan.goal === 'count' && s.turn >= s.plan.rival.turn + STAY) depart(s, rv, ev);
 
   // 其余的走位：怒的逼上来，围观的有时挪一挪
   const R = stream(s);
@@ -815,6 +865,7 @@ export function enemyPhase(s0, plot = null) {
   if (s.plan.rival && s.turn === s.plan.rival.turn && !s.rival) enterRival(s, ev);
   if (s.plan.scene === 'gu' && s.turn === s.drumAt) bring(s, 'gu', ev);
   refill(s, ev, s.plan.flow ?? 0);
+  flask(s, ev);
   if (s.plan.items) litter(s, ev, 0.45);
   if (!awed && !s.hush) enrage(s, ev);
   s.hush = false;
@@ -823,12 +874,10 @@ export function enemyPhase(s0, plot = null) {
   for (const f of s.foes) if (FOES[f.type].chief) openUp(s, f);
   const boss = chiefOf(s);
   if (boss && s.turn === TIRED + 1) ev.push({ t: 'tired', foe: boss.id });
-  s.hero.qi = s.hero.qiMax + (m.qi ?? 0);
+  s.hero.qi = breath(s) + s.hero.spare;
+  s.hero.spare = 0;
   s.hero.hopped = false;
-  if (m.wall && s.hero.guard < 1) {
-    s.hero.guard = 1;
-    ev.push({ t: 'guard' });
-  }
+  s.hopFrom = -1;
   s.decoy = -1;
   ev.push({ t: 'turn', n: s.turn });
   return { s, ev };
@@ -840,11 +889,10 @@ function enterRival(s, ev) {
   const far = [];
   for (let c = 0; c < B.n; c++) if (free(s, c) && B.dist(c, s.hero.at) >= 3) far.push(c);
   if (!far.length) return;
-  const f = addFoe(s, p.type, R.pick(far), p.hp, []);
-  f.max = p.max;
-  f.max0 = p.hp;
+  const f = addFoe(s, p.type, R.pick(far), 1, []);
+  muster(f, p);
   f.rival = true;
-  s.rival = { hp: p.hp };
+  s.rival = { lives: f.lives };
   ev.push({ t: 'enter', foe: f.id, type: f.type, at: f.at, hp: f.hp });
 }
 
@@ -1009,7 +1057,7 @@ function bossAct(s, f, ev, plot) {
   const B = boardOf(s);
   const R = stream(s);
   const def = FOES[f.type];
-  const rage = f.hp * 2 <= f.max;
+  const rage = f.lives <= 1; // 最后一次了，拼命
   if (rage && !f.raged) {
     f.raged = true;
     ev.push({ t: 'rage', foe: f.id });
@@ -1064,7 +1112,7 @@ function bossAct(s, f, ev, plot) {
   f.real = R.chance(0.25 + 0.5 * (a + b > 0 ? a / (a + b) : 0.5)) ? 0 : 1;
   f.seen = !!s.plan.open;
   f.routes = routes;
-  const dmg = f.rival && s.plan.goal === 'count' ? 1 : def.atk; // 对头头一回来只是试探
+  const dmg = rage || s.act > 1 ? def.atk : 1; // 头两章的头目先是试探，逼到最后一次才下重手
   for (const o of [0, 1]) if (!f.seen || o === f.real) for (const cell of two[o]) s.marks.push({ cell, dmg, by: f.id, kind, o });
   for (const cell of new Set(extra)) if (cell !== f.at) s.marks.push({ cell, dmg, by: f.id, kind });
   ev.push({ t: 'cast', foe: f.id, kind });
@@ -1114,5 +1162,5 @@ function stepTo(s, f, ev, value, speed = 1) {
 export function play(c, plot = null) {
   const a = finish(c);
   const b = enemyPhase(a.s, plot);
-  return { s: b.s, mid: a.s, ev: a.ev, ev2: b.ev, kills: a.kills, cuts: a.cuts };
+  return { s: b.s, mid: a.s, ev: a.ev, ev2: b.ev, kills: a.kills, cuts: a.cuts, pow: a.pow };
 }

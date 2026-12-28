@@ -3,7 +3,7 @@
 //   human 随手划几十种，挑自己觉得好的那种；tries 越多看得越远，care 是记得看红格子的概率
 import { best, casual, plot, draw } from '../src/game/search.js';
 import { finish, enemyPhase, guesses } from '../src/game/battle.js';
-import { ARTS } from '../src/game/arts.js';
+import { ARTS, turnOf } from '../src/game/arts.js';
 import * as Run from '../src/game/run.js';
 
 export const PLAYERS = {
@@ -31,12 +31,13 @@ export function fight(s, who, rnd, cap = 60) {
 const score = (run, id) => {
   const a = ARTS[id];
   const same = Object.keys(run.arts).filter((x) => ARTS[x].school === a.school).reduce((n, x) => n + run.arts[x], 0);
-  return a.tier * 1.2 + (run.arts[id] ? 1.3 : 0) + same * 0.35 + (a.school === 'huo' ? 0.4 : 0);
+  const t = turnOf(run.arts, id); // 凑三翻身、凑五免代价，值得追
+  return a.tier * 1.2 + (run.arts[id] ? 1 : 0) + same * 0.4 + ({ flip: 1.6, free: 2.4, open: 1.2 }[t] ?? 0) - (a.school === 'huo' && run.max < 6 && t !== 'free' && t !== 'open' ? 2 : 0);
 };
 
 /** 打一整局。log(kind, ch, 打完的局面, 几笔)。 */
-export function play(hero, seed, who, rnd, { heat = 0, log = () => {}, wise = true } = {}) {
-  const run = Run.newRun(hero, seed, heat);
+export function play(hero, seed, who, rnd, { heat = 0, log = () => {}, wise = true, kit = {} } = {}) {
+  const run = Run.newRun(hero, seed, heat, '', kit);
   for (let guard = 0; guard < 200 && run.phase !== 'end'; guard++) {
     if (run.phase === 'start') {
       const picks = run.offer.picks;
@@ -51,7 +52,7 @@ export function play(hero, seed, who, rnd, { heat = 0, log = () => {}, wise = tr
       const hp0 = run.hp;
       let r = fight(run.battle, who, rnd);
       if (r.s.over === 'lose' && run.undo > 0) { run.undo--; r = fight(run.battle, who, rnd); }
-      log(kind, run.ch, r, hp0);
+      log(kind, run.ch, r, hp0, run);
       if (!r.s.over) { run.phase = 'end'; run.result = 'stuck'; break; }
       Run.settle(run, r.s);
     } else if (run.phase === 'reward') {
@@ -59,16 +60,16 @@ export function play(hero, seed, who, rnd, { heat = 0, log = () => {}, wise = tr
       Run.pick(run, wise ? picks[0] : picks[Math.floor(rnd() * picks.length)]);
     } else if (run.phase === 'shop') {
       const o = run.offer;
-      if (run.hp <= run.max - 2) Run.buy(run, 'wine');
+      if (run.hp <= run.max - 3) Run.buy(run, 'wine');
       Run.buy(run, 'stone');
       o.arts.map((it, i) => [score(run, it.id), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => Run.buy(run, i));
       Run.forward(run);
     } else if (run.phase === 'rest') {
       const can = Run.canRaise(run);
-      if (run.hp <= run.max - 2 || !can.length) Run.rest(run, 'heal');
+      if (run.hp <= run.max - 3 || !can.length) Run.rest(run, 'heal');
       else Run.rest(run, can.sort((a, b) => score(run, b) - score(run, a))[0]);
     } else if (run.phase === 'event') {
-      if (!run.offer.result) { if (!Run.choose(run, run.hp > 2 ? 0 : 1)) Run.choose(run, 1); if (!run.offer.result) Run.choose(run, 0); }
+      if (!run.offer.result && !Run.choose(run, run.hp > 3 ? 0 : 1)) Run.choose(run, run.hp > 3 ? 1 : 0);
       Run.forward(run);
     }
   }

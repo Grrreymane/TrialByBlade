@@ -7,14 +7,14 @@ export const W = 8, H = 5;
 export const START = 16; // 主角起手站的格子（中间一排靠一头）
 export const CENTER = 18; // 围攻：站在当中
 
-/** 体力从 lo 到 hi 都有，小的多一点，大的少一点：小的垫脚，大的要一路斩上去才够得着。 */
-export const hpTable = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => [lo + i, 1 - (0.65 * i) / (hi - lo)]);
-
-/** 每一场难度一行：体力从几到几、场上几个人、斩够几个、每回合新发怒几个。一章五层加掌门。 */
+/**
+ * 每一场难度一行：这一场的人按多少修为来配（四档见 LADDER）、场上几个人、斩够几个、每回合新发怒几个。
+ * 一章五层加掌门。
+ */
 const LV = [
-  [1, 6, 12, 15, [1, 2, 2]], [1, 7, 13, 18, [2, 2, 3]], [1, 8, 14, 20, [2, 3, 3]], [1, 9, 14, 21, [3, 3, 3]], [1, 10, 14, 22, [3, 3, 4]], [1, 6, 10, 0, [2, 2, 2]],
-  [2, 11, 14, 25, [3, 4, 4]], [2, 13, 15, 26, [4, 4, 4]], [3, 14, 15, 27, [4, 4, 5]], [3, 15, 15, 28, [4, 5, 5]], [4, 16, 15, 29, [4, 5, 5]], [2, 10, 11, 0, [3, 3, 3]],
-  [6, 19, 16, 30, [5, 5, 5]], [6, 21, 16, 31, [5, 5, 6]], [7, 23, 16, 32, [5, 6, 6]], [8, 25, 17, 33, [6, 6, 6]], [9, 27, 17, 34, [6, 6, 7]], [6, 18, 12, 0, [3, 4, 4]],
+  [3, 12, 16, [1, 1, 2]], [4, 13, 20, [1, 2, 2]], [5, 13, 22, [2, 2, 3]], [6, 14, 24, [2, 3, 3]], [6, 14, 24, [2, 3, 3]], [6, 12, 0, [1, 2, 2]],
+  [12, 14, 26, [3, 4, 5]], [15, 14, 28, [4, 5, 5]], [19, 15, 30, [5, 5, 6]], [23, 15, 32, [5, 6, 6]], [23, 15, 32, [5, 6, 6]], [23, 13, 0, [3, 4, 4]],
+  [45, 15, 34, [6, 6, 7]], [55, 16, 36, [6, 7, 7]], [70, 16, 38, [7, 7, 8]], [85, 17, 40, [7, 8, 8]], [85, 17, 40, [7, 8, 8]], [85, 14, 0, [5, 5, 6]],
 ];
 /** 每一场来些什么人：头一章每一场都多认识一种。 */
 const FOLK = [
@@ -37,16 +37,24 @@ const FOLK = [
   [['lou', 5], ['jia', 2], ['ci', 2], ['chui', 1], ['huo', 1], ['gong', 2], ['yi', 1], ['dun', 1]],
   [['lou', 6], ['qiang', 1], ['ci', 1]],
 ];
-export const BOSS = [
-  { type: 'zhou', hp: 46, name: '周定岳', title: '一杆枪，划断你的路' },
-  { type: 'lu', hp: 130, name: '陆听弦', title: '箭落在你最想停的地方' },
-  { type: 'liu', hp: 320, name: '柳疏风', title: '他也只画一笔' },
+/** 越往后，大的越大：分四档，[从修为的几倍, 到几倍, 占几成]。 */
+export const LADDER = [
+  [[0.34, 1, 0.28], [1.3, 4, 0.27], [4, 12, 0.25], [12, 40, 0.2]],
+  [[0.34, 1, 0.26], [1.5, 5, 0.26], [6, 24, 0.26], [30, 110, 0.22]],
+  [[0.34, 1, 0.24], [1.6, 7, 0.26], [9, 45, 0.26], [60, 300, 0.24]],
 ];
-/** 每一章的对头。体力一章只有这么多：上一回砍掉的，下一回见面还是少着。 */
+/** 三位掌门。might 头一重的功力是那一场的几倍修为；破三次才倒，一次比一次高（battle.js 的 RISE）。 */
+export const BOSS = [
+  { type: 'zhou', might: 10, name: '周定岳', title: '一杆枪，划断你的路' },
+  { type: 'lu', might: 30, name: '陆听弦', title: '箭落在你最想停的地方' },
+  { type: 'liu', might: 90, name: '柳疏风', title: '他也只画一笔' },
+];
+export const TOUGH = 2; // 对头一章里总共要破几次
+/** 每一章的对头：上一回破掉的，下一回见面还是少着。 */
 export const RIVAL = [
-  { type: 'tu', hp: 26, name: '屠三刀', title: '敢来砸场子？' },
-  { type: 'ye', hp: 74, name: '夜无声', title: '你身后有人' },
-  { type: 'shan', hp: 190, name: '铁山', title: '此路不通' },
+  { type: 'tu', might: 6, name: '屠三刀', title: '敢来砸场子？' },
+  { type: 'ye', might: 16, name: '夜无声', title: '你身后有人' },
+  { type: 'shan', might: 45, name: '铁山', title: '此路不通' },
 ];
 
 /** 场面：每一场都有一样不同的东西。 */
@@ -78,17 +86,17 @@ export const BOUNTY = {
 /** 重天：一重一重叠上去。 */
 export const HEAT = [
   null,
-  { text: '敌人体力多一成', hp: 0.1 },
-  { text: '每场多斩三个', target: 3 },
+  { text: '敌人功力高一成', hp: 0.1 },
+  { text: '每场多斩四个', target: 4 },
   { text: '每回合多一个人发怒', mad: 1 },
-  { text: '头目、掌门体力多一成半', chief: 0.15 },
+  { text: '头目、掌门功力高一成半', chief: 0.15 },
   { text: '体力上限少一点', max: -1 },
-  { text: '敌人体力再多一成', hp: 0.1 },
-  { text: '客栈少回一点体力', heal: -1 },
+  { text: '敌人功力再高一成', hp: 0.1 },
+  { text: '客栈少回两点体力', heal: -2 },
   { text: '不能悔棋', undo: -1 },
 ];
-/** 入门：给刚上手的朋友。敌人软一点、怒得慢一点，体力多两点，虚实直接亮给你看。 */
-export const EASY = { text: '敌人软一点，体力多两点，虚招直接看破', hp: -0.15, target: -3, mad: -1, chief: -0.15, max: 2, open: 1 };
+/** 入门：给刚上手的朋友。敌人软一点、怒得慢一点，体力多两点，招式全亮给你看。 */
+export const EASY = { text: '敌人软一点，体力多三点，招式全亮给你看', hp: -0.2, target: -4, mad: -1, chief: -0.25, max: 3, open: 1 };
 /** 到第 n 重为止，一共加了多少。-1 是入门。 */
 export function heatSum(n) {
   const o = { hp: 0, target: 0, mad: 0, chief: 0, max: 0, heal: 0, undo: 0, open: 0 };
@@ -135,37 +143,37 @@ export function terrain(R, shape = 'kong', start = START) {
 
 /**
  * kind: battle / elite / boss。depth：这一章的第几层（0～4）。heat：重天，-1 是入门。
- * o: {scene 场面, rival 对头 {hp, max}（这一场他会来）, chief 对头当头目 {hp, max}, hero}
+ * o: {scene 场面, rival 这一场对头会来，还要破他几次, chief 对头当头目，还要破他几次}
  */
 export function planFor(kind, ch, depth, heat, rng, o = {}) {
   const R = stream(rng);
-  const lv = ch * 6 + (kind === 'boss' ? 5 : Math.min(4, depth));
   const hot = heatSum(heat);
-  const [lo, hi, crowd, target, mad] = LV[lv];
-  const hard = (x) => Math.max(1, Math.round(x * (1 + hot.hp)));
+  const [base, crowd, target, mad] = LV[ch * 6 + (kind === 'boss' ? 5 : Math.min(4, depth))];
   const scene = kind === 'battle' ? o.scene ?? '' : '';
   const start = scene === 'wei' ? CENTER : START;
   const shape = kind === 'boss' || scene === 'wei' || scene === 'ta' ? 'kong' : R.pick(SHAPES);
   const terr = terrain(R, shape, start);
   const plan = {
-    items: true, goal: 'count', target: target + hot.target, crowd: crowd + (scene === 'wei' ? 3 : 0), flow: 5 + ch, table: FOLK[lv], hp: hpTable(hard(lo), hard(hi)),
-    mad: mad.map((x, i) => Math.max(1, x + hot.mad + (scene === 'wei' && i === 0 ? 1 : 0))), scene, open: hot.open > 0,
+    items: true, goal: 'count', target: target + hot.target, crowd: crowd + (scene === 'wei' ? 3 : 0), flow: 9 + ch, table: FOLK[ch * 6 + (kind === 'boss' ? 5 : Math.min(4, depth))],
+    base: Math.max(2, Math.round(base * (1 + hot.hp) * 10) / 10), tiers: LADDER[ch],
+    mad: mad.map((x, i) => Math.max(1, x + hot.mad * (hot.mad < 0 && ch ? 2 : 1) + (scene === 'wei' && i === 0 ? 1 : 0))), scene, open: hot.open > 0 || ch === 0, // 头一章的招式全亮出来，虚实从第二章起
   };
+  const might = (list) => Math.round(list[ch].might * plan.base * (1 + hot.chief));
   if (scene === 'jiu') {
     const at = [];
     for (let k = 0; k < 60 && at.length < 5; k++) { const c = R.int(terr.length); if (terr[c] === FLOOR && board(W, H).dist(c, start) >= 2 && at.every((x) => board(W, H).dist(x, c) >= 2)) at.push(c); }
     plan.fixed = at.map((c) => ['tan', c, 1]);
   }
   if (kind === 'battle') {
-    plan.bounty = [['lian', LIAN[ch] + (depth > 2 ? 1 : 0)], R.chance(0.5) ? ['kuai', KUAI[ch]] : ['wu', 0]];
-    if (o.rival) plan.rival = { type: RIVAL[ch].type, hp: o.rival.hp, max: o.rival.max, turn: 2, part: Math.ceil(o.rival.max / 4) };
+    plan.bounty = [['lian', LIAN[ch] + (depth > 2 ? 1 : 0)]];
+    if (ch || depth) plan.bounty.push(R.chance(0.5) ? ['kuai', KUAI[ch]] : ['wu', 0]); // 头一场只说一样
+    if (o.rival) plan.rival = { type: RIVAL[ch].type, might: might(RIVAL), total: TOUGH, lives: o.rival, turn: 2 };
   }
-  if (kind === 'elite') Object.assign(plan, { goal: 'chief', crowd: crowd - 2, chief: { type: RIVAL[ch].type, ...(o.chief ?? { hp: RIVAL[ch].hp, max: RIVAL[ch].hp }) } });
+  if (kind === 'elite') Object.assign(plan, { goal: 'chief', crowd: crowd - 1, chief: { type: RIVAL[ch].type, might: might(RIVAL), total: TOUGH, lives: o.chief || TOUGH } });
   if (kind === 'boss') {
-    const hp = Math.round(BOSS[ch].hp * (1 + hot.chief));
-    Object.assign(plan, { goal: 'chief', chief: { type: BOSS[ch].type, hp, max: hp } });
-    if (o.rival) plan.rival = { type: RIVAL[ch].type, hp: o.rival.hp, max: o.rival.max, turn: 3, part: 1e9 };
+    Object.assign(plan, { goal: 'chief', chief: { type: BOSS[ch].type, might: might(BOSS) } });
+    if (o.rival) plan.rival = { type: RIVAL[ch].type, might: might(RIVAL), total: TOUGH, lives: o.rival, turn: 3 };
   }
   return { w: W, h: H, terr, start, plan };
 }
-const LIAN = [5, 6, 7], KUAI = [4, 5, 5]; // 赏格：一笔斩几个、几笔内打完
+const LIAN = [8, 10, 12], KUAI = [4, 5, 5]; // 赏格：一笔斩几个、几笔内打完

@@ -1,74 +1,92 @@
-// 心法：“一字诀”。同一个再拿一次就升一重，最多三重。分五门，同门凑够重数，门派再送一份。
-// 每一重给 battle.js 认得的那些 mods（见 begin / cut / fell / finish）。text(第几重) 是牌面上那一句。
+// 心法：“一字诀”，一得一失。得什么写在每一张上，失什么看它是哪一门：同一门的，每学一重付一样的代价。
+// 同门凑够三重，代价翻身变成好处；凑够五重，代价全免。同一个再拿一次就升一重，最多三重。
+// 每一重给 battle.js 认得的那些 mods（见 power / edgeOn / cut / tremble / finish）。text(第几重) 是牌面上“得”的那一句。
+export const FLIP = 3, FREE = 5; // 凑几重翻身、凑几重免代价
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+/** price 每一重的代价（hp 是体力上限），cost(几重) 牌面上“失”的那一句；flip 凑三送的，turn 那一句。 */
 export const SCHOOLS = {
-  feng: { name: '风', at: [3, 6], gift: [{ qi: 1 }, { qi: 1, opening: 2 }], text: ['每回合多 1 气', '再多 1 气，开场再多 2 气'] },
-  huo: { name: '火', at: [3, 6], gift: [{ edge: 2 }, { edge: 4 }], text: ['每一下多 2 点', '每一下再多 4 点'] },
-  shan: { name: '山', at: [3, 6], gift: [{ guard: 2 }, { wall: 1 }], text: ['每场开始多两层格挡', '每回合没有格挡就补一层'] },
-  lei: { name: '雷', at: [3, 6], gift: [{ quake: 2 }, { quake: 5 }], text: ['余波伤害 +2', '余波伤害再 +5'] },
-  yin: { name: '阴', at: [3, 6], gift: [{ calm: 1 }, { press: 1, poison: 2 }], text: ['每回合少一个人发怒', '定住的人挨打翻倍，毒再重 2 点'] },
+  huo: { name: '火', word: '伤身', price: { hp: -1 }, cost: (n) => `体力上限 −${n}`, flip: { scar: 0.25 }, turn: '体力每空一格，功力 +25%' },
+  feng: { name: '风', word: '底子薄', price: { pow: -0.12 }, cost: (n) => `功力 −${pct(0.12 * n)}`, flip: { stride: 0.5 }, turn: '踩空地也长功力，一步长半个起手' },
+  shan: { name: '山', word: '吸得少', price: { soak: -0.1 }, cost: (n) => `吸功 −${pct(0.1 * n)}`, flip: { fort: 0.5 }, turn: '每有一层格挡，功力 +50%' },
+  lei: { name: '雷', word: '招人恨', price: { mad: 1 }, cost: (n) => `每回合多 ${n} 人发怒`, flip: { mob: 0.15 }, turn: '每有一个发怒的，功力 +15%' },
+  yin: { name: '阴', word: '拖绝学', price: { slow: 3 }, cost: (n) => `绝学多斩 ${3 * n} 个才满`, flip: { brim: 0.5 }, turn: '绝学满着的时候，吸功 +50%' },
 };
 
 const A = (char, name, school, tier, lv, text) => ({ char, name, school, tier, lv, text });
+const at = (list) => (l) => list[l - 1];
 export const ARTS = {
-  // 风：走得更远
-  ta: A('踏', '踏雪无痕', 'feng', 2, [{ qi: 1 }, { qi: 2 }], (l) => `每回合多 ${l} 气`),
-  jie: A('借', '借力而行', 'feng', 2, [{ borrow: 1 }, { borrow: 2 }], (l) => `一笔里每斩倒 ${4 - l} 个，多回 1 气`),
-  shun: A('顺', '顺势', 'feng', 1, [{ glide: 1 }, { glide: 2 }, { glide: 3 }], (l) => `每笔头 ${l} 次直行不耗气`),
-  ji: A('疾', '疾风式', 'feng', 1, [{ opening: 2 }, { opening: 4 }, { opening: 6 }], (l) => `每场第一笔多 ${l * 2} 气`),
-  xuan: A('旋', '回旋步', 'feng', 2, [{ loop: 2 }, { loop: 4 }, { loop: 9 }], (l) => (l < 3 ? `每笔头 ${l * 2} 个拐弯斩倒的，大小都不花气` : '拐弯斩倒的，大小都不花气')),
-  jue: A('绝', '千里不留行', 'feng', 3, [{ thousand: 1 }], () => '一笔斩倒 8 个，敌人吓得一回合不敢动'),
   // 火：打得更重
-  lie: A('烈', '烈火刀意', 'huo', 1, [{ edge: 1 }, { edge: 2 }, { edge: 4 }], (l) => `每一下 +${[1, 2, 4][l - 1]}`),
-  qi: A('起', '起手式', 'huo', 1, [{ first: 3 }, { first: 6 }, { first: 10 }], (l) => `每笔第一下 +${[3, 6, 10][l - 1]}`),
-  zhi: A('直', '直捣黄龙', 'huo', 1, [{ straight: 2 }, { straight: 3 }, { straight: 5 }], (l) => `一路直行，每多一步 +${[2, 3, 5][l - 1]}`),
-  die: A('叠', '三叠浪', 'huo', 2, [{ sting: 1 }, { sting: 2 }, { sting: 4 }], (l) => `每第三下，势再涨 ${[1, 2, 4][l - 1]}`),
-  bei: A('背', '攻其不备', 'huo', 2, [{ back: 1 }, { back: 2 }], (l) => `从背后来，伤害 ×${l + 1}`),
-  gu: A('孤', '孤注一掷', 'huo', 2, [{ last: 1 }, { last: 2 }, { last: 3 }], (l) => `体力剩 ${l} 点以下，伤害翻倍`),
-  gun: A('滚', '滚雪', 'huo', 3, [{ snow: 1 }], () => '每打一下，势多涨 1'),
+  lie: A('烈', '烈火刀意', 'huo', 1, [{ pow: 0.4 }, { pow: 0.8 }, { pow: 1.5 }], at(['功力 +40%', '功力 +80%', '功力 +150%'])),
+  qi: A('破', '力破千钧', 'huo', 1, [{ first: 1 }, { first: 2 }, { first: 3 }], (l) => `头一刀，功力按 ×${l + 1} 算`),
+  zhi: A('直', '直捣黄龙', 'huo', 1, [{ straight: 0.1 }, { straight: 0.15 }, { straight: 0.25 }], at(['直着走，每步功力 +10%', '直着走，每步功力 +15%', '直着走，每步功力 +25%'])),
+  die: A('叠', '三叠浪', 'huo', 2, [{ third: 1 }, { third: 2 }, { third: 3 }], (l) => `每斩第三个，吸功 ×${l + 1}`),
+  bei: A('背', '攻其不备', 'huo', 2, [{ back: 1 }, { back: 2 }], (l) => `从背后斩，功力按 ×${l + 1} 算`),
+  gu: A('孤', '孤注一掷', 'huo', 2, [{ last: 2 }, { last: 3 }, { last: 4 }], (l) => `体力剩 ${l + 1} 点以下，功力 ×2`),
+  gun: A('滚', '滚雪', 'huo', 3, [{ soak: 0.5 }], () => '吸功 +50%'),
+  // 风：走得更远
+  ta: A('踏', '踏雪无痕', 'feng', 2, [{ qi: 1 }, { qi: 2 }], (l) => `每一笔 气 +${l}`),
+  jie: A('借', '借力而行', 'feng', 2, [{ borrow: 1 }, { borrow: 2 }], (l) => `每斩 ${5 - l} 个，气 +1`),
+  shun: A('顺', '顺势', 'feng', 1, [{ glide: 1 }, { glide: 2 }, { glide: 3 }], (l) => `直着走，头${['一', '两', '三'][l - 1]}步空地不花气`),
+  ji: A('疾', '疾风式', 'feng', 1, [{ opening: 2 }, { opening: 4 }, { opening: 6 }], (l) => `每场头一笔，气 +${l * 2}`),
+  xuan: A('旋', '回旋步', 'feng', 2, [{ loop: 0.3 }, { loop: 0.6 }, { loop: 1 }], at(['拐弯斩倒的，吸功 +30%', '拐弯斩倒的，吸功 +60%', '拐弯斩倒的，吸功 +100%'])),
+  mian: A('绵', '气息绵长', 'feng', 1, [{ spare: 1 }, { spare: 2 }, { spare: 4 }], (l) => `没用完的气，留 ${[1, 2, 4][l - 1]} 点给下一笔`),
+  jue: A('绝', '千里不留行', 'feng', 3, [{ thousand: 1 }], () => '一笔斩 10 个，全场吓得一回合不敢动'),
   // 山：站得更稳
-  tie: A('铁', '铁布衫', 'shan', 1, [{ guard: 1 }, { guard: 2 }, { guard: 4 }], (l) => `每场开始 ${[1, 2, 4][l - 1]} 层格挡`),
-  jingang: A('骨', '金刚体', 'shan', 1, [{ hp: 1 }, { hp: 2 }, { hp: 3 }], () => '体力上限 +1，回 1 点'),
-  cang: A('藏', '藏锋', 'shan', 1, [{ store: 1 }, { store: 2 }, { store: 3 }], (l) => `收笔剩下的气，每点存 ${l + 1} 势`),
-  ding: A('定', '不动如山', 'shan', 1, [{ still: 3 }, { still: 6 }, { still: 10 }], (l) => `原地守一回合，多存 ${[3, 6, 10][l - 1]} 势`),
-  qiao: A('鞘', '归鞘', 'shan', 2, [{ scabbard: 1 }, { scabbard: 2 }, { scabbard: 3 }], (l) => `一笔斩倒 ${6 - l} 个，得一层格挡`),
-  huan: A('还', '借力打力', 'shan', 2, [{ riposte: 1 }, { riposte: 3 }, { riposte: 6 }], (l) => `挡下来就还一下，${[1, 3, 6][l - 1] * 2} 点加剑锋`),
-  yinxue: A('饮', '饮血', 'shan', 2, [{ drink: 1 }, { drink: 2 }, { drink: 3 }], (l) => `一笔斩倒 ${8 - l} 个回 1 体力，每场一次`),
-  ying: A('影', '移形换影', 'shan', 3, [{ decoy: 1 }], () => '起点留个残影，够得着它的敌人先打它'),
+  tie: A('铁', '铁布衫', 'shan', 1, [{ guard: 2 }, { guard: 3 }, { guard: 5 }], (l) => `每场开始，${[2, 3, 5][l - 1]} 层格挡`),
+  jingang: A('骨', '金刚体', 'shan', 1, [{ hp: 2 }, { hp: 4 }, { hp: 6 }], () => '体力上限 +2'),
+  ding: A('定', '不动如山', 'shan', 1, [{ still: 1 }, { still: 2 }, { still: 3 }], (l) => `守一回合，下一笔功力 ×${l + 1}`),
+  qiao: A('鞘', '归鞘', 'shan', 2, [{ scabbard: 1 }, { scabbard: 2 }, { scabbard: 3 }], (l) => `一笔斩 ${9 - l} 个，得一层格挡`),
+  huan: A('还', '借力打力', 'shan', 2, [{ riposte: 1 }, { riposte: 2 }, { riposte: 4 }], (l) => `挡下一击就还手，功力按 ×${[1, 2, 4][l - 1]} 算`),
+  yinxue: A('饮', '饮血', 'shan', 2, [{ drink: 1 }, { drink: 2 }, { drink: 3 }], (l) => `一笔斩 ${11 - l} 个，回 1 点体力，每场两次`),
+  ying: A('影', '移形换影', 'shan', 3, [{ decoy: 1 }], () => '起点留个残影，够得着它的先打它'),
   // 雷：一打一片
-  jianqi: A('气', '剑气', 'lei', 1, [{ wave: 2 }, { wave: 5 }, { wave: 10 }], (l) => `斩倒时飞出一道剑气，${[2, 5, 10][l - 1]} 点`),
-  shou: A('收', '收剑式', 'lei', 1, [{ sheath: 2 }, { sheath: 5 }, { sheath: 10 }], (l) => `停下时四周各挨 ${[2, 5, 10][l - 1]} 点`),
-  zhen: A('震', '震山', 'lei', 1, [{ push: 1 }, { push: 1, bump: 2 }, { push: 1, bump: 5 }], (l) => `停下时推开四周，撞上东西 ${[1, 3, 6][l - 1]} 点起`),
-  yujin: A('溅', '余劲', 'lei', 2, [{ spill: 1 }, { spill: 2 }], (l) => (l < 2 ? '多出来的伤害，一半溅给旁边一个' : '多出来的伤害，一半溅给旁边全部')),
-  jinglei: A('雷', '惊雷', 'lei', 2, [{ thunder: 1 }, { thunder: 2 }, { thunder: 4 }], (l) => `每斩倒 5 个，雷劈体力最高的，${2 + [1, 2, 4][l - 1] * 3} 点`),
-  bao: A('爆', '爆劲', 'lei', 2, [{ burst: 1 }, { burst: 2 }, { burst: 3 }], (l) => `每笔斩倒的第 ${5 - l} 个会炸开，${3 + l * 2} 点`),
-  sui: A('随', '随影剑', 'lei', 3, [{ shadow: 1 }], () => '残影跟着再走一遍，左右两旁也挨一下，伤害减半'),
-  wan: A('万', '万剑归宗', 'lei', 3, [{ myriad: 1 }], () => '收笔时势满 10，全场各挨三分之一'),
+  jilei: A('急', '急雷', 'lei', 2, [{ quick: 1 }, { quick: 2 }], (l) => `每斩 ${5 - l} 个就震一圈`),
+  jianqi: A('气', '剑气', 'lei', 1, [{ wave: 0.3 }, { wave: 0.5 }, { wave: 0.8 }], (l) => `斩倒时飞出剑气，${[3, 5, 8][l - 1]} 成功力`),
+  shou: A('收', '收剑式', 'lei', 1, [{ sheath: 0.3 }, { sheath: 0.6 }, { sheath: 1 }], at(['停下时，四周各挨 3 成功力', '停下时，四周各挨 6 成功力', '停下时，四周各挨全部功力'])),
+  zhen: A('震', '震山', 'lei', 1, [{ push: 1 }], () => '停下时，四周的人推开一格'),
+  gui: A('归', '雷归', 'lei', 2, [{ reap: 0.5 }, { reap: 1 }], (l) => (l < 2 ? '震倒的，功力也归你一半' : '震倒的，功力全归你')),
+  jinglei: A('雷', '惊雷', 'lei', 2, [{ thunder: 1 }, { thunder: 1.5 }, { thunder: 2.5 }], (l) => `每震一次，雷劈功力最高的，按 ×${[1, 1.5, 2.5][l - 1]} 算`),
+  sui: A('随', '随影剑', 'lei', 3, [{ shadow: 0.5 }], () => '残影再走一遍，左右两旁各挨一半功力'),
+  wan: A('万', '万剑归宗', 'lei', 3, [{ myriad: 0.15 }], () => '收笔时，全场各挨一成半功力'),
   // 阴：让他们动不了
-  du: A('毒', '淬毒', 'yin', 1, [{ poison: 1 }, { poison: 2 }, { poison: 4 }], (l) => `打中没倒的，每回合掉 ${[1, 2, 4][l - 1]} 点`),
-  xue: A('穴', '点穴', 'yin', 1, [{ numb: 1 }, { numb: 2 }, { numb: 4 }], (l) => `每笔头 ${[1, 2, 4][l - 1]} 下，没倒的定住一回合`),
-  tou: A('偷', '妙手空空', 'yin', 1, [{ coin: 1 }, { coin: 2 }, { coin: 3 }], (l) => `一笔每斩倒 5 个，多摸 ${l * 2} 两银子`),
-  xu: A('虚', '趁虚而入', 'yin', 2, [{ press: 1 }, { press: 2 }], (l) => `打定住的人，伤害 ×${l + 1}`),
-  zhang: A('瘴', '瘴气', 'yin', 2, [{ miasma: 1, poison: 1 }, { miasma: 2, poison: 1 }], (l) => `中毒的倒下时，毒传给四周${l > 1 ? '，再重 1 点' : ''}`),
-  she: A('摄', '摄魂', 'yin', 3, [{ calm: 1 }], () => '每回合少一个人发怒'),
+  du: A('毒', '淬毒', 'yin', 1, [{ poison: 0.2 }, { poison: 0.4 }, { poison: 0.8 }], (l) => `斩不倒的中毒，每回合掉 ${[2, 4, 8][l - 1]} 成功力`),
+  xue: A('穴', '点穴', 'yin', 1, [{ numb: 2 }, { numb: 3 }, { numb: 4 }], (l) => `斩不倒的，定住 ${l + 1} 回合`),
+  tou: A('偷', '妙手空空', 'yin', 1, [{ coin: 1 }, { coin: 2 }, { coin: 3 }], (l) => `一笔每斩 5 个，摸 ${l * 2} 两银子`),
+  xu: A('虚', '趁虚而入', 'yin', 2, [{ press: 1 }, { press: 2 }], (l) => `斩定住的、中毒的，功力按 ×${l + 1} 算`),
+  zhang: A('瘴', '瘴气', 'yin', 2, [{ miasma: 0.5, poison: 0.1 }, { miasma: 1, poison: 0.2 }], (l) => `中毒的倒下，毒传给四周${l > 1 ? '' : '，减半'}`),
+  hua: A('化', '化功大法', 'yin', 2, [{ drain: 0.1 }, { drain: 0.2 }, { drain: 0.35 }], (l) => `斩不倒的，砍掉多少，${['一成', '两成', '三成半'][l - 1]}留到下一笔`),
+  she: A('摄', '摄魂', 'yin', 3, [{ mad: -2 }], () => '每回合少两个人发怒'),
 };
 
 /** 出师三式从这里挑：一学会，画线的想法就变了。 */
-export const SIGN = ['jie', 'xuan', 'zhi', 'bei', 'gun', 'qiao', 'ying', 'jianqi', 'shou', 'zhen', 'bao', 'sui'];
+export const SIGN = ['jie', 'xuan', 'shun', 'zhi', 'die', 'bei', 'gun', 'qiao', 'ding', 'ying', 'jianqi', 'shou', 'jilei', 'gui', 'xue', 'hua', 'du'];
 
-/** 学会的心法（{id: 重数}）合起来的 mods，和每一门凑了几重。 */
+/**
+ * 学会的心法（{id: 重数}）合起来的：mods 进战斗的，count 每一门凑了几重，
+ * hp 体力上限一共加减多少，lost 其中被“伤身”扣掉的（火门凑三要数它）。
+ */
 export function compile(owned) {
-  const mods = {};
-  const put = (o) => {
-    for (const k in o) mods[k] = (mods[k] ?? 0) + o[k];
-  };
-  const count = {};
+  const mods = {}, count = {};
+  let hp = 0, lost = 0;
+  const put = (o, k = 1) => { for (const x in o) if (x === 'hp') hp += o[x] * k; else mods[x] = (mods[x] ?? 0) + o[x] * k; };
   for (const id in owned) {
     const a = ARTS[id];
     if (!a || !owned[id]) continue;
-    const { hp, ...rest } = a.lv[Math.min(owned[id], a.lv.length) - 1]; // hp 是体力上限，学到的时候就加上了，不进战斗
-    put(rest);
+    put(a.lv[Math.min(owned[id], a.lv.length) - 1]);
     count[a.school] = (count[a.school] ?? 0) + owned[id];
   }
-  for (const k in SCHOOLS) SCHOOLS[k].at.forEach((n, i) => { if ((count[k] ?? 0) >= n) put(SCHOOLS[k].gift[i]); });
-  return { mods, count };
+  for (const k in count) {
+    const S = SCHOOLS[k], n = count[k];
+    if (n >= FLIP) put(S.flip);
+    if (n < FREE) { put(S.price, n); lost += -(S.price.hp ?? 0) * n; }
+  }
+  for (const k of ['pow', 'soak']) if (mods[k]) mods[k] = Math.round(mods[k] * 100) / 100;
+  return { mods, count, hp, lost };
+}
+/** 再学一重 id，这一门会怎样：'flip' 正好凑三，'free' 正好凑五（代价全免），'open' 早免了，'' 照付。 */
+export function turnOf(owned, id) {
+  const { count } = compile(owned);
+  const n = (count[ARTS[id].school] ?? 0) + 1;
+  return n > FREE ? 'open' : n === FREE ? 'free' : n === FLIP ? 'flip' : '';
 }
