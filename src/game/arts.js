@@ -1,7 +1,7 @@
 // 心法：“一字诀”，一得一失。得什么写在每一张上，失什么看它是哪一门：同一门的，每学一重付一样的代价。
-// 同门凑够三重，代价翻身变成好处；凑够五重，代价全免。同一个再拿一次就升一重，最多三重。
+// 同门凑够三重是小成，送一样跟代价连着的好处；凑够五重是大成，代价全免。同一个再拿一次就升一重，最多三重。
 // 每一重给 battle.js 认得的那些 mods（见 power / edgeOn / cut / tremble / finish）。text(第几重) 是牌面上“得”的那一句。
-export const FLIP = 3, FREE = 5; // 凑几重翻身、凑几重免代价
+export const FLIP = 3, FREE = 5; // 凑几重小成、凑几重大成
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 /** price 每一重的代价（hp 是体力上限），cost(几重) 牌面上“失”的那一句；flip 凑三送的，turn 那一句。 */
@@ -58,6 +58,20 @@ export const ARTS = {
   hua: A('化', '化功大法', 'yin', 2, [{ drain: 0.35 }, { drain: 0.6 }, { drain: 1 }], (l) => `每劈一个斩不倒的，下一笔功力 +${[35, 60, 100][l - 1]}%`),
   she: A('摄', '摄魂', 'yin', 3, [{ mad: -3 }], () => '每回合少三个人发怒'),
 };
+
+/**
+ * 相配的：一个给另一个铺路，放在一起比各自加起来强。牌面上摆出身上已有的那几个，点开印能看全。
+ * 例：先下毒、点穴，“趁虚而入”才有得乘；气省得下来，“气息绵长”才有得攒；不挨打，“不动如山”才一直在。
+ */
+const MATES = [
+  ['qi', 'ji'], ['zhi', 'shun'], ['die', 'gun'], ['die', 'xuan'], ['gun', 'xuan'], ['bei', 'xue'], ['gu', 'tie'],
+  ['lie', 'shou'], ['lie', 'sui'], ['lie', 'wan'],
+  ['mian', 'ta'], ['mian', 'jie'], ['mian', 'shun'], ['jie', 'jue'], ['jie', 'yinxue'], ['jie', 'qiao'], ['jie', 'tou'],
+  ['ding', 'tie'], ['ding', 'qiao'], ['ding', 'ying'], ['ding', 'she'], ['ding', 'zhen'], ['huan', 'tie'], ['huan', 'qiao'], ['yinxue', 'jingang'],
+  ['jilei', 'xiao'], ['jilei', 'jinglei'], ['jilei', 'jianqi'], ['xiao', 'jinglei'],
+  ['du', 'xu'], ['du', 'zhang'], ['du', 'hua'], ['xue', 'xu'], ['xue', 'hua'],
+];
+export const matesOf = (id) => MATES.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
 
 /** 出师三式从这里挑：一学会，画线的想法就变了。 */
 export const SIGN = ['jie', 'xuan', 'shun', 'zhi', 'die', 'bei', 'gun', 'qiao', 'ding', 'ying', 'jianqi', 'shou', 'jilei', 'xiao', 'xue', 'hua', 'du'];

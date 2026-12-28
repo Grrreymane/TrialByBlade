@@ -31,7 +31,7 @@ export function fight(s, who, rnd, cap = 60) {
 const score = (run, id) => {
   const a = ARTS[id];
   const same = Object.keys(run.arts).filter((x) => ARTS[x].school === a.school).reduce((n, x) => n + run.arts[x], 0);
-  const t = turnOf(run.arts, id); // 凑三翻身、凑五免代价，值得追
+  const t = turnOf(run.arts, id); // 凑三小成、凑五大成，值得追
   return a.tier * 1.2 + (run.arts[id] ? 1 : 0) + same * 0.4 + ({ flip: 1.6, free: 2.4, open: 1.2 }[t] ?? 0) - (a.school === 'huo' && run.max < 6 && t !== 'free' && t !== 'open' ? 2 : 0);
 };
 

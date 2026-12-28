@@ -2,7 +2,7 @@
 import { h, svg } from './dom.js';
 import { icon } from './icons.js';
 import { seal, NUM, FOE_LINE, BOUNTY_ICON, SCENE_ICON } from './hud.js';
-import { ARTS, SCHOOLS, FLIP, FREE, compile, turnOf } from '../game/arts.js';
+import { ARTS, SCHOOLS, FLIP, FREE, compile, turnOf, matesOf } from '../game/arts.js';
 import { HEROES, ultOf } from '../game/heroes.js';
 import { FOES } from '../game/foes.js';
 import { BOSS, RIVAL, SCENES, HEAT, EASY } from '../game/plans.js';
@@ -150,16 +150,19 @@ export function bag(app) {
 
 // ---------- 心法牌 ----------
 
-/** 这一门凑了几重：五颗点，第三颗翻身、第五颗免代价。next：再学这一重，点亮的是哪一颗。 */
+/** 这一门凑了几重：五颗点，第三颗小成、第五颗大成。next：再学这一重，点亮的是哪一颗。 */
 const tally = (n, next = false) => h('span.set', Array.from({ length: FREE }, (_, k) => h('u', { class: `${k < n ? 'on' : next && k === n ? 'new' : ''}${k + 1 === FLIP || k + 1 === FREE ? ' key' : ''}` })));
-/** 一张心法牌：得什么、失什么。have 已经几重，arts 身上学会的（算这一门凑了几重）。 */
+/** 和它相配的几枚小印。have：身上有的亮着。 */
+const mates = (ids, have = null) => h('span.mates', h('i', '配'), ids.map((x) => h('b.s-' + ARTS[x].school, { class: !have || have[x] ? '' : 'far', title: ARTS[x].name }, ARTS[x].char)));
+/** 一张心法牌：得什么、失什么，和身上的哪几个相配。have 已经几重，arts 身上学会的（算这一门凑了几重）。 */
 export function artCard(id, have, { price = null, sold = false, poor = false, on = null, arts = {} } = {}) {
   const a = ARTS[id], lv = Math.min(a.lv.length, have + 1), S = SCHOOLS[a.school];
   const n = compile(arts).count[a.school] ?? 0, t = turnOf(arts, id), free = t === 'free' || t === 'open';
+  const fit = have ? [] : matesOf(id).filter((x) => arts[x]).slice(0, 3);
   return h('button.card.s-' + a.school, { class: `t${a.tier}${sold ? ' sold' : ''}${poor ? ' poor' : ''}${t ? ' turning' : ''}`, onclick: on, disabled: sold || poor },
     h('span.sch', S.name),
     h('b.ch', a.char),
-    h('div.tx', h('h3', a.name, have ? h('em', `升到${NUM[lv]}重`) : null), deal(a.text(lv), S.cost(1), free),
+    h('div.tx', h('h3', a.name, have ? h('em', `升到${NUM[lv]}重`) : null, fit.length ? mates(fit) : null), deal(a.text(lv), S.cost(1), free),
       t === 'flip' ? h('p.turn', h('b', '凑三'), S.turn) : t === 'free' ? h('p.turn', h('b', '凑五'), `${S.name}门的代价全免`) : null),
     tally(n, true),
     price !== null ? h('span.price', sold ? '卖了' : [icon('coin'), price]) : null,
@@ -176,14 +179,15 @@ export function artSheet(app, id) {
       h('div.gift', h('h4', `${S.name}门`, tally(Math.min(n, FREE))),
         h('p', { class: 'cost' + (n >= FREE ? ' off' : '') }, icon('down'), h('span', `每一重：${S.cost(1)}`)),
         h('p', { class: n >= FLIP ? 'now' : 'dim' }, `凑三　${S.turn}`),
-        h('p', { class: n >= FREE ? 'now' : 'dim' }, '凑五　代价全免'))),
+        h('p', { class: n >= FREE ? 'now' : 'dim' }, '凑五　代价全免')),
+      mates(matesOf(id), app.run?.arts ?? {})),
   );
 }
 
 /** 凑三、凑五的那一下：门派的字盖在屏幕上，说清楚变成了什么。自己会散。 */
 export function turnPage(school, k) {
   const S = SCHOOLS[school];
-  const el = h('div.flip.s-' + school, h('div', h('b', S.name), h('h2', k === 'flip' ? '凑三，代价翻身' : '凑五，代价全免'), h('p', k === 'flip' ? S.turn : `${S.name}门的心法，再也不用付代价`)));
+  const el = h('div.flip.s-' + school, h('div', h('b', S.name), h('h2', k === 'flip' ? '小成' : '大成'), h('p', k === 'flip' ? S.turn : `${S.name}门的代价全免`)));
   el.addEventListener('animationend', (e) => { if (e.target === el) el.remove(); });
   return el;
 }
@@ -195,7 +199,7 @@ export function startPage(app) {
   const run = app.run;
   return h('div.page.reward',
     h('h2', '带一招下山'),
-    h('p.rule', '每一招都有代价。同门凑三，代价变好处；凑五，代价全免'),
+    h('p.rule', '每一招都有代价。同门凑三，多一样好处；凑五，代价全免'),
     h('div.cards', run.offer.picks.map((id) => artCard(id, 0, { on: () => app.setOut(id) }))),
   );
 }

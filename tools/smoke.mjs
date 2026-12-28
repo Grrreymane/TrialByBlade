@@ -280,6 +280,7 @@ await check('关掉再打开：接着打，还是那一局那一手', async () =
 await check('心法印点开：每一重、代价、凑三凑五都写着', async () => {
   await p.click('.arts button >> nth=0');
   assert.match(await p.textContent('.sheet'), /每一重.*凑三.*凑五/s);
+  assert.ok(await p.locator('.sheet .mates b').count(), '和谁相配也写着');
   await p.click('.modal', { position: { x: 5, y: 5 } });
   assert.equal(await p.locator('.sheet').count(), 0);
 });

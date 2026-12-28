@@ -4,7 +4,7 @@ import { board, opposite, turn } from '../src/game/hex.js';
 import { Rng, stream } from '../src/game/rng.js';
 import { FOES } from '../src/game/foes.js';
 import { HEROES } from '../src/game/heroes.js';
-import { ARTS, SCHOOLS, SIGN, FLIP, FREE, compile, turnOf } from '../src/game/arts.js';
+import { ARTS, SCHOOLS, SIGN, FLIP, FREE, compile, turnOf, matesOf } from '../src/game/arts.js';
 import { newBattle, addFoe, begin, step, finish, landing, power, breath, enemyPhase, incoming, dangerMap, threatens, foeAt, foeById, hop, hopCells, chiefOf, clone, cloneStroke, huntersOf, unsure, read, canRead, guesses, stock, ultCost, ULT_COST, QUAKE, FLAGS, RISE, TIRED, THIEF, OUTWIT, STAY, ROCK, PIT } from '../src/game/battle.js';
 import { best, strokes, draw, plot } from '../src/game/search.js';
 import { planFor, terrain, heatSum, scenesOf, HEAT, BOSS, RIVAL, TOUGH, LADDER, SCENES, SHAPES, BOUNTY, W, H, START, CENTER } from '../src/game/plans.js';
@@ -577,7 +577,14 @@ test('心法：每一张都是一得一失，每一重都有说明，不重字',
     for (let n = 1; n < FREE; n++) assert.ok(!/undefined|NaN/.test(S.cost(n)), id);
   }
 });
-test('心法：每学一重付一样的代价；凑三翻身，凑五免代价', () => {
+test('心法：相配的都是真有的字，每一张至少有一个伴，互相都认', () => {
+  for (const id in ARTS) {
+    const m = matesOf(id);
+    assert.ok(m.length >= 1 && new Set(m).size === m.length && !m.includes(id), id);
+    for (const x of m) assert.ok(ARTS[x] && matesOf(x).includes(id), `${id} ${x}`);
+  }
+});
+test('心法：每学一重付一样的代价；凑三小成，凑五免代价', () => {
   assert.equal(compile({ lie: 1 }).hp, -1);
   assert.deepEqual([compile({ lie: 2, qi: 2 }).hp, compile({ lie: 2, qi: 2 }).lost], [-4, 4]);
   assert.equal(compile({ lie: 1, qi: 1 }).mods.scar, undefined);
@@ -638,7 +645,7 @@ test('心法：各样效果真的有', () => {
   const m = finish(one('zhang', 2, { foes: [['lou', a, 5, { poison: 4 }], ['lou', E(a, 1, 1), 99]] }, [a])).s;
   assert.equal(m.foes[0].poison, 4, '瘴');
 });
-test('心法：翻身和代价进了战斗真的管用', () => {
+test('心法：小成和代价进了战斗真的管用', () => {
   const s = (mods, o) => field({ edge: 10, ...o, mods });
   assert.equal(power(s({ scar: 0.2 }, { hp: 5, max: 7, full: 9 })), 18, '火：空了四格');
   assert.equal(go(s({ stride: 0.5 }), [R4(1), R4(2)]).pow, 20, '风：两步空地');
