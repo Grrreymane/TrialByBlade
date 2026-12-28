@@ -98,7 +98,7 @@ h1, h2, h3, p { margin: 0; font-weight: 400; }
 @media (max-aspect-ratio: 95/100) {
   .hud .top { grid-template-columns: auto 1fr auto; gap: 8px; } .goal { justify-self: center; min-width: 0; }
   .hearts { font-size: 14px; padding: 10px 9px; gap: 1px; flex-wrap: nowrap; } .kills { padding: 8px 12px; font-size: 17px; gap: 7px; } .tube { width: 62px; }
-  .boss { display: grid; grid-template: "n x" auto "t t" auto / 1fr auto; padding: 7px 13px 9px; gap: 5px 10px; } .boss .nm { grid-area: n; font-size: 20px; } .boss .num { grid-area: x; line-height: 1; } .boss .tube { grid-area: t; width: 128px; height: 9px; }
+  .boss { display: grid; grid-template: "n p x" auto "t t t" auto / auto 1fr auto; padding: 7px 12px 9px; gap: 5px 7px; align-items: center; } .boss .nm { grid-area: n; font-size: 20px; } .boss .pips { grid-area: p; gap: 4px; padding: 0; } .boss .pips u { width: 8px; height: 8px; } .boss .num { grid-area: x; line-height: 1; } .boss .tube { grid-area: t; width: 100%; min-width: 130px; height: 8px; }
   .hud .low { flex-direction: column; align-items: center; }
   .arts { position: static; width: 100%; padding: 0 12px 8px; justify-content: center; flex-wrap: wrap; }
   .bar { width: 100%; box-sizing: border-box; height: calc(76px + env(safe-area-inset-bottom)); padding: 0 8px env(safe-area-inset-bottom) 18px; justify-content: space-between; }

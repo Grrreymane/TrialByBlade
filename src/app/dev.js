@@ -23,7 +23,7 @@ await Promise.all([document.fonts.load('40px LjTitle', '武侠'), document.fonts
 const sound = new Proxy({}, { get: () => () => {} });
 let fight = null;
 const hud = new Hud(ui, { ult: () => fight.ult(), guard: () => fight.guard(), undo: () => fight.undo(), read: () => fight.read(), menu() {}, art() {} });
-const view = new BattleView(stage, sound, { count: (n, pow, from) => hud.count(n, pow, from), shout: (n, pow) => hud.shout(n, pow), broke: (t, left) => hud.tell(`还要破 ${left} 次`), hurt: () => hud.kick(hud.hearts), tell: (t) => hud.tell(t), enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) hud.card(v.name, v.title); }, left: () => hud.tell('他跑了，下回还会来') });
+const view = new BattleView(stage, sound, { count: (n, pow, from) => hud.count(n, pow, from), shout: (n, pow) => hud.shout(n, pow), broke: (t, left) => hud.broke(t, left), hurt: () => hud.kick(hud.hearts), tell: (t) => hud.tell(t), enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) hud.card(v.name, v.title); }, left: () => hud.tell('他跑了，下回还会来') });
 fight = new Fight({ view, hud, stage, sound, el: touch });
 const hero = q.get('hero') ?? 'tiger';
 const ch = num('ch', 0), kind = q.get('kind') ?? 'battle';

@@ -155,6 +155,13 @@ export class Hud {
     this.foeBar.querySelector('.pips').replaceWith(lives(f));
     this.foeBar.querySelector('.num').textContent = short(f.hp);
   }
+  /** 头目当场被破了一次：灭一颗，说一声还差几次。 */
+  broke(type, left) {
+    const bar = this.bossBar?.isConnected && FOES[type].name === this.bossBar.querySelector('.nm').textContent ? this.bossBar : this.foeBar;
+    bar.querySelectorAll('.pips u').forEach((u, i) => u.classList.toggle('on', i < left));
+    this.kick(bar);
+    if (left) this.tell(`${FOES[type].name}还要破 ${left} 次`, 1.8);
+  }
   progress(s) {
     const p = s.plan;
     this.other(s);

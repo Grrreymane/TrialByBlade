@@ -60,7 +60,7 @@ export class App {
     this.hud.show(false);
     this.view = new BattleView(this.stage, this.sound, {
       count: (n, pow, from) => this.hud.count(n, pow, from), shout: (n, pow) => this.hud.shout(n, pow),
-      broke: (t, left) => this.hud.tell(left ? `${FOES[t].name}还要破 ${left} 次` : '', 1.8),
+      broke: (t, left) => this.hud.broke(t, left),
       hurt: (left) => { this.hud.sync({ ...this.fight.s, hero: { ...this.fight.s.hero, hp: left, guard: 0 } }, { play: true }); this.flash(); },
       guard: () => this.hud.kick(this.hud.hearts), heal: () => this.hud.kick(this.hud.hearts), tell: (t) => this.hud.tell(t, 2),
       enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) this.hud.card(v.name, v.title); },

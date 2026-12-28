@@ -691,7 +691,7 @@ export class BattleView {
   /** 震：从刚倒下的那一格荡开，金色的一圈。连着震，一圈比一圈大。 */
   async quake(e) {
     const p = this.pt(e.at), fx = this.fx, S = this.stage;
-    this.sound.smash();
+    this.sound.quake(e.r);
     S.freeze(0.05 + 0.03 * e.r);
     S.shake(0.3 + 0.14 * e.r);
     S.wave(p, 0.7 + 0.3 * e.r);
@@ -708,15 +708,15 @@ export class BattleView {
     a.unbrand?.();
     a.unbrand = null;
     a.lives = e.lives;
-    this.sound.rage();
-    S.freeze(0.12);
+    this.sound.broke();
+    S.freeze(0.1);
     S.shake(0.7);
     S.wave(a.pos, 1.1);
     fx.ring(a.pos, { color: 0xff7a4a, r: 3, sec: 0.5 });
     fx.sparks(a.pos, { n: 26, color: 0xffd257, speed: 11, life: 0.45 });
     fx.pop(a.pos, '破', { k: 2.5, color: '#ffd257', y: a.tall, sec: 1.1 });
     this.hooks.broke?.(a.type, e.lives);
-    await this.clock.wait(0.26);
+    await this.clock.wait(0.2);
   }
   /** 他退到远处，换更高的一重。 */
   async retreat(a, e) {
@@ -725,11 +725,15 @@ export class BattleView {
     a.faceCell(this.hero.cell);
     this.sound.hop();
     this.fx.puff(a.pos, { n: 8, s: 0.18 });
-    await a.go(e.to, { style: 'hop', sec: 0.34 });
-    a.squash(0.18);
-    this.fx.puff(a.pos, { n: 7, s: 0.16, speed: 2.4 });
-    if (a.badge) a.badge.s.visible = true;
-    a.show(e.hp, 'calm');
+    // 他自己跳他的，这一笔不等他
+    a.go(e.to, { style: 'hop', sec: 0.36 }).then(() => {
+      if (a.gone) return;
+      a.squash(0.18);
+      this.fx.puff(a.pos, { n: 7, s: 0.16, speed: 2.4 });
+      if (a.badge) a.badge.s.visible = true;
+      a.show(e.hp, 'calm');
+    });
+    await this.clock.wait(0.12);
   }
   clang(e) {
     const a = this.actors.get(e.foe);

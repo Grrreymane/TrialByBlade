@@ -87,6 +87,23 @@ export class Sound {
   bless() { if (this.skip('bless')) return; [7, 9].forEach((n, i) => this.d.tone(note(n), { t: this.d.now + i * 0.08, v: 0.08, sec: 0.5, wet: 0.6 })); }
   cast() { if (!this.on) return; this.d.drum(58, { v: 0.6, sec: 0.6, wet: 0.4 }); this.d.metal(330, { v: 0.12, sec: 1.1, wet: 0.6 }); }
   rage() { if (!this.on) return; this.d.drum(44, { v: 1, sec: 1.1, wet: 0.5 }); this.d.tone(110, { v: 0.3, sec: 0.9, to: 58, type: 'sawtooth', wet: 0.3 }); this.d.metal(140, { v: 0.32, sec: 2.4, wet: 0.7, parts: [1, 1.47, 2.09, 2.56, 3.4, 4.3] }); }
+  /** 震开一圈：一记闷雷似的低鼓，上面一声锣，圈越大越沉。 */
+  quake(r = 1) {
+    if (!this.on) return;
+    const t = this.d.now, k = Math.min(3, r);
+    this.d.drum(52 - k * 5, { v: 1, sec: 0.7 + k * 0.2, wet: 0.4, skin: 0.6 });
+    this.d.metal(210 - k * 18, { v: 0.2 + k * 0.05, sec: 1.5 + k * 0.3, wet: 0.6, parts: [1, 1.47, 2.09, 2.56, 3.4] });
+    this.d.hiss({ v: 0.42, sec: 0.45, f: 900, to: 90, q: 0.5, type: 'lowpass', wet: 0.3 });
+    [0, 2, 4].forEach((n, i) => this.d.pluck(note(n + 5 + k), { t: t + 0.03 + i * 0.03, v: 0.24, sec: 1.1, bright: 0.8, wet: 0.5 }));
+  }
+  /** 破了头目一次：大锣。 */
+  broke() {
+    if (!this.on) return;
+    this.d.drum(40, { v: 1, sec: 1.2, wet: 0.5, skin: 0.9 });
+    this.d.metal(118, { v: 0.42, sec: 3, wet: 0.75, parts: [1, 1.47, 2.09, 2.56, 3.4, 4.3] });
+    this.d.metal(1240, { v: 0.2, sec: 0.5, wet: 0.4 });
+    this.d.hiss({ v: 0.4, sec: 0.3, f: 5200, to: 700, q: 0.5 });
+  }
   smash() { if (!this.on) return; this.d.drum(46, { v: 1, sec: 0.7, wet: 0.35, skin: 0.9 }); this.d.hiss({ v: 0.4, sec: 0.35, f: 700, to: 140, q: 0.5 }); }
   rain() { if (!this.on) return; for (let i = 0; i < 14; i++) { const t = this.d.now + i * 0.028; this.d.hiss({ t, v: 0.15, sec: 0.09, f: 4200, to: 1100, q: 1.3 }); this.d.drum(170, { t: t + 0.19, v: 0.14, sec: 0.05, skin: 0.9 }); } }
 
