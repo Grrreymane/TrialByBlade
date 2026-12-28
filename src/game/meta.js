@@ -2,7 +2,7 @@
 
 /** 信物：出发前带一件，这一局的规矩就变了。也是一得一失。mods 进战斗；hp 体力上限；silver 银子几倍；breath 打赢一场多回几点体力。 */
 export const RELICS = {
-  jian: { char: '剑', name: '断剑', gain: '起手功力翻倍', cost: '每一笔 气 −1', mods: { pow: 1, qi: -1 } },
+  jian: { char: '剑', name: '断剑', gain: '起手功力翻倍', cost: '每一笔少一点气', mods: { pow: 1, qi: -1 } },
   hu: { char: '酒', name: '酒葫芦', gain: '场上总有一颗大还丹', cost: '体力上限 −2', mods: { flask: 1 }, hp: -2 },
   yu: { char: '玉', name: '血玉', gain: '每斩 4 个就震一圈', cost: '每回合多 1 人发怒', mods: { quick: 1, mad: 1 } },
   zhang: { char: '账', name: '旧账本', gain: '银子翻倍', cost: '打赢了也不回体力', silver: 2, breath: -9 },

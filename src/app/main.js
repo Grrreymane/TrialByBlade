@@ -12,14 +12,17 @@ import { Guide, guideBattle } from './guide.js';
 import { Pace } from './pace.js';
 import * as Store from './store.js';
 import * as Run from '../game/run.js';
+import * as Meta from '../game/meta.js';
+import { short } from '../game/num.js';
 import { HEROES } from '../game/heroes.js';
-import { ARTS } from '../game/arts.js';
+import { ARTS, SCHOOLS } from '../game/arts.js';
 import { FOES } from '../game/foes.js';
 import { BOSS, HEAT, RIVAL } from '../game/plans.js';
 
 const SCENE = ['yard', 'bamboo', 'snow'];
 const PLAY_URL = 'https://grrreymane.github.io/TrialByBlade/'; // 战绩里带的试玩地址
 const HERO_IDS = ['tiger', 'wolf', 'fox'];
+const DAILY_KIT = { schools: Object.keys(SCHOOLS), skill: 0, relic: '' }; // 每日：所有人带的都一样，五门都出
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const seedOf = (text) => [...text].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7);
 
@@ -28,7 +31,7 @@ export class App {
     this.root = root;
     this.store = Store.load();
     this.sound = new Sound();
-    this.hero = this.store.last;
+    this.hero = Meta.heroOpen(this.store.meta, this.store.last) ? this.store.last : 'tiger';
     this.heat = Math.min(this.store.heat, this.store.lastHeat ?? 0);
   }
 
@@ -56,7 +59,8 @@ export class App {
     this.ui.append(this.hud.el, this.layer, this.over);
     this.hud.show(false);
     this.view = new BattleView(this.stage, this.sound, {
-      count: (n) => this.hud.count(n), shout: (n) => { this.hud.shout(n); this.lastShout = n; },
+      count: (n, pow, from) => this.hud.count(n, pow, from), shout: (n, pow) => this.hud.shout(n, pow),
+      broke: (t, left) => this.hud.tell(left ? `${FOES[t].name}还要破 ${left} 次` : '', 1.8),
       hurt: (left) => { this.hud.sync({ ...this.fight.s, hero: { ...this.fight.s.hero, hp: left, guard: 0 } }, { play: true }); this.flash(); },
       guard: () => this.hud.kick(this.hud.hearts), heal: () => this.hud.kick(this.hud.hearts), tell: (t) => this.hud.tell(t, 2),
       enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) this.hud.card(v.name, v.title); },
@@ -135,10 +139,11 @@ export class App {
   }
 
   home() {
+    if (this.run?.phase === 'end') this.fame(this.run);
     this.closeAll();
     this.fight.stop();
     this.run = null;
-    const go = () => { this.vig.title(this.hero); this.show('title', Page.titlePage(this)); };
+    const go = () => { this.vig.title(this.hero, HERO_IDS.filter((k) => !Meta.heroOpen(this.store.meta, k))); this.show('title', Page.titlePage(this)); };
     if (this.page) this.veil(go);
     else go();
   }
@@ -155,8 +160,7 @@ export class App {
   }
   pickHero(k) {
     this.hero = k;
-    this.store.last = k;
-    this.save();
+    if (Meta.heroOpen(this.store.meta, k)) { this.store.last = k; this.save(); }
     this.sound.wake();
     this.sound.swing();
     this.vig.choose(k);
@@ -171,15 +175,37 @@ export class App {
 
   // ---------- 一局 ----------
 
-  newGame() {
-    const seed = (Math.random() * 4294967295) >>> 0;
-    this.begin(Run.newRun(this.hero, seed, this.heat));
+  /** 从江湖谱带上路的：学得到哪几门、用第几式绝学、带哪件信物。 */
+  kit() {
+    const { meta, kit } = this.store;
+    return { schools: Meta.schoolsOf(meta), skill: Meta.skillOpen(meta, this.hero) ? kit.skill[this.hero] ?? 0 : 0, relic: Meta.has(meta, kit.relic) ? kit.relic : '' };
   }
+  newGame() {
+    if (!Meta.heroOpen(this.store.meta, this.hero)) { this.ledger(); return; }
+    const seed = (Math.random() * 4294967295) >>> 0;
+    this.begin(Run.newRun(this.hero, seed, this.heat, '', this.kit()));
+  }
+  /** 江湖谱：拿名望换机制。 */
+  ledger() { this.modal(Page.ledgerPage(this)); }
+  redeem(id) {
+    if (!Meta.get(this.store.meta, id)) { this.sound.no(); return; }
+    const it = Meta.LEDGER.find((x) => x.id === id);
+    if (it.kind === 'relic') this.store.kit.relic = id; // 刚换来的先带上
+    if (it.kind === 'ult') this.store.kit.skill[it.hero] = 1;
+    this.sound.learn();
+    this.save();
+    if (it.kind === 'hero' && this.page === 'title') { this.vig.heroes[id].fig.setFlash(0); this.view.fx.ring(this.vig.heroes[id].pos, { color: 0xffcf5c, r: 2, sec: 0.6 }); this.pickHero(id); if (this.over.firstChild) this.ledger(); return; }
+    if (this.page === 'title') this.swap(Page.titlePage(this));
+    if (this.page === 'end') this.swap(Page.endPage(this, this.run));
+    this.ledger();
+  }
+  setRelic(id) { this.store.kit.relic = this.store.kit.relic === id ? '' : id; this.save(); if (this.page === 'title') this.swap(Page.titlePage(this)); this.ledger(); }
+  setSkill(hero, n) { this.store.kit.skill[hero] = n; this.save(); if (this.page === 'title') this.swap(Page.titlePage(this)); this.ledger(); }
   daily() { const d = today(); this.modal(Page.dailyPage(this, d, HERO_IDS[seedOf('论剑' + d) % 3])); }
   playDaily() {
     const d = today(), seed = seedOf('论剑' + d);
     this.close();
-    this.begin(Run.newRun(HERO_IDS[seed % 3], seed, 0, d));
+    this.begin(Run.newRun(HERO_IDS[seed % 3], seed, 0, d, DAILY_KIT));
   }
   begin(run) {
     this.run = run;
@@ -319,6 +345,7 @@ export class App {
     const r = this.run;
     const win = r.result === 'win';
     this.store.run = null;
+    if (!this.canRescue) this.fame(r);
     if (win) {
       this.store.wins[r.hero] = (this.store.wins[r.hero] ?? 0) + 1;
       if (r.heat >= this.store.heat && this.store.heat < HEAT.length - 1) { this.store.heat = r.heat + 1; r.unlock = this.store.heat; }
@@ -331,6 +358,13 @@ export class App {
     this.save();
     const go = () => { this.vig.finale(SCENE[r.ch], r.hero, win); this.hud.show(false); this.show('end', Page.endPage(this, r)); };
     if (this.canRescue) { this.hud.show(false); this.show('end', Page.endPage(this, r)); } else this.veil(go);
+  }
+  /** 这一局挣的名望记到谱上（还能悔棋的时候先不算，免得算两遍）。 */
+  fame(r) {
+    if (r.fame !== undefined) return;
+    r.fame = Meta.fameSum(r);
+    this.store.meta.fame += r.fame;
+    this.save();
   }
   /** 输了还有一次悔棋：回到倒下前那一手。 */
   rescue() {
@@ -345,7 +379,7 @@ export class App {
     run.battle = this.fight.s;
     this.keep();
   }
-  again() { const r = this.run; this.hero = r.hero; if (r.daily) this.begin(Run.newRun(r.hero, r.seed, 0, r.daily)); else this.newGame(); }
+  again() { const r = this.run; this.fame(r); this.hero = r.hero; if (r.daily) this.begin(Run.newRun(r.hero, r.seed, 0, r.daily, DAILY_KIT)); else this.newGame(); }
 
   // ---------- 盖在上面的 ----------
 
@@ -374,6 +408,7 @@ export class App {
     if (!this.wiping) { this.wiping = true; this.settings(); return; }
     this.wiping = false;
     this.store = Store.wipe();
+    this.hero = 'tiger';
     this.heat = 0;
     this.close();
     this.home();
@@ -390,7 +425,7 @@ export class App {
     this.finish();
   }
   share(r) {
-    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat > 0 ? `${r.heat} 重天` : r.heat < 0 ? '入门' : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　最长一笔 ${r.stats.best}　共 ${r.stats.turns} 笔\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${PLAY_URL}`;
+    const line = `《论剑》${r.daily ? `每日 ${r.daily.slice(5)}` : r.heat > 0 ? `${r.heat} 重天` : r.heat < 0 ? '入门' : ''}\n${HEROES[r.hero].name} · ${r.result === 'win' ? '通关' : `止步${Page.CHAPTERS[r.ch][1]}`}\n斩 ${r.stats.kills}　一笔最多 ${r.stats.best}　功力最高 ${short(r.stats.peak)}\n${Object.keys(r.arts).map((id) => ARTS[id].char).join('')}\n${PLAY_URL}`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text: line }).catch(() => this.modal(Page.sharePage(this, line)));
     else this.modal(Page.sharePage(this, line));
   }

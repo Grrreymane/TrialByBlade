@@ -1,8 +1,9 @@
 // 打一场：接手指，管规则和画面之间的来回。画一笔 → 演出来 → 敌人动 → 又到你。
-import { begin, step, canEnd, finish, cloneStroke, enemyPhase, hop, hopCells, foeAt, guesses, canRead, read, unsure, ULT_COST } from '../game/battle.js';
+import { begin, step, finish, cloneStroke, enemyPhase, hop, hopCells, foeAt, guesses, canRead, read, unsure, ultCost } from '../game/battle.js';
 import { FOES } from '../game/foes.js';
-import { HEROES } from '../game/heroes.js';
+import { ultOf } from '../game/heroes.js';
 import { plot, strokes } from '../game/search.js';
+import { short } from '../game/num.js';
 import { report } from '../view/clock.js';
 
 export class Fight {
@@ -242,7 +243,7 @@ export class Fight {
     this.badWhy = why;
     this.badT = performance.now();
     if (why === 'qi') { this.hud.kick(this.hud.qi); this.sound.no(); }
-    else if (why === 'shield') { this.sound.clang(); this.hud.tell('正面是盾，势到 3 才劈得开'); }
+    else if (why === 'bend') { this.sound.no(); this.hud.tell(this.s.hero.kind === 'fox' ? '箭拐不了这么急' : '冲起来拐不了这么急'); }
   }
 
   /** 画了一段：路线、头上的数、停下来会怎样，全部刷新。 */
@@ -255,21 +256,17 @@ export class Fight {
       this.sync();
       return;
     }
-    const ok = canEnd(c);
     const r = finish(cloneStroke(c));
     const after = this.view.plan(c, r.s, this.s);
     const loss = after.dmg + (this.s.hero.hp - r.s.hero.hp);
     const B = this.view.B;
     const w = this.view.world({ x: B.x[c.at], z: B.z[c.at] }, 0);
     const p = this.stage.toScreen(w);
-    this.hud.point({ x: p.x, y: p.y - (this.stage.portrait ? 92 : 104) }, { n: c.cuts, loss: ok ? loss : this.s.hero.hp - r.s.hero.hp, maybe: ok ? after.maybe : 0, note: ok ? '' : '停不住' });
+    this.hud.point({ x: p.x, y: p.y - (this.stage.portrait ? 96 : 108) }, { pow: c.pow, from: c.start, n: c.kills, every: c.every, left: c.next - c.kills, loss, maybe: after.maybe });
     this.sync();
   }
 
-  tryGo() {
-    if (!canEnd(this.c)) { this.sound.no(); this.hud.kick(this.hud.tag); return; }
-    this.go();
-  }
+  tryGo() { this.go(); }
 
   // ---------- 键 ----------
 
@@ -281,14 +278,14 @@ export class Fight {
     else if (e.key === 'q') this.ult();
   }
   ult() {
-    if (this.mode !== 'plan' || this.s.hero.ult < ULT_COST) return;
+    if (this.mode !== 'plan' || this.s.hero.ult < ultCost(this.s)) return;
     this.ultOn = !this.ultOn;
     this.sound.ult(this.ultOn);
     this.drop();
     if (this.ultOn) {
-      const h = HEROES[this.s.hero.kind];
+      const u = ultOf(this.s.hero.kind, this.s.hero.skill);
       this.view.fx.ring(this.view.hero.pos, { color: 0xffb84a, r: 1.8, sec: 0.5 });
-      this.hud.tell(`${h.ult}：${h.ultText(this.s.hero.ultLv)}`, 2.6);
+      this.hud.tell(`${u.name}：${u.text(this.s.hero.ultLv)}`, 2.6);
     }
   }
   guard() {
@@ -339,7 +336,7 @@ export class Fight {
     this.c = null;
     this.cmd = [];
     const token = (this.token = {});
-    await this.show(() => this.view.stroke(r.ev, before), r.s);
+    await this.show(() => this.view.stroke(r.ev, before, r.s), r.s);
     if (this.token !== token) return;
     this.s = r.s;
     this.hud.sync(r.s, { play: true });
@@ -380,11 +377,12 @@ export class Fight {
     if (!a) return false;
     const extra = [];
     if (f.stun > 0) extra.push('定住了');
-    if (f.poison > 0) extra.push(`中毒，每回合掉 ${f.poison} 点`);
+    if (f.poison > 0) extra.push(`中毒，每回合掉 ${short(f.poison)}`);
     if (f.ward > 0) extra.push('有护体，挡一下');
     if (!f.mad && FOES[f.type].atk) extra.push('还没发怒，不会打你');
     if (f.left > 0) extra.push(`再过 ${f.left} 回合就溜`);
     if (f.bare) extra.push('破绽大开，下一下翻倍');
+    if (f.lives) extra.push(`还要破 ${f.lives} 次`);
     const spot = (o, high) => { const top = this.stage.toScreen(this.view.world(o.pos, high)), foot = this.stage.toScreen(this.view.world(o.pos, 0)); return { x: top.x, top: top.y, foot: foot.y }; };
     this.hud.foe(f, extra, spot(a, a.tall + 0.5), spot(this.view.hero, 1.9));
     return true;

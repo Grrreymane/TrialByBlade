@@ -8,14 +8,14 @@ export const HEROES = {
     ],
   },
   wolf: {
-    name: '灰狼', weapon: '枪', line: '一枪扎两格，扎不倒就顶开', qi: 3, hp: 9,
+    name: '灰狼', weapon: '枪', line: '一枪扎两格，扎不倒就顶开', qi: 4, hp: 9,
     ults: [
       { name: '横扫千军', text: (lv) => `这一笔每一枪连两旁一起扫，多 ${1 + lv} 气` },
       { name: '枪出如龙', text: (lv) => `这一笔一枪扎穿四格，多 ${1 + lv} 气` },
     ],
   },
   fox: {
-    name: '赤狐', weapon: '弓', line: '先挪两步，再画箭的路', qi: 5, hp: 8,
+    name: '赤狐', weapon: '弓', line: '先挪两步，再画箭的路', qi: 6, hp: 8,
     ults: [
       { name: '万箭齐发', text: (lv) => `箭收尾时分成 ${4 + lv} 支，多 ${1 + lv} 气` },
       { name: '追魂箭', text: (lv) => `这一箭急弯也拐得过去，多 ${2 + lv} 气` },

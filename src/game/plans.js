@@ -13,8 +13,8 @@ export const CENTER = 18; // 围攻：站在当中
  */
 const LV = [
   [3, 12, 16, [1, 1, 2]], [4, 13, 20, [1, 2, 2]], [5, 13, 22, [2, 2, 3]], [6, 14, 24, [2, 3, 3]], [6, 14, 24, [2, 3, 3]], [6, 12, 0, [1, 2, 2]],
-  [12, 14, 26, [3, 4, 5]], [15, 14, 28, [4, 5, 5]], [19, 15, 30, [5, 5, 6]], [23, 15, 32, [5, 6, 6]], [23, 15, 32, [5, 6, 6]], [23, 13, 0, [3, 4, 4]],
-  [45, 15, 34, [6, 6, 7]], [55, 16, 36, [6, 7, 7]], [70, 16, 38, [7, 7, 8]], [85, 17, 40, [7, 8, 8]], [85, 17, 40, [7, 8, 8]], [85, 14, 0, [5, 5, 6]],
+  [13, 14, 26, [3, 4, 5]], [16, 14, 28, [4, 5, 5]], [21, 15, 30, [5, 5, 6]], [26, 15, 32, [5, 6, 6]], [26, 15, 32, [5, 6, 6]], [26, 13, 0, [4, 4, 5]],
+  [54, 15, 34, [6, 7, 7]], [66, 16, 36, [7, 7, 8]], [84, 16, 38, [7, 8, 8]], [102, 17, 40, [8, 8, 9]], [102, 17, 40, [8, 8, 9]], [102, 14, 0, [6, 6, 7]],
 ];
 /** 每一场来些什么人：头一章每一场都多认识一种。 */
 const FOLK = [
@@ -46,15 +46,15 @@ export const LADDER = [
 /** 三位掌门。might 头一重的功力是那一场的几倍修为；破三次才倒，一次比一次高（battle.js 的 RISE）。 */
 export const BOSS = [
   { type: 'zhou', might: 10, name: '周定岳', title: '一杆枪，划断你的路' },
-  { type: 'lu', might: 30, name: '陆听弦', title: '箭落在你最想停的地方' },
-  { type: 'liu', might: 90, name: '柳疏风', title: '他也只画一笔' },
+  { type: 'lu', might: 40, name: '陆听弦', title: '箭落在你最想停的地方' },
+  { type: 'liu', might: 125, name: '柳疏风', title: '他也只画一笔' },
 ];
 export const TOUGH = 2; // 对头一章里总共要破几次
 /** 每一章的对头：上一回破掉的，下一回见面还是少着。 */
 export const RIVAL = [
   { type: 'tu', might: 6, name: '屠三刀', title: '敢来砸场子？' },
-  { type: 'ye', might: 16, name: '夜无声', title: '你身后有人' },
-  { type: 'shan', might: 45, name: '铁山', title: '此路不通' },
+  { type: 'ye', might: 26, name: '夜无声', title: '你身后有人' },
+  { type: 'shan', might: 80, name: '铁山', title: '此路不通' },
 ];
 
 /** 场面：每一场都有一样不同的东西。 */
@@ -96,10 +96,10 @@ export const HEAT = [
   { text: '不能悔棋', undo: -1 },
 ];
 /** 入门：给刚上手的朋友。敌人软一点、怒得慢一点，体力多两点，招式全亮给你看。 */
-export const EASY = { text: '敌人软一点，体力多三点，招式全亮给你看', hp: -0.2, target: -4, mad: -1, chief: -0.25, max: 3, open: 1 };
+export const EASY = { text: '敌人软一点，体力多三点，招式全亮给你看', hp: -0.25, target: -4, mad: -1, chief: -0.5, max: 3, open: 1, breath: 1 };
 /** 到第 n 重为止，一共加了多少。-1 是入门。 */
 export function heatSum(n) {
-  const o = { hp: 0, target: 0, mad: 0, chief: 0, max: 0, heal: 0, undo: 0, open: 0 };
+  const o = { hp: 0, target: 0, mad: 0, chief: 0, max: 0, heal: 0, undo: 0, open: 0, breath: 0 };
   if (n < 0) { for (const k in EASY) if (k !== 'text') o[k] = EASY[k]; return o; }
   for (let i = 1; i <= Math.min(n, HEAT.length - 1); i++) for (const k in HEAT[i]) if (k !== 'text') o[k] += HEAT[i][k];
   return o;
@@ -156,7 +156,7 @@ export function planFor(kind, ch, depth, heat, rng, o = {}) {
   const plan = {
     items: true, goal: 'count', target: target + hot.target, crowd: crowd + (scene === 'wei' ? 3 : 0), flow: 9 + ch, table: FOLK[ch * 6 + (kind === 'boss' ? 5 : Math.min(4, depth))],
     base: Math.max(2, Math.round(base * (1 + hot.hp) * 10) / 10), tiers: LADDER[ch],
-    mad: mad.map((x, i) => Math.max(1, x + hot.mad * (hot.mad < 0 && ch ? 2 : 1) + (scene === 'wei' && i === 0 ? 1 : 0))), scene, open: hot.open > 0 || ch === 0, // 头一章的招式全亮出来，虚实从第二章起
+    mad: mad.map((x, i) => Math.max(1, x + hot.mad * (hot.mad < 0 ? ch + 1 : 1) + (scene === 'wei' && i === 0 ? 1 : 0))), scene, open: hot.open > 0 || ch === 0, // 头一章的招式全亮出来，虚实从第二章起
   };
   const might = (list) => Math.round(list[ch].might * plan.base * (1 + hot.chief));
   if (scene === 'jiu') {

@@ -4,7 +4,7 @@ import { buildGround } from './ground.js';
 import { grass } from './trees.js';
 import { flame, halo } from './vista.js';
 import { nightOf } from './scenes.js';
-import { Actor } from './actor.js';
+import { Actor, flagMesh } from './actor.js';
 import { board } from '../game/hex.js';
 import { SHEATH } from './poses.js';
 
@@ -102,6 +102,23 @@ const PROPS = {
     p.push([cyl(0.045, 0.06, 0.14, 8), 0x3f6a70, { at: [-0.45, 0.89, 0.15], kind: 'glaze' }]);
     g.add(solid(weld(p, { sink: 0.7 }), VC()));
   },
+  cart(g) {
+    const w = 0x7a5341, d = 0x5f3f32, p = [[block(1.6, 0.1, 0.92, 0.02), w, { at: [0, 0.6, 0], kind: 'wood' }]];
+    for (const s of [-1, 1]) {
+      p.push([cyl(0.4, 0.4, 0.09, 16).rotateX(Math.PI / 2), d, { at: [0.12, 0.42, s * 0.54], kind: 'wood' }], [cyl(0.3, 0.3, 0.1, 16).rotateX(Math.PI / 2), 0x8a6248, { at: [0.12, 0.42, s * 0.545], kind: 'wood' }], [cyl(0.09, 0.09, 0.16, 8).rotateX(Math.PI / 2), 0x3a2a24, { at: [0.12, 0.42, s * 0.55], kind: 'iron' }]);
+      p.push([block(1.0, 0.07, 0.07, 0.015), d, { at: [-1.2, 0.52, s * 0.32], rot: [0, 0, 0.1], kind: 'wood' }]);
+    }
+    for (const [x, y, k] of [[0.3, 0.9, 1], [-0.42, 0.83, 0.78], [0.2, 1.27, 0.66]]) {
+      p.push([block(0.7 * k, 0.5 * k, 0.62 * k, 0.03), 0x7a3528, { at: [x, y, 0], kind: 'lacquer' }], [block(0.72 * k, 0.09 * k, 0.64 * k, 0.02), 0x63281e, { at: [x, y + 0.2 * k, 0], kind: 'lacquer' }]);
+      for (const q of [-0.2, 0.2]) p.push([block(0.06 * k, 0.52 * k, 0.65 * k, 0.01), 0xc79a45, { at: [x + q * k, y, 0], kind: 'gold' }]);
+      p.push([block(0.12 * k, 0.12 * k, 0.03, 0.01), 0xe6b54c, { at: [x, y + 0.08 * k, 0.33 * k], kind: 'gold' }]);
+    }
+    g.add(solid(weld(p, { sink: 0.7 }), VC()));
+    const f = flagMesh();
+    f.position.set(0.72, 0.55, -0.3);
+    g.add(f);
+    return (dt, t) => { f.userData.cloth.rotation.y = Math.sin(t * 2.1) * 0.22 + Math.sin(t * 5.3) * 0.07; };
+  },
 };
 
 export class Vignette {
@@ -159,8 +176,8 @@ export class Vignette {
   /** 棋盘横竖会转 90°：这里给的 x、z、yaw 都是“镜头看过去”的，换算回棋盘自己的坐标。 */
   to(x, z, yaw) { return this.stage.portrait ? [-z, x, yaw - Math.PI / 2] : [x, z, yaw]; }
 
-  /** 首页：三个人。 */
-  title(pick) {
+  /** 首页：三个人。shut：还没请出山的，只看得见一个影子。 */
+  title(pick, shut = []) {
     this.floor('yard');
     this.kind = 'title';
     const spots = this.stage.portrait ? [[-1.75, 0.1], [0, 1.0], [1.75, 0.1]] : [[-2.3, 0.2], [0, 0.9], [2.3, 0.2]];
@@ -169,6 +186,7 @@ export class Vignette {
       const a = this.put(k, ...this.to(spots[i][0], spots[i][1], -Math.PI / 2 + (1 - i) * 0.42));
       a.hero = true;
       a.id = k;
+      if (shut.includes(k)) a.fig.setFlash(0.86, 0x1d1719);
       this.heroes[k] = a;
     });
     this.frameTitle();
@@ -208,6 +226,7 @@ export class Vignette {
       du: { npc: ['dealer', 1.7, -0.3, Math.PI + 0.2], props: [['table', 0.45, 0.1, 0]], me: [-0.95, 0.5, 0.2] },
       zhong: { npc: null, props: [['grave', 1.1, -0.5, -0.3]], me: [-0.6, 0.7, 0.5] },
       yao: { npc: ['yi', 1.2, 0.0, Math.PI + 0.3], props: [], me: [-0.9, 0.5, 0.2] },
+      biao: { npc: ['qiang', 0.75, 0.7, Math.PI + 0.35], props: [['cart', 1.55, -0.75, 0.35]], me: [-1.05, 0.6, 0.2] },
     }[kind];
     if ((this.dark = kind === 'rest')) this.stage.setMood(nightOf(this.view.env.mood), scene + '夜');
     const me = this.put(hero, ...this.to(...S.me));

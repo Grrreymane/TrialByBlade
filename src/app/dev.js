@@ -23,14 +23,14 @@ await Promise.all([document.fonts.load('40px LjTitle', '武侠'), document.fonts
 const sound = new Proxy({}, { get: () => () => {} });
 let fight = null;
 const hud = new Hud(ui, { ult: () => fight.ult(), guard: () => fight.guard(), undo: () => fight.undo(), read: () => fight.read(), menu() {}, art() {} });
-const view = new BattleView(stage, sound, { count: (n) => hud.count(n), shout: (n) => hud.shout(n), hurt: () => hud.kick(hud.hearts), tell: (t) => hud.tell(t), enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) hud.card(v.name, v.title); }, left: () => hud.tell('他跑了，下回还会来') });
+const view = new BattleView(stage, sound, { count: (n, pow, from) => hud.count(n, pow, from), shout: (n, pow) => hud.shout(n, pow), broke: (t, left) => hud.tell(`还要破 ${left} 次`), hurt: () => hud.kick(hud.hearts), tell: (t) => hud.tell(t), enter: (t) => { const v = RIVAL.find((x) => x.type === t); if (v) hud.card(v.name, v.title); }, left: () => hud.tell('他跑了，下回还会来') });
 fight = new Fight({ view, hud, stage, sound, el: touch });
 const hero = q.get('hero') ?? 'tiger';
 const ch = num('ch', 0), kind = q.get('kind') ?? 'battle';
-const rival = q.has('rival') ? { hp: RIVAL[ch].hp, max: RIVAL[ch].hp } : null;
+const rival = q.has('rival') ? num('rival', 2) || 2 : 0;
 const p = planFor(kind, ch, num('depth', 2), num('heat', 0), { rng: num('seed', 1) }, { scene: q.get('sc') ?? '', rival });
 const arts = Object.fromEntries((q.get('arts') ?? '').split(',').filter(Boolean).map((x) => [x.split(':')[0], Number(x.split(':')[1] ?? 1)]));
-const s = newBattle({ ...p, act: ch, seed: num('seed', 1) * 7 + 3, mods: compile(arts).mods, hero: { kind: hero, at: p.start, hp: HEROES[hero].hp, max: HEROES[hero].hp, edge: 1 + ch, qiMax: HEROES[hero].qi, ult: num('ult', 0) } });
+const s = newBattle({ ...p, act: ch, seed: num('seed', 1) * 7 + 3, mods: compile(arts).mods, hero: { kind: hero, at: p.start, hp: num('hp', HEROES[hero].hp), max: HEROES[hero].hp, edge: num('edge', Math.round(p.plan.base)), qiMax: HEROES[hero].qi, ult: num('ult', 0), skill: num('skill', 0) } });
 fight.start(s, { scene: q.get('scene') ?? 'yard', seed: num('seed', 1), arts, boss: kind === 'boss' ? BOSS[ch] : kind === 'elite' ? RIVAL[ch] : null, undo: 3, onEnd: (r) => { window.__over = r.over; } });
 window.__lj = { stage, view, hud, fight, best, rules: { ARTS, HEROES, START, SCENES, planFor, compile, newBattle, begin, finish, enemyPhase, hop, guesses, draw, plot } };
 await stage.prepare();

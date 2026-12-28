@@ -1,23 +1,25 @@
-// 第一场就是教学：先劈三个草人（1、2、3），再来真的。提示一共四句，照着做完就没了。
+// 第一场就是教学：先拖过三个草人（一个要靠上一个的功力才斩得倒），再来真的。提示一共五句，照着做完就没了。
 import { board } from '../game/hex.js';
 import { newBattle, addFoe } from '../game/battle.js';
 import { best, strokes } from '../game/search.js';
-import { W, H, START, hpTable } from '../game/plans.js';
+import { W, H, START, LADDER } from '../game/plans.js';
 import { HEROES } from '../game/heroes.js';
+import { EDGE } from '../game/run.js';
 import { h } from '../ui/dom.js';
 
-/** 教学用的那一局面：三个草人排成一条线，先 1 再 2 再 3。 */
+const DUMMY = [[0, 2], [1, 5], [0, 9]]; // 三个草人：[从上一个往哪边, 功力]
+/** 教学用的那一局面。 */
 export function guideBattle(hero, seed) {
-  const B = board(W, H);
-  const s = newBattle({ w: W, h: H, seed, act: 0, mods: {}, hero: { kind: hero, at: START, hp: HEROES[hero].hp, max: HEROES[hero].hp, edge: 1, qiMax: HEROES[hero].qi },
-    plan: { goal: 'count', target: 12, crowd: 0, flow: 0, table: [['lou', 1]], hp: [[1, 5], [2, 4], [3, 2]], mad: [0] } });
+  const B = board(W, H), hp = HEROES[hero].hp;
+  const s = newBattle({ w: W, h: H, seed, act: 0, mods: {}, hero: { kind: hero, at: START, hp, max: hp, edge: EDGE, qiMax: HEROES[hero].qi },
+    plan: { goal: 'count', target: 18, crowd: 0, flow: 0, base: EDGE, tiers: LADDER[0], table: [['lou', 1]], mad: [0], open: true } });
   let c = START;
-  [[0, 1], [1, 2], [0, 3]].forEach(([d, hp]) => { c = B.next(c, d); addFoe(s, 'cao', c, hp); });
+  for (const [d, n] of DUMMY) { c = B.next(c, d); addFoe(s, 'cao', c, n); }
   return s;
 }
 
-/** 示范用的一笔：一个比一个大，气一点没少，停得还安全；挑最长的。 */
-const climb = (s) => strokes(s, 1500).filter((m) => m.kills >= 3 && !m.inc && !m.lost && m.qi >= s.hero.qi - 1).sort((a, b) => b.kills - a.kills || b.qi - a.qi)[0];
+/** 示范用的一笔：斩满五个，震得开，停得还安全；挑最长的。 */
+const climb = (s) => strokes(s, 1500).filter((m) => m.kills >= 5 && !m.inc && !m.lost).sort((a, b) => b.kills - a.kills || a.path.length - b.path.length)[0];
 
 const FINGER = '<svg viewBox="0 0 64 64" width="64" height="64"><circle cx="24" cy="14" r="12" fill="none" stroke="#fff3d8" stroke-width="3" opacity=".8"/><path d="M20 14c0-5 8-5 8 0v18l14 3c5 1 7 4 6 9l-3 14H24L10 42c-3-4 2-8 5-5l5 4z" fill="#fff3d8" stroke="#2a2321" stroke-width="3" stroke-linejoin="round"/></svg>';
 
@@ -40,23 +42,22 @@ export class Guide {
     this.n++;
     cancelAnimationFrame(this.raf);
     this.finger.classList.remove('on');
-    if (this.n === 1 || s.foes.some((f) => f.type === 'cao')) {
-      this.say(s.hero.kind === 'fox' ? '按住自己，拖过 1、2、3，松手放箭' : '按住自己，拖过 1、2、3，松手');
-      this.show(fight, [START, ...s.foes.filter((f) => f.type === 'cao').sort((a, b) => a.hp - b.hp).map((f) => f.at)]);
+    const straw = s.foes.filter((f) => f.type === 'cao');
+    if (straw.length) {
+      this.n = 1;
+      this.say('按住自己，拖过这三个数，松手');
+      this.show(fight, [s.hero.at, ...straw.sort((a, b) => a.hp - b.hp).map((f) => f.at)]);
       return;
     }
-    if (this.n === 2) this.say('从小斩到大，一路不花气');
-    else if (this.n === 3) this.say('红格子会挨打，别停在那');
-    else if (this.n === 4) this.say('金色的数，这一刀斩得倒');
-    else this.say('');
-    if (this.n === 2) { const m = climb(s) ?? best(s, 1200); if (m && m.path.length > 1) this.show(fight, m.path); }
+    this.say(['', '', '金色的斩得倒，他的功力归你', '斩满五个，震开一圈', '别停在红格子里，会挨打', '灰色的斩不倒：砍一截，花一点气'][this.n] ?? '');
+    if (this.n === 2 || this.n === 3) { const m = climb(s) ?? best(s, 1200); if (m && m.path.length > 1 && !m.hop) this.show(fight, m.path); }
   }
   /** 草人都倒了：真人上场。 */
   after(r) {
     const s = r.s;
     if (this.real || s.foes.some((f) => f.type === 'cao')) return;
     this.real = true;
-    Object.assign(s.plan, { crowd: 10, flow: 10, target: 15, hp: hpTable(1, 5), mad: [0, 1, 2, 2, 2] });
+    Object.assign(s.plan, { crowd: 11, flow: 11, mad: [0, 1, 2, 2, 2] });
   }
   /** 一根手指沿着路线来回划，直到玩家自己动手。 */
   show(fight, path) {

@@ -3,7 +3,8 @@ import { h, clear, svg } from './dom.js';
 import { icon } from './icons.js';
 import { ARTS, SCHOOLS } from '../game/arts.js';
 import { HEROES } from '../game/heroes.js';
-import { ULT_COST } from '../game/battle.js';
+import { power, ultCost } from '../game/battle.js';
+import { short } from '../game/num.js';
 import { BOUNTY, SCENES } from '../game/plans.js';
 import { FOES } from '../game/foes.js';
 
@@ -13,8 +14,13 @@ export const BOUNTY_ICON = { lian: 'lian', kuai: 'kuai', wu: 'shield' };
 export const SCENE_ICON = { jiu: 'jiu', qi: 'flag', zei: 'zei', gu: 'gu', wei: 'wei', leng: 'leng', ta: 'ta' };
 export const NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
 /** 连斩的叫法，越连越响。 */
-export const SHOUTS = [[16, '天下无敌'], [13, '千里不留行'], [11, '十步杀一人'], [9, '势如破竹'], [7, '摧枯拉朽']];
+export const SHOUTS = [[18, '天下无敌'], [15, '一剑倾城'], [12, '横扫千军'], [9, '势如破竹'], [7, '摧枯拉朽']];
 export const shoutOf = (n) => SHOUTS.find(([k]) => n >= k)?.[1] ?? `${NUM[n] ?? n}连斩`;
+
+/** 功力涨到起手的几倍，烫成什么颜色（0～6）。 */
+export const heatOf = (pow, from) => (pow > from ? Math.min(6, 1 + Math.floor(Math.log2(pow / from) * 1.15)) : 0);
+/** 头目还要破几次：破掉的灭了。 */
+const lives = (f) => h('span.pips', Array.from({ length: f.total ?? f.lives }, (_, i) => h(i < f.lives ? 'u.on' : 'u')));
 
 /** 一枚心法印：一个字，门派的颜色，右下角几点是几重。 */
 export function seal(id, lv = 1, cls = '') {
@@ -29,7 +35,7 @@ export class Hud {
     this.hearts = h('div.hearts');
     this.goal = h('div.goal');
     this.edgeNum = h('b.num');
-    this.edge = h('div.edge', { title: '下一刀多重' }, h('span.wp'), this.edgeNum);
+    this.edge = h('div.edge', { title: '功力' }, h('span.wp'), this.edgeNum);
     this.qi = h('div.qi');
     this.ultRing = svg('<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19.500" class="bg"/><circle cx="22" cy="22" r="19.500" class="fg" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 22 22)"/></svg>', 'ring');
     this.ult = h('button.key.ult', { onclick: () => act.ult(), 'aria-label': '绝学' }, this.ultRing, h('b.ch', '绝'));
@@ -43,7 +49,7 @@ export class Hud {
     this.say = h('div.say');
     this.fast = h('div.fast', icon('fast'));
     this.bounty = h('div.bounty');
-    this.foeBar = h('div.rival', h('span.nm'), h('div.tube', h('i.ghost'), h('i.fill')), h('b.num'));
+    this.foeBar = h('div.rival', h('span.nm'), h('span.pips'), h('b.num'));
     this.scene = h('div.banner');
     this.name = h('div.namecard');
     this.see = h('button.read', { onclick: () => act.read() }, '看破', icon('qi'));
@@ -76,7 +82,7 @@ export class Hud {
     this.name.classList.remove('on');
     this.see.classList.remove('on');
     this.foeBar.classList.remove('on');
-    this.count(0);
+    this.combo.className = 'combo';
     this.big.className = 'shout';
     this.point(null);
     this.sync(s, {});
@@ -86,14 +92,20 @@ export class Hud {
   sync(s, { c = null, undo = 0, ult = false, play = false } = {}) {
     const H = s.hero;
     // 体力：满的、空的、外面套的格挡
-    const hp = `${H.hp}/${H.max}/${H.guard}`;
+    const hp = `${H.hp}/${H.max}/${H.full}/${H.guard}`;
     if (this.last.hp !== hp) {
       const drop = this.last.hpv > H.hp;
       this.last.hp = hp;
       this.last.hpv = H.hp;
       clear(this.hearts);
-      for (let i = 0; i < H.max; i++) this.hearts.append(icon('heart', i < H.hp ? 'on' : 'off'));
-      for (let i = 0; i < H.guard; i++) this.hearts.append(icon('shield', 'gd'));
+      const room = innerWidth < 600 ? 9 : 14; // 手机上一行排得下几颗
+      if (Math.max(H.max, H.full ?? 0) > room) this.hearts.append(icon('heart', 'on'), h('b.num', `${H.hp}/${H.max}`));
+      else {
+        for (let i = 0; i < H.max; i++) this.hearts.append(icon('heart', i < H.hp ? 'on' : 'off'));
+        for (let i = H.max; i < (H.full ?? H.max); i++) this.hearts.append(icon('heart', 'lost')); // 被“伤身”扣掉的
+      }
+      if (H.guard > 2) this.hearts.append(icon('shield', 'gd'), h('b.num.gd', H.guard));
+      else for (let i = 0; i < H.guard; i++) this.hearts.append(icon('shield', 'gd'));
       this.hearts.classList.toggle('dying', H.hp <= 1);
       if (drop) this.kick(this.hearts);
     }
@@ -104,13 +116,12 @@ export class Hud {
       el.classList.toggle('ok', ok);
       el.classList.toggle('bad', bad);
     }
-    const cur = c ?? { qi: H.qi, shi: H.shi };
-    const edge = H.edge + cur.shi + (s.mods.edge ?? 0);
-    if (this.last.edge !== edge) {
-      if (this.last.edge !== undefined && edge > this.last.edge) this.kick(this.edge);
-      this.last.edge = edge;
-      this.edgeNum.textContent = edge;
-      this.edge.dataset.hot = Math.min(6, Math.floor(cur.shi / 1.5));
+    const cur = c ?? { qi: H.qi, pow: play ? this.last.edge ?? power(s) : power(s) };
+    if (this.last.edge !== cur.pow) {
+      if (this.last.edge !== undefined && cur.pow > this.last.edge) this.kick(this.edge);
+      this.last.edge = cur.pow;
+      this.edgeNum.textContent = short(cur.pow);
+      this.edge.dataset.hot = heatOf(cur.pow, c ? c.start : H.edge);
     }
     const spent = c ? c.path.length - 1 : 0;
     const max = Math.max(H.qi, cur.qi);
@@ -122,8 +133,8 @@ export class Hud {
       if (max > 12) this.qi.append(h('b', `+${max - 12}`));
       this.qi.classList.toggle('out', cur.qi === 0);
     }
-    const full = H.ult >= ULT_COST;
-    this.ultRing.querySelector('.fg').setAttribute('stroke-dasharray', `${(Math.min(H.ult, ULT_COST) / ULT_COST) * 100} 100`);
+    const cost = ultCost(s), full = H.ult >= cost;
+    this.ultRing.querySelector('.fg').setAttribute('stroke-dasharray', `${(Math.min(H.ult, cost) / cost) * 100} 100`);
     this.ult.classList.toggle('full', full && !play);
     this.ult.classList.toggle('armed', ult);
     this.ult.disabled = !full || play;
@@ -133,35 +144,34 @@ export class Hud {
     this.el.classList.toggle('play', play);
   }
 
-  /** 第二条血：场上除了要斩的那个，还有个对头。 */
+  /** 场上除了要斩的那个，还有个对头：名字、还要破几次、眼下的功力。 */
   other(s) {
     const f = s.foes.find((x) => FOES[x.type].chief && !x.main);
     this.foeBar.classList.toggle('on', !!f);
-    const key = f ? `${f.hp}/${f.max}` : '';
+    const key = f ? `${f.hp}/${f.lives}` : '';
     if (this.last.rival === key || !f) { this.last.rival = key; return; }
     this.last.rival = key;
     this.foeBar.querySelector('.nm').textContent = FOES[f.type].name;
-    for (const c of ['.fill', '.ghost']) this.foeBar.querySelector(c).style.width = `${(f.hp / f.max) * 100}%`;
-    this.foeBar.querySelector('.num').textContent = f.hp;
+    this.foeBar.querySelector('.pips').replaceWith(lives(f));
+    this.foeBar.querySelector('.num').textContent = short(f.hp);
   }
   progress(s) {
     const p = s.plan;
     this.other(s);
     if (p.goal === 'chief') {
       const f = s.foes.find((x) => x.main);
-      const key = f ? `${f.hp}` : '0';
+      const key = f ? `${f.hp}/${f.lives}` : '0';
       if (this.last.goal === key) return;
+      const broke = this.last.lives > (f?.lives ?? 0);
       this.last.goal = key;
-      const max = f?.max ?? this.last.max ?? 1;
-      this.last.max = max;
-      const name = this.boss?.name ?? '头目';
-      if (!this.bossBar) {
-        this.bossBar = h('div.boss', h('span.nm'), h('div.tube', h('i.ghost'), h('i.fill')), h('b.num'));
-      }
-      this.bossBar.querySelector('.nm').textContent = name;
-      this.bossBar.querySelector('.fill').style.width = this.bossBar.querySelector('.ghost').style.width = `${((f?.hp ?? 0) / max) * 100}%`;
-      this.bossBar.querySelector('.num').textContent = f?.hp ?? 0;
+      this.last.lives = f?.lives ?? 0;
+      if (!this.bossBar) this.bossBar = h('div.boss', h('span.nm'), h('span.pips'), h('div.tube', h('i.ghost'), h('i.fill')), h('b.num'));
+      this.bossBar.querySelector('.nm').textContent = this.boss?.name ?? '头目';
+      this.bossBar.querySelector('.pips').replaceWith(lives(f ?? { lives: 0, total: 3 }));
+      this.bossBar.querySelector('.fill').style.width = this.bossBar.querySelector('.ghost').style.width = `${f ? (f.hp / f.max) * 100 : 0}%`;
+      this.bossBar.querySelector('.num').textContent = short(f?.hp ?? 0);
       if (this.goal.firstChild !== this.bossBar) { clear(this.goal).append(this.bossBar); }
+      if (broke) this.kick(this.bossBar);
       return;
     }
     const n = Math.min(p.target, s.kills);
@@ -177,37 +187,42 @@ export class Hud {
   }
   kick(el) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); }
 
-  /** 正在冲：右上角的大数一下一下往上跳。 */
-  count(n) {
-    if (n < 2) { this.combo.className = 'combo'; return; }
-    clear(this.combo).append(h('b', NUM[n] ?? String(n)), h('i', '连'));
-    this.combo.className = 'combo on h' + Math.min(4, Math.floor(n / 2.5));
+  /** 正在冲：右上角的大数是功力，一下一下往上翻；底下是连了几个。 */
+  count(n, pow = 0, from = 1) {
+    if (n < 1) { this.combo.className = 'combo'; return; }
+    clear(this.combo).append(h('b', short(pow)), h('i', `${NUM[n] ?? n}连`));
+    this.combo.className = 'combo on h' + heatOf(pow, from);
     this.kick(this.combo);
+    this.last.edge = pow;
+    this.edgeNum.textContent = short(pow);
+    this.edge.dataset.hot = heatOf(pow, from);
   }
-  shout(n) {
-    this.count(0);
+  shout(n, pow) {
     const text = shoutOf(n);
     clear(this.big).append(...[...text].map((ch, i) => h('span', { style: { animationDelay: `${i * 45}ms` } }, ch)));
-    if (n >= 7) this.big.append(h('sub', `${NUM[n] ?? n}连斩`));
+    this.big.append(h('sub', n >= 7 ? `${NUM[n] ?? n}连斩　功力 ${short(pow)}` : `功力 ${short(pow)}`));
     this.big.className = 'shout';
     void this.big.offsetWidth;
-    this.big.className = `shout on t${n >= 9 ? 3 : n >= 5 ? 2 : 1}`;
+    this.big.className = `shout on t${n >= 10 ? 3 : n >= 7 ? 2 : 1}`;
     clearTimeout(this.bigT);
     this.bigT = setTimeout(() => this.hush(), 1500);
   }
   hush() { this.big.className = 'shout'; }
 
-  /** 笔尖旁边的小牌：连了几个；停在这会掉几点。 */
-  point(at, { n = 0, loss = 0, maybe = 0, note = '' } = {}) {
-    if (!at || (!n && !loss && !maybe && !note)) { this.tag.classList.remove('on'); return; }
-    const key = `${n}|${loss}|${maybe}|${note}`;
+  /** 笔尖旁边的牌：眼下的功力，再斩几个就震，停在这会掉几点。 */
+  point(at, { pow = 0, from = 1, n = 0, every = 5, left = 5, loss = 0, maybe = 0 } = {}) {
+    if (!at || !pow) { this.tag.classList.remove('on'); return; }
+    const key = `${pow}|${n}|${left}|${loss}|${maybe}`;
     if (this.last.tag !== key) {
+      const up = pow > (this.last.tagPow ?? 0);
       this.last.tag = key;
+      this.last.tagPow = pow;
       clear(this.tag);
-      if (n) this.tag.append(h('b.n.h' + Math.min(4, Math.floor(n / 2.5)), String(n), h('i', '连')));
+      const num = h('b.n.h' + heatOf(pow, from), short(pow), h('u', Array.from({ length: every }, (_, i) => h(i < every - left ? 's.on' : 's'))));
+      this.tag.append(num);
+      if (up) this.kick(num);
       if (loss) this.tag.append(h('b.loss', icon('heart'), `−${loss}`));
       if (maybe) this.tag.append(h('b.maybe', icon('heart'), `−${maybe}？`));
-      if (note) this.tag.append(h('b.note', note));
     }
     this.tag.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
     this.tag.classList.add('on');
@@ -267,9 +282,9 @@ export class Hud {
 
 /** 每种敌人一句话。 */
 export const FOE_LINE = {
-  cao: '不会还手', tan: '碰倒就炸，四周一圈', lou: '打身边一圈', qiang: '枪能扎两格远。从枪尖前面穿过去也要挨一下', gong: '隔着两格以上，直线射来，会被人挡住',
-  dun: '正面是盾：绕到背后，或者势到 3 一刀劈开', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '盯上你以后，你停在哪都躲不掉。这一笔先斩了他',
-  yi: '给同伴套护体，挡一下', jia: '每一下少受 2 点', gu: '他在，每回合多两个人发怒。斩了他，全场泄气', zei: '躲着你，到时候就溜。斩了他，银子归你',
-  tu: '直劈，或者横扫一圈。两招只有一招是真的', ye: '六道飞刀，一虚一实', shan: '直冲到底，或者跳起来砸在你头上', zhou: '六道枪线，一半是虚的', lu: '两片箭雨，都落在你最想停的地方', liu: '画两条剑路，只走一条',
+  cao: '不会还手', tan: '碰倒就炸，四周一圈', lou: '打身边一圈', qiang: '枪能扎两格远', gong: '隔着两格以上，直线射来，会被人挡住',
+  dun: '从正面斩，你的功力只算一半', huo: '隔一回合扔一颗火药，倒下也炸', chui: '你靠近两格就举锤，下回合砸四周一圈', ci: '盯上你以后，你停在哪都躲不掉。这一笔先斩了他',
+  yi: '给同伴套护体，白挡一下', jia: '震不倒，炸不动，只能亲手斩', gu: '他在，每回合多两个人发怒。斩了他，全场泄气', zei: '躲着你，到时候就溜。斩了他，银子归你',
+  tu: '直劈，或者横扫一圈', ye: '六道飞刀，一虚一实', shan: '直冲到底，或者跳起来砸在你头上', zhou: '六道枪线，躲开那三道', lu: '两片箭雨，都落在你最想停的地方', liu: '画两条剑路，只走一条',
 };
 export { HEROES, SCHOOLS };

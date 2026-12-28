@@ -5,55 +5,57 @@ import { Animator } from './animator.js';
 import { STRUCK, DOWN, WINDUP } from './poses.js';
 import { Clay } from './clay.js';
 import { FOES } from '../game/foes.js';
+import { short } from '../game/num.js';
+import { heat } from './trail.js';
 import { ease } from './clock.js';
 
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 
-// ---------- 体力牌 ----------
+// ---------- 头上的功力牌 ----------
 
 const cache = new Map();
+const LOOK = { // 底色、字色、边色、边宽
+  calm: ['rgba(38,32,30,.8)', '#d8ccb8', 'rgba(239,228,208,.24)', 1.5],
+  mad: ['#a8321f', '#ffe3cf', 'rgba(255,214,170,.7)', 2],
+  ready: ['#3a2a18', '#ffd257', '#ffc02e', 3.5],
+  readymad: ['#a8321f', '#ffe07a', '#ffc02e', 3.5],
+  dead: ['#f0c04a', '#3a2412', '#fff0c0', 2.5],
+  hurt: ['rgba(38,32,30,.92)', '#8fe0d8', 'rgba(143,224,216,.8)', 2.5],
+};
 /**
- * 画一块牌：num 数字，mode：calm 围观 / mad 发怒 / ready 斩得倒、不花气 / cost 斩得倒、要花一点气 / dead 这一笔里会倒 / hurt 会伤到，
- * ward 护体，left 还有几回合就溜（飞贼）。
+ * 画一块牌：num 功力，mode：calm 斩不倒 / mad 斩不倒、发怒 / ready 斩得倒 / readymad / dead 这一笔里会倒 / hurt 会被砍掉一截 / me 你自己（hot 0～6，越涨越红）；
+ * ward 护体，left 还有几回合就溜（飞贼），lives 头目还要破几次。
  */
-function plate(num, mode, ward, left = 0) {
-  const key = `${num}|${mode}|${ward}|${left}`;
+function plate(num, mode, { ward = false, left = 0, lives = 0, hot = 0 } = {}) {
+  const key = `${num}|${mode}|${ward}|${left}|${lives}|${hot}`;
   if (cache.has(key)) return cache.get(key);
-  const S = 2;
-  const text = String(num);
-  const w = 34 + Math.max(0, text.length - 1) * 15, h = 40;
+  const S = 2, me = mode === 'me';
+  const text = short(num);
+  const w = 34 + [...text].reduce((n, ch) => n + (ch === '.' ? 7 : ch > '9' ? 24 : 15), -15), h = 40, foot = lives ? 13 : 0;
   const c = document.createElement('canvas');
-  c.width = (w + 12) * S;
-  c.height = (h + 12) * S;
+  c.width = (w + 16) * S;
+  c.height = (h + 16 + foot) * S;
   const x = c.getContext('2d');
   x.scale(S, S);
-  x.translate(6, 6);
-  const look = {
-    calm: ['rgba(38,32,30,.86)', '#efe4d0', 'rgba(239,228,208,.28)'],
-    mad: ['#a8321f', '#fff1dc', 'rgba(255,214,170,.85)'],
-    ready: ['rgba(38,32,30,.92)', '#ffcf5c', '#e8b23c'],
-    readymad: ['#a8321f', '#ffdf7a', '#ffcf5c'],
-    cost: ['rgba(38,32,30,.92)', '#d9c08a', 'rgba(217,192,138,.4)'],
-    costmad: ['#a8321f', '#f2dcae', 'rgba(255,214,170,.6)'],
-    dead: ['#f0c04a', '#3a2412', '#fff0c0'],
-    hurt: ['rgba(38,32,30,.92)', '#8fe0d8', 'rgba(143,224,216,.8)'],
-  }[mode];
+  x.translate(8, 8);
+  const tone = me ? '#' + heat(hot).getHexString() : '';
+  const look = me ? ['#17282a', '#ffffff', tone, 4] : LOOK[mode];
   const r = 9;
   x.beginPath();
   // 削掉四个角的牌子，和底下那条操作栏一个样
   x.moveTo(r, 0); x.lineTo(w - r, 0); x.lineTo(w, r); x.lineTo(w, h - r); x.lineTo(w - r, h); x.lineTo(r, h); x.lineTo(0, h - r); x.lineTo(0, r);
   x.closePath();
-  x.shadowColor = 'rgba(0,0,0,.45)';
-  x.shadowBlur = 5;
-  x.shadowOffsetY = 2;
+  x.shadowColor = me && hot ? tone : 'rgba(0,0,0,.45)';
+  x.shadowBlur = me && hot ? 12 : 5;
+  x.shadowOffsetY = me && hot ? 0 : 2;
   x.fillStyle = look[0];
   x.fill();
   x.shadowColor = 'transparent';
-  x.lineWidth = mode === 'calm' ? 1.5 : 2.5;
+  x.lineWidth = look[3];
   x.strokeStyle = look[2];
   x.stroke();
-  x.fillStyle = look[1];
+  x.fillStyle = me && hot ? tone : look[1];
   x.font = `700 27px LjNum, "LjBody", system-ui, sans-serif`;
   x.textAlign = 'center';
   x.textBaseline = 'middle';
@@ -82,10 +84,22 @@ function plate(num, mode, ward, left = 0) {
     x.font = '700 14px LjNum, "LjBody", system-ui, sans-serif';
     x.fillText(String(left), w - 1, 3);
   }
+  // 头目：下面几颗菱形，破一次灭一颗
+  for (let i = 0; i < lives; i++) {
+    const cx = w / 2 + (i - (lives - 1) / 2) * 15, cy = h + 9;
+    x.beginPath();
+    x.moveTo(cx, cy - 6); x.lineTo(cx + 6, cy); x.lineTo(cx, cy + 6); x.lineTo(cx - 6, cy);
+    x.closePath();
+    x.fillStyle = '#ff7a4a';
+    x.strokeStyle = '#2a1512';
+    x.lineWidth = 2;
+    x.stroke();
+    x.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  const out = { t, w: w + 12, h: h + 12 };
+  const out = { t, w: w + 16, h: h + 16 + foot };
   cache.set(key, out);
   return out;
 }
@@ -97,21 +111,23 @@ class Badge {
     this.bump = 0;
     this.k = 1;
   }
-  set(num, mode, ward, left) {
-    const key = `${num}|${mode}|${ward}|${left}`;
+  set(num, mode, o = {}) {
+    const key = `${num}|${mode}|${o.ward}|${o.left}|${o.lives}|${o.hot}`;
     if (key === this.key) return;
     if (this.key) this.bump = 1;
     this.key = key;
-    this.p = plate(num, mode, ward, left);
+    this.p = plate(num, mode, o);
     this.s.material.map = this.p.t;
     this.s.material.needsUpdate = true;
-    this.k = mode === 'calm' ? 1 : mode === 'dead' ? 1.12 : 1.1;
+    // 斩得倒的大一圈，斩不倒的退后：一眼看出能走哪
+    this.k = mode === 'me' ? 1.3 : mode.startsWith('ready') ? 1.2 : mode === 'dead' ? 1.12 : mode === 'hurt' ? 1.1 : o.lives ? 1.15 : 0.92;
+    this.s.renderOrder = mode === 'me' ? 14 : mode.startsWith('ready') ? 13 : 12;
   }
   update(dt) {
     this.bump = Math.max(0, this.bump - dt * 5);
     if (!this.p) return;
-    const h = 0.58 * this.k * (1 + this.bump * 0.35);
-    this.s.scale.set((h * this.p.w) / this.p.h, h, 1);
+    const h = 0.0112 * this.k * (1 + this.bump * 0.35);
+    this.s.scale.set(h * this.p.w, h * this.p.h, 1);
   }
 }
 
@@ -143,17 +159,17 @@ const things = {
   },
 };
 const thingGeo = new Map();
-/** 地上捡得到的：钱袋、剑穗、真气、药葫芦。 */
+/** 地上捡得到的：大还丹、真气、钱袋、药葫芦。 */
 export const LOOT = {
   qian(c) {
     c.loft([[0, 0, 0.15, 0.15], [0.06, 0, 0.22, 0.22], [0.2, 0, 0.21, 0.21], [0.32, 0, 0.09, 0.09], [0.36, 0, 0.1, 0.1], [0.43, 0, 0.14, 0.14]], (i) => (i === 3 ? 0x8c2f24 : 0xc79a45), { axis: 'y', n: 8 });
     for (const [x, z] of [[0.24, 0.14], [0.3, -0.05], [0.18, 0.26]]) c.loft([[0.0, x, 0.075, 0.075], [0.03, x, 0.075, 0.075]], 0xf0c95c, { axis: 'y', z, n: 7 });
   },
-  sui(c) {
-    c.ball([0, 0.42, 0], 0.09, 0x6fc4b0);
-    c.loft([[0.3, 0, 0.05, 0.05], [0.36, 0, 0.09, 0.09], [0.4, 0, 0.05, 0.05]], 0xe6b54c, { axis: 'y', n: 7 });
-    c.loft([[0.0, 0, 0.13, 0.13], [0.3, 0, 0.055, 0.055]], (i, v, h) => (Math.round(Math.atan2(h, v) * 3) % 2 ? 0xd8412e : 0xa82c1e), { axis: 'y', n: 10 });
-    c.tube([[0, 0.5, 0], [0.06, 0.58, 0], [0, 0.64, 0], [-0.06, 0.58, 0], [0, 0.5, 0]], [0.015, 0.015, 0.015, 0.015, 0.015], 0xd8412e, 4);
+  dan(c) {
+    c.loft([[0, 0, 0.2, 0.2], [0.05, 0, 0.27, 0.27], [0.11, 0, 0.2, 0.2]], (i) => (i === 1 ? 0xf0d28a : 0x8c5a2a), { axis: 'y', n: 9 });
+    c.ball([0, 0.29, 0], 0.2, 0xe2442c, [1, 1, 1], 1);
+    c.loft([[0.27, 0, 0.206, 0.206], [0.31, 0, 0.206, 0.206]], 0xffd97a, { axis: 'y', n: 10, caps: false });
+    c.ball([0.09, 0.4, 0.09], 0.045, 0xffe9c0, [1, 1, 1], 0);
   },
   qi(c) {
     c.ball([0, 0.3, 0], 0.17, 0x9ff2ea, [1, 1.25, 1], 0);
@@ -172,7 +188,7 @@ export const LOOT = {
 export function lootMesh(kind) {
   const key = 'loot|' + kind;
   if (!thingGeo.has(key)) { const c = new Clay(3); LOOT[kind](c); thingGeo.set(key, c.geo(1.25)); }
-  return solid(thingGeo.get(key), matte(0xffffff, { vc: true, glow: { qian: 0x5a3a08, sui: 0x4a0c06, qi: 0x2a8a84, yao: 0x3a2408 }[kind], power: kind === 'qi' ? 1.1 : 0.6 }));
+  return solid(thingGeo.get(key), matte(0xffffff, { vc: true, glow: { qian: 0x5a3a08, dan: 0x7a1a08, qi: 0x2a8a84, yao: 0x3a2408 }[kind], power: kind === 'qi' || kind === 'dan' ? 1.1 : 0.6 }));
 }
 
 /** 旗子：一根竹竿，一面三角旗。userData.cloth 是旗面，跟着风摆。 */
@@ -271,7 +287,7 @@ export class Actor {
     this.tick = Math.floor(Math.random() * 3);
     this.cell = -1;
     this.gone = false;
-    if (this.def) {
+    if (this.def && !this.def.thing) {
       this.badge = new Badge();
       this.badge.s.position.y = Math.min(this.tall, 2.15) + 0.24; // 兔子的耳朵不算
       this.root.add(this.badge.s);
@@ -292,9 +308,10 @@ export class Actor {
     this.hoop.material = ringOf(color);
   }
 
-  /** 照着局面更新：体力、发怒、定住、护体。 */
+  /** 照着局面更新：功力、发怒、定住、护体。 */
   sync(f) {
     this.hp = f.hp;
+    this.lives = f.lives ?? 0;
     this.mad = f.mad;
     this.stun = f.stun > 0;
     this.poison = f.poison;
@@ -328,7 +345,12 @@ export class Actor {
     this.slitDir = ((d % 6) * Math.PI) / 3;
     if (d === 6 && !this.more) this.more = [1, 2, 3, 4, 5].map((k) => { const x = new THREE.Mesh(this.slit.geometry, this.slit.material); x.rotation.y = (k * Math.PI) / 3; x.renderOrder = 6; this.slit.add(x); return x; });
   }
-  show(num, mode) { this.badge?.set(num, mode, this.ward, this.left ?? 0); }
+  show(num, mode, o) { this.badge?.set(num, mode, { ward: this.ward, left: this.left ?? 0, lives: this.lives ?? 0, ...o }); }
+  /** 主角头上的功力：pow 眼下，from 起手。 */
+  level(pow, from) {
+    if (!this.badge) { this.badge = new Badge(); this.badge.s.position.y = Math.min(this.tall, 2.15) + 0.58; this.root.add(this.badge.s); }
+    this.badge.set(pow, 'me', { hot: pow > from ? Math.min(8, 1 + Math.round(Math.log2(pow / from) * 1.5)) : 0 });
+  }
 
   /** 毒、定住、护体：身上一点颜色。 */
   aura() {

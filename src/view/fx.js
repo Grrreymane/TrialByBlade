@@ -505,10 +505,29 @@ export class Fx {
     this.nums.set(key, out);
     return out;
   }
+  /** 一个数从 at 飞进 to()（他还在跑，所以每一帧都问一次），越飞越快。到了才算完。 */
+  async fly(at, text, to, { k = 0.8, y = 1.7, sec = 0.26, lift = 0.9, ...style } = {}) {
+    const g = this.glyph(text, style);
+    const s = this.take('num', () => this.numSprite(g));
+    s.material.map = g.t;
+    const h = 0.66 * k, w = (h * g.w) / g.h, x0 = at.x, z0 = at.z, side = (Math.random() - 0.5) * 0.9;
+    await this.clock.run(sec, (t) => {
+      const q = to(), u = t * t * (3 - 2 * t) * (0.35 + 0.65 * t), p = t < 0.25 ? 0.5 + t * 3 : 1.25 - (t - 0.25) * 0.75;
+      s.scale.set(w * p, h * p, 1);
+      s.position.set(x0 + (q.x - x0) * u + Math.sin(t * Math.PI) * side, y + (q.y - y) * u + Math.sin(t * Math.PI) * lift, z0 + (q.z - z0) * u);
+      s.material.opacity = t > 0.9 ? (1 - t) / 0.1 : 1;
+    });
+    this.give('num', s);
+  }
+  numSprite(g) {
+    const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+    o.renderOrder = 20;
+    return o;
+  }
   /** 蹦出来的数字：先砸大再弹回，往上飘着淡掉。k 大小。 */
   async pop(at, text, { k = 1, y = 1.9, rise = 0.55, sec = 0.75, ...style } = {}) {
     const g = this.glyph(text, style);
-    const s = this.take('num', () => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: g.t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false })); o.renderOrder = 20; return o; });
+    const s = this.take('num', () => this.numSprite(g));
     s.material.map = g.t;
     const h = 0.66 * k, w = (h * g.w) / g.h;
     const dx = (Math.random() - 0.5) * 0.24;

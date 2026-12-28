@@ -180,7 +180,7 @@ export function settle(run, s) {
     return null;
   }
   st.won++;
-  run.hp = Math.min(run.max, s.hero.hp + Math.max(0, BREATH + (relicOf(run).breath ?? 0)));
+  run.hp = Math.min(run.max, s.hero.hp + Math.max(0, BREATH + heatSum(run.heat).breath + (relicOf(run).breath ?? 0)));
   run.ult = s.hero.ult;
   if (s.hurt === 0) st.clean++;
   // 对头：这一场破了他几次，下回见面还是少着
