@@ -114,13 +114,13 @@ test('预览和真打一样：画的时候不改动原来的局面', () => {
   finish(k);
   assert.equal(JSON.stringify(s), before);
 });
-test(`震：一笔里每斩倒 ${QUAKE} 个震开一圈，不高过你的都倒，高过你的掉一截；震倒的也算数，但功力不归你`, () => {
+test(`震：一笔里每斩倒 ${QUAKE} 个震开一圈，不高过你的都倒、照样归你，高过你的掉一截；震倒的也算数`, () => {
   const line = [1, 2, 3, 4, 5].map((k) => ['lou', R4(k), 1]);
   const s = field({ edge: 3, foes: [...line, ['lou', E(R4(5), 1, 1), 8], ['lou', E(R4(5), 1, 5), 20], ['lou', E(R4(5), 2, 1), 2]] });
   const k = go(s, [1, 2, 3, 4, 5].map(R4));
   assert.equal(k.ev.filter((e) => e.t === 'quake').length, 1);
   assert.equal(k.kills, 6);
-  assert.equal(k.pow, 8);
+  assert.equal(k.pow, 3 + 5 + 8);
   assert.equal(foeAt(k.s, E(R4(5), 1, 5)).hp, 12);
   assert.ok(foeAt(k.s, E(R4(5), 2, 1)), '第二圈的够不着');
   // 震倒四个，加上前面五个是九个；再斩一个满十，又震
@@ -140,6 +140,7 @@ test('收笔以后倒下的（火药、残影）也算进这一笔，但不再�
   const r = finish(go(s, [R4(1), R4(2), R4(3)]));
   assert.equal(r.kills, 2);
   assert.equal(r.s.best, 2);
+  assert.equal(r.pow, 9, '收笔以后倒的，功力不归你');
 });
 test('盾：正面只算一半功力，背后照旧', () => {
   const mk = (dir) => field({ edge: 5, foes: [['dun', R4(1), 5, { dir }]] });
@@ -592,24 +593,25 @@ test('心法：各样效果真的有', () => {
   const [a, b, c, d] = [1, 2, 3, 4].map(R4);
   const up = E(a, 1, 1);
   const one = (id, l, o, path) => go(withArt(id, l, { edge: 10, ...o }), path);
-  assert.equal(power(withArt('lie', 1, { edge: 10 })), 14, '烈');
+  assert.equal(power(withArt('lie', 1, { edge: 10 })), 13, '烈');
   assert.equal(cuts(one('qi', 1, { foes: [['lou', a, 99], ['lou', b, 99]] }, [a, b])).map((e) => e.dmg).join(), '20,10', '破：只管头一刀');
   assert.equal(one('zhi', 1, {}, [a, b, c]).pow, 12, '直');
   assert.equal(one('die', 1, { foes: [['lou', a, 1], ['lou', b, 1], ['lou', c, 5]] }, [a, b, c]).pow, 22, '叠');
   assert.equal(one('bei', 1, { foes: [['lou', a, 20, { dir: 0 }]] }, [a]).kills, 1, '背');
   assert.equal(power(withArt('gu', 1, { edge: 10, hp: 2 })), 20, '孤');
-  assert.equal(one('gun', 1, { foes: [['lou', a, 10]] }, [a]).pow, 25, '滚');
+  assert.equal(one('gun', 1, { foes: [['lou', a, 10]] }, [a]).pow, 24, '滚');
   assert.equal(begin(withArt('ta', 1, {})).qi, HEROES.tiger.qi + 1, '踏');
   assert.equal(one('jie', 2, { foes: [['lou', a, 1], ['lou', b, 1], ['lou', c, 1]] }, [a, b, c]).qi, HEROES.tiger.qi + 1, '借');
   assert.equal(one('shun', 1, {}, [a, b]).qi, HEROES.tiger.qi - 1, '顺');
-  assert.equal(begin(withArt('ji', 1, {})).qi, HEROES.tiger.qi + 2, '疾');
+  const fast = withArt('ji', 1, { edge: 10 });
+  assert.deepEqual([power(fast), power(enemyPhase(fast).s)], [20, 10], '疾：只管每场头一笔');
   assert.equal(one('xuan', 3, { foes: [['lou', up, 5]] }, [a, up]).pow, 20, '旋');
-  const left = finish(one('mian', 1, {}, [a])).s;
-  assert.equal(enemyPhase(left).s.hero.qi, HEROES.tiger.qi + 1, '绵');
+  assert.equal(power(finish(one('mian', 1, {}, [a])).s), 10 + 5, '绵：剩了两点气');
   assert.equal(withArt('tie', 1, {}).hero.guard, 2, '铁');
-  assert.equal(power(finish(begin(withArt('ding', 2, { edge: 10 }))).s), 30, '定');
+  const calm = (o) => power(enemyPhase(withArt('ding', 1, { edge: 10, ...o })).s);
+  assert.deepEqual([calm({}), calm({ foes: [['lou', a, 99, { mad: true }]] })], [14, 10], '定：没掉体力才算');
   const h = enemyPhase(withArt('huan', 2, { edge: 10, guard: 1, foes: [['lou', a, 99, { mad: true }]] })).s;
-  assert.equal(h.foes[0].hp, 79, '还');
+  assert.equal(h.foes[0].hp, 39, '还');
   const y = finish(go(withArt('ying', 1, { foes: [['lou', E(START, 1, 1), 99, { mad: true }]] }), [a])).s;
   assert.equal(enemyPhase(y).s.hero.hp, y.hero.hp, '影：先打残影');
   assert.equal(one('jilei', 2, { foes: [['lou', a, 1], ['lou', b, 1], ['lou', c, 1], ['lou', d, 1]] }, [a, b, c]).kills, 4, '急');
@@ -618,7 +620,8 @@ test('心法：各样效果真的有', () => {
   assert.equal(finish(one('zhen', 1, { foes: [['lou', b, 99]] }, [a])).s.foes[0].at, c, '震');
   const five = [1, 2, 3, 4, 5].map((k) => ['lou', R4(k), 1]), side = ['lou', E(R4(5), 1, 1), 8];
   const walk = [1, 2, 3, 4, 5].map(R4);
-  assert.equal(one('gui', 2, { foes: [...five, side] }, walk).pow - go(field({ edge: 10, foes: [...five, side] }), walk).pow, 8, '归');
+  const outer = ['lou', E(R4(5), 2, 1), 8];
+  assert.deepEqual([one('xiao', 1, { foes: [...five, side, outer] }, walk).kills, go(field({ edge: 10, foes: [...five, side, outer] }), walk).kills], [7, 6], '霄：圈大一圈');
   assert.ok(one('jinglei', 1, { foes: [...five, ['lou', 0, 99]] }, walk).ev.some((e) => e.t === 'thunder'), '雷');
   assert.equal(finish(one('sui', 1, { foes: [['lou', a, 1], ['lou', up, 5], ['lou', E(a, 1, 5), 5]] }, [a, b])).s.foes.length, 0, '随');
   assert.equal(finish(one('wan', 1, { foes: [['lou', 0, 2]] }, [a])).s.foes.length, 0, '万');
@@ -629,13 +632,15 @@ test('心法：各样效果真的有', () => {
   assert.ok(enemyPhase(x).s.foes[0].stun > 0, '到你下一笔他还动不了');
   assert.equal(one('xu', 1, { foes: [['lou', a, 20, { stun: 1 }]] }, [a]).kills, 1, '虚');
   const z = finish(one('hua', 2, { foes: [['lou', a, 99]] }, [a, b])).s;
-  assert.equal(power(z), 12, '化');
+  assert.equal(power(z), 16, '化');
+  const two = one('xue', 1, { foes: [['lou', a, 99], ['lou', b, 99]] }, [a, b]).s;
+  assert.deepEqual(two.foes.map((f) => f.stun > 0), [true, false], '穴：一笔只定头一个');
   const m = finish(one('zhang', 2, { foes: [['lou', a, 5, { poison: 4 }], ['lou', E(a, 1, 1), 99]] }, [a])).s;
   assert.equal(m.foes[0].poison, 4, '瘴');
 });
 test('心法：翻身和代价进了战斗真的管用', () => {
   const s = (mods, o) => field({ edge: 10, ...o, mods });
-  assert.equal(power(s({ scar: 0.25 }, { hp: 5, max: 7, full: 9 })), 20, '火：空了四格');
+  assert.equal(power(s({ scar: 0.2 }, { hp: 5, max: 7, full: 9 })), 18, '火：空了四格');
   assert.equal(go(s({ stride: 0.5 }), [R4(1), R4(2)]).pow, 20, '风：两步空地');
   assert.equal(power(s({ fort: 0.5 }, { guard: 2 })), 20, '山：两层格挡');
   assert.equal(power(s({ mob: 0.15 }, { foes: [['lou', 0, 1, { mad: true }], ['lou', 1, 1, { mad: true }]] })), 13, '雷：两个发怒的');
@@ -893,7 +898,7 @@ test('每一步演完，局面都说得通（人不叠、不在石头里、体�
   for (let seed = 1; seed < 7; seed++) for (const hero of Object.keys(HEROES)) for (const kind of ['battle', 'elite', 'boss']) {
     const ch = seed % 3;
     const p = planFor(kind, ch, 3, 0, { rng: Rng.seed(seed, 3) });
-    let s = newBattle({ ...p, act: ch, seed: Rng.seed(seed, 4), mods: compile({ zhen: 1, jianqi: 2, shou: 2, sui: 1, du: 2, gui: 2, jinglei: 2, zhang: 1, ying: 1 }).mods, hero: { kind: hero, at: START, hp: 30, max: 30, edge: [4, 14, 60][ch], qiMax: HEROES[hero].qi } });
+    let s = newBattle({ ...p, act: ch, seed: Rng.seed(seed, 4), mods: compile({ zhen: 1, jianqi: 2, shou: 2, sui: 1, du: 2, xiao: 2, jinglei: 2, zhang: 1, ying: 1 }).mods, hero: { kind: hero, at: START, hp: 30, max: 30, edge: [4, 14, 60][ch], qiMax: HEROES[hero].qi } });
     for (let t = 0; t < 14 && !s.over; t++) {
       const r = finish(draw(s, best(s, 260)));
       for (const st of [r.s, r.s.over ? r.s : enemyPhase(r.s, (x) => plot(x, 120)).s]) {

@@ -180,6 +180,14 @@ export function artSheet(app, id) {
   );
 }
 
+/** 凑三、凑五的那一下：门派的字盖在屏幕上，说清楚变成了什么。自己会散。 */
+export function turnPage(school, k) {
+  const S = SCHOOLS[school];
+  const el = h('div.flip.s-' + school, h('div', h('b', S.name), h('h2', k === 'flip' ? '凑三，代价翻身' : '凑五，代价全免'), h('p', k === 'flip' ? S.turn : `${S.name}门的心法，再也不用付代价`)));
+  el.addEventListener('animationend', (e) => { if (e.target === el) el.remove(); });
+  return el;
+}
+
 // ---------- 出师、奖励 ----------
 
 /** 开局：三招里带走一招。 */

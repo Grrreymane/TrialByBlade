@@ -19,7 +19,7 @@ export function worth(r, before) {
   v += hold(before, s);
   v -= dmg * (s.hero.hp <= dmg ? 1000 : 9 + (6 - Math.min(6, s.hero.hp)) * 4);
   v -= (before.hero.hp - s.hero.hp) * 14;
-  v += (s.hero.gift - 1) * 14 + s.hero.guard * 2 + (s.loot - before.loot) * 0.9;
+  v += (s.hero.carry / s.hero.edge) * 6 + (s.hero.guard - Math.min(inc.hits, s.hero.guard)) * 4 + (s.loot - before.loot) * 0.9;
   v += (before.foes.filter((f) => FOES[f.type].drum).length - s.foes.filter((f) => FOES[f.type].drum).length) * 14;
   return v;
 }
@@ -143,7 +143,7 @@ export function casual(s0, rnd, tries = 40, care = 0.72) {
     let v = r.s.over === 'win' ? 1000 : r.kills * 10;
     v += hold(s0, r.s);
     if (r.s.over === 'lose') v = -1000;
-    else if (careful && !r.s.over) { const i = incoming(r.s, r.s.hero.at); v -= (Math.max(0, i.dmg - r.s.hero.guard) + i.maybe * 0.5) * 8; }
+    else if (careful && !r.s.over) { const i = incoming(r.s, r.s.hero.at); v -= (Math.max(0, i.dmg - r.s.hero.guard) + i.maybe * 0.5) * 8 + (r.s.awe ? 0 : Math.min(i.hits, r.s.hero.guard) * 4); if (r.s.awe) v += (i.dmg + 2) * 8; }
     v -= (s0.hero.hp - r.s.hero.hp) * 8;
     if (!b || v > b.v) b = { path, hop: cell, ult, kills: r.kills, v };
   }

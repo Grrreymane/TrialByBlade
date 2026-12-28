@@ -11,6 +11,8 @@ let bad = 0;
 async function run([hero, seed]) {
   const app = window.__app, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   app.store.guide = true;
+  app.store.meta.got = ['wolf', 'fox', 'lei', 'yin', 'jian', 'hu', 'yu', 'zhang', 'tiger2', 'wolf2', 'fox2']; // 全换齐，轮着带
+  app.store.kit = { relic: ['', 'jian', 'hu', 'yu', 'zhang'][seed % 5], skill: { [hero]: seed % 2 } };
   app.hero = hero;
   app.stage.render = () => {};
   let x = seed * 7919;

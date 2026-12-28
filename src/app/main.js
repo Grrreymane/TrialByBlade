@@ -15,7 +15,7 @@ import * as Run from '../game/run.js';
 import * as Meta from '../game/meta.js';
 import { short } from '../game/num.js';
 import { HEROES } from '../game/heroes.js';
-import { ARTS, SCHOOLS } from '../game/arts.js';
+import { ARTS, SCHOOLS, turnOf } from '../game/arts.js';
 import { FOES } from '../game/foes.js';
 import { BOSS, HEAT, RIVAL } from '../game/plans.js';
 
@@ -226,6 +226,11 @@ export class App {
     this.veil(() => { this.vig.finale('yard', this.run.hero, true); this.vig.kind = ''; this.show('reward', Page.startPage(this)); });
   }
   setOut(id) { if (Run.setOut(this.run, id)) { this.sound.learn(); this.keep(); this.map(true); } }
+  /** 学之前先问一声：这一重会不会正好凑三、凑五。返回学完以后要喊的那一下。 */
+  turning(id) {
+    const k = turnOf(this.run.arts, id);
+    return () => { if (k === 'flip' || k === 'free') { this.sound.broke(); this.ui.append(Page.turnPage(ARTS[id].school, k)); } };
+  }
   keep() { this.store.run = this.run && this.run.phase !== 'end' ? this.run : null; this.save(); }
   resume() {
     this.run = this.store.run;
@@ -304,7 +309,7 @@ export class App {
     this.sound.coin();
   }
   see(ids) { for (const id of ids) this.store.seen[id] = 1; this.save(); }
-  pick(id) { if (Run.pick(this.run, id)) { this.sound.learn(); this.after(); } }
+  pick(id) { const cry = this.turning(id); if (Run.pick(this.run, id)) { this.sound.learn(); cry(); this.after(); } }
   skip() { if (Run.skip(this.run)) { this.sound.coin(); this.after(); } }
   reroll() { if (Run.reroll(this.run)) { this.sound.page(); this.see(this.run.offer.picks); this.keep(); this.swap(Page.rewardPage(this)); } else this.sound.no(); }
   after() { this.keep(); this.page = 'battle'; this.map(); }
@@ -322,13 +327,17 @@ export class App {
   }
   sidePage() { return { shop: Page.shopPage, rest: Page.restPage, event: Page.eventPage }[this.run.phase](this); }
   buy(what) {
+    const id = this.run.offer.arts[what]?.id, cry = id ? this.turning(id) : () => {};
     if (!Run.buy(this.run, what)) { this.sound.no(); return; }
     this.sound.coin();
+    cry();
     this.keep();
     this.swap(this.sidePage());
   }
   rest(what) {
+    const cry = what === 'heal' ? () => {} : this.turning(what);
     if (!Run.rest(this.run, what)) return;
+    cry();
     if (what === 'heal') { this.sound.heal(); this.view.fx.chips(this.vig.me.pos, { n: 12, color: [0x9fe07a, 0xd8ffb0], speed: 1.2, up: 3, s: 0.05 }); } else this.sound.learn();
     this.keep();
     setTimeout(() => this.map(), 420);

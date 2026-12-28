@@ -4,7 +4,7 @@
 // ev 是给画面播放用的事件流。
 //
 // 主规则只有一条：每个人头上一个数，是他的功力（代码里叫 hp）。
-//   不高过你的，一剑就倒，功力归你，不花气；
+//   不高过你的，一剑就倒，功力归你，不花气（震倒的、剑气带倒的也一样，这一笔没收，倒一个归你一个）；
 //   高过你的，砍掉他一截（你有多少砍多少），花一点气从他身边过去；没气了，砍完就停。
 // 空地也是一格一点气。收笔以后，吸来的功力就散了，下一笔又从修为起手。
 import { board, opposite, turn } from './hex.js';
@@ -54,7 +54,9 @@ export function power(s) {
   if (m.scar) k += m.scar * Math.max(0, h.full - h.hp); // 体力每空一格
   if (m.fort) k += m.fort * h.guard; // 每层格挡
   if (m.mob) k += m.mob * s.foes.reduce((n, f) => n + (f.mad ? 1 : 0), 0); // 每有一个发怒的
+  if (m.still && s.steady) k += m.still; // 上一回合没伤到
   if (m.last && h.hp <= m.last) k *= 2;
+  if (m.opening && s.turn === 1) k *= 1 + m.opening; // 每场头一笔
   return Math.max(1, Math.round(h.edge * Math.max(0.2, k) * h.gift)) + h.carry;
 }
 /** 攒满绝学要斩倒几个。 */
@@ -74,11 +76,11 @@ export function newBattle(setup) {
   const s = {
     w: setup.w, h: setup.h, terr: setup.terr ?? new Array(B.n).fill(FLOOR),
     act: setup.act ?? 0, rng: setup.seed, turn: 1, over: '', plan: setup.plan, mods: setup.mods ?? {},
-    hero: { kind: 'tiger', hp: 5, max: 5, edge: 1, qiMax: 3, guard: 0, dir: 0, hopped: false, ult: 0, ultLv: 1, skill: 0, gift: 1, carry: 0, spare: 0, ...setup.hero },
-    foes: [], nextId: 1, marks: [], items: [], flags: [], kills: 0, best: 0, peak: 0, hurt: 0, loot: 0, drunk: 0,
+    hero: { kind: 'tiger', hp: 5, max: 5, edge: 1, qiMax: 3, guard: 0, dir: 0, hopped: false, ult: 0, ultLv: 1, skill: 0, gift: 1, carry: 0, ...setup.hero },
+    foes: [], nextId: 1, marks: [], items: [], flags: [], kills: 0, best: 0, peak: 0, hurt: 0, loot: 0, drunk: 0, steady: false,
   };
   s.hero.full ??= s.hero.max;
-  s.hero.qi = breath(s) + (s.mods.opening ?? 0);
+  s.hero.qi = breath(s);
   s.hero.guard += s.mods.guard ?? 0;
   const ev = [];
   for (const [type, cell, hp] of s.plan.fixed ?? []) addFoe(s, type, cell, hp, ev);
@@ -325,7 +327,7 @@ export function begin(s0, ult = false) {
   const pow = power(s), every = Math.max(2, QUAKE - (m.quick ?? 0));
   const c = {
     s, from: h.at, at: h.at, path: [h.at], qi: h.qi, pow, start: pow, dir: -1, run: 0, bent: false,
-    cuts: 0, kills: 0, every, next: every, glide: m.glide ?? 0, brim: h.ult >= ultCost(s), drain: 0,
+    cuts: 0, kills: 0, every, next: every, glide: m.glide ?? 0, brim: h.ult >= ultCost(s), stuck: 0,
     ev: [], booms: [], stood: true, done: false, live: true, ult, log: [], flags: [],
   };
   if (ult) {
@@ -474,28 +476,21 @@ function cut(c, f, d) {
   if (!dead) {
     strike(c, f, dmg, { d, back, weak, main: true, n: c.kills });
     if (m.poison) f.poison += Math.max(1, Math.round(c.pow * m.poison));
-    if (m.numb && !def.chief) f.stun = Math.max(f.stun, m.numb);
-    if (m.drain) c.drain = Math.max(c.drain, Math.round(dmg * m.drain));
+    if (c.stuck++ < (m.numb ?? 0) && !def.chief) f.stun = Math.max(f.stun, 2);
     return;
   }
-  let k = 1 + (m.soak ?? 0);
-  if (m.loop && c.bent) k += m.loop;
-  if (m.brim && c.brim) k += m.brim;
-  if (m.third && (c.kills + 1) % 3 === 0) k *= 1 + m.third;
-  const gain = def.thing ? 0 : Math.max(1, Math.round(f.hp * Math.max(0.1, k)));
-  c.pow += gain;
-  strike(c, f, dmg, { d, back, weak, main: true, n: c.kills + 1, gain, pow: c.pow });
+  strike(c, f, dmg, { d, back, weak, main: true, n: c.kills + 1, more: m.loop && c.bent ? m.loop : 0, times: m.third && (c.kills + 1) % 3 === 0 ? 1 + m.third : 1 });
   if (m.wave && c.live) wave(c, f.at, d);
   tremble(c, f.at);
 }
 
 /**
- * 震：一笔里每斩倒 every 个，从刚倒下的那一格震开一圈。功力不高过你的都倒，高过你的掉一截。
+ * 震：一笔里每斩倒 every 个，从刚倒下的那一格震开一圈。功力不高过你的都倒（照样归你），高过你的掉一截。
  * 震倒的也算数：又够了数就接着震，圈再大一圈。
  */
 function tremble(c, at) {
   const { s } = c, m = s.mods, B = boardOf(s);
-  for (let r = 1; c.live && c.kills >= c.next && r < 6; r++) {
+  for (let r = 1 + (m.reach ?? 0); c.live && c.kills >= c.next && r < 7; r++) {
     c.next += c.every;
     c.ev.push({ t: 'quake', at, r, pow: c.pow, n: c.kills });
     const pow = c.pow;
@@ -506,6 +501,13 @@ function tremble(c, at) {
       strike(c, g, Math.max(1, Math.round(pow * m.thunder)), { src: 'thunder' });
     }
   }
+}
+/** 倒一个，功力归你一个。n 他头上的数；more、times 亲手斩的那些加成。 */
+function drink(c, n, more = 0, times = 1) {
+  const m = c.s.mods;
+  const gain = Math.max(1, Math.round(n * Math.max(0.1, 1 + (m.soak ?? 0) + (c.brim ? m.brim ?? 0 : 0) + more) * times));
+  c.pow += gain;
+  return gain;
 }
 /** 剑气：斩倒时沿原方向飞出去，打第一个碰到的。 */
 function wave(c, from, d) {
@@ -531,10 +533,10 @@ export function strike(c, f, raw, info = {}) {
   }
   const had = f.hp;
   f.hp = Math.max(0, f.hp - dmg);
-  if (f.hp <= 0 && s.mods.reap && info.src && c.live && !FOES[f.type].thing) { info.gain = Math.max(1, Math.round(had * s.mods.reap)); c.pow += info.gain; info.pow = c.pow; }
+  const gain = f.hp <= 0 && c.live && !FOES[f.type].thing ? drink(c, had, info.more, info.times) : 0;
   c.ev.push({
     t: 'cut', foe: f.id, at: f.at, dmg, had, dir: info.d ?? -1, n: info.n ?? 0, src: info.src ?? '', back: !!info.back, weak: !!info.weak,
-    kill: f.hp <= 0, main: !!info.main, left: f.hp, gain: info.gain ?? 0, pow: info.pow ?? 0,
+    kill: f.hp <= 0, main: !!info.main, left: f.hp, gain, pow: c.pow ?? 0,
   });
   if (f.hp > 0) return false;
   if (f.lives > 1) breakOff(c, f);
@@ -684,22 +686,22 @@ export function finish(c) {
   blowUp(c);
   if (c.flags.length >= 3 && !s.over) plant(s, c.ev); // 旗子换个地方再插
   const n = c.kills;
-  if (m.scabbard && n >= 9 - m.scabbard) {
+  if (m.scabbard && n >= 8 - m.scabbard) {
     h.guard++;
     c.ev.push({ t: 'guard' });
   }
-  if (m.drink && n >= 11 - m.drink && h.hp > 0 && h.hp < h.max && s.drunk < 2) {
+  if (m.drink && n >= 10 - m.drink && h.hp > 0 && h.hp < h.max && s.drunk < 2) {
     s.drunk++;
     h.hp++;
     c.ev.push({ t: 'heal', n: 1 });
   }
   if (m.coin) s.loot += Math.floor(n / 5) * m.coin * 2;
-  if (m.thousand && n >= 10) s.awe = true;
+  if (m.thousand && n >= 8) s.awe = true;
   s.best = Math.max(s.best, n);
   s.peak = Math.max(s.peak, c.pow);
-  h.gift = c.stood ? 1 + (m.still ?? 0) : 1;
-  h.carry = c.drain;
-  h.spare = m.spare && !c.stood ? Math.min(c.qi, m.spare) : 0;
+  h.gift = 1;
+  // 留到下一笔的：劈了几个斩不倒的（化功大法），气剩了几点（气息绵长）
+  h.carry = Math.round(h.edge * ((m.drain ?? 0) * c.stuck + (m.spare ?? 0) * (c.stood ? 0 : c.qi)));
   s.decoy = !m.decoy || c.stood ? -1 : h.kind === 'fox' ? s.hopFrom ?? -1 : c.from;
   if (s.decoy === h.at) s.decoy = -1;
   checkOver(s);
@@ -780,7 +782,7 @@ export function enemyPhase(s0, plot = null) {
   const m = s.mods;
   if (s.over) return { s, ev };
   const c = { s, ev, booms: [] };
-  const at = s.hero.at;
+  const at = s.hero.at, was = s.hero.hp;
   const awed = !!s.awe; // 千里不留行：吓住了，这一回合谁都不动
   s.awe = false;
   for (const f of s.foes) f.safe = false;
@@ -874,8 +876,8 @@ export function enemyPhase(s0, plot = null) {
   for (const f of s.foes) if (FOES[f.type].chief) openUp(s, f);
   const boss = chiefOf(s);
   if (boss && s.turn === TIRED + 1) ev.push({ t: 'tired', foe: boss.id });
-  s.hero.qi = breath(s) + s.hero.spare;
-  s.hero.spare = 0;
+  s.hero.qi = breath(s);
+  s.steady = s.hero.hp >= was;
   s.hero.hopped = false;
   s.hopFrom = -1;
   s.decoy = -1;
