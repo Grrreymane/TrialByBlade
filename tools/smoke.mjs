@@ -92,7 +92,7 @@ await check('首页：点出发，第一次玩先进教学', async () => {
   await calm(p);
   await landed(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'battle');
-  assert.match(await p.textContent('.words'), /1、2、3/);
+  assert.match(await p.textContent('.words'), /拖过这三个数/);
 });
 await check('教学：照着手指拖过三个草人，一笔全倒', async () => {
   const m = await plan(p);
@@ -100,12 +100,14 @@ await check('教学：照着手指拖过三个草人，一笔全倒', async () =
   await settle(p);
   assert.equal((await state(p)).kills, 3);
   assert.equal((await state(p)).foes.filter((f) => f.type === 'cao').length, 0);
+  assert.match(await p.textContent('.words'), /功力归你/);
 });
 await check('教学打完，三招里带走一招，再到路线图', async () => {
   for (let i = 0; i < 12 && (await mode(p)) === 'plan'; i++) { const m = await plan(p); if (m.path.length > 1) await drag(p, m.path); else await p.click('.keys .key:nth-child(2)'); await settle(p); }
   await step(p, 1.5);
   await calm(p);
   assert.equal(await p.locator('.card').count(), 3);
+  assert.deepEqual([await p.locator('.card p.gain').count(), await p.locator('.card p.cost').count()], [3, 3], '每一张都写着得什么、失什么');
   await p.click('.card >> nth=1');
   await calm(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'map');
@@ -128,7 +130,7 @@ await check('路线图：点一个能走的节点，开打', async () => {
   await step(p, 0.3);
   // 落定以后报一声这是什么场面；赏格挂在左上角
   assert.equal(await p.locator('.banner.on b').count(), 1);
-  assert.equal(await p.locator('.bounty span').count(), 2);
+  assert.equal(await p.locator('.bounty span').count(), 1, '头一场只挂一样赏格');
 });
 await check('敌人的说明牌：不压住自己，不跑出画面', async () => {
   const r = await tips(p);
@@ -142,24 +144,29 @@ await check('往回拖会收短；拖回自己身上、松手，什么也不发�
   assert.equal(await mode(p), 'plan');
   assert.equal(JSON.stringify(await state(p)), before);
 });
-await check('在还站着的人身上松手：不出招，路线留着', async () => {
-  const cells = await p.evaluate(() => {
-    // 找一个紧挨着、一刀砍不倒的人；没有就摆一个
+await check('画的时候：牌子上写着功力，斩得倒的发亮；斩不倒的，松手劈他一刀，人停在他跟前', async () => {
+  const r = await p.evaluate(() => {
+    // 紧挨着摆一个斩不倒的
     const a = window.__app, F = a.fight, s = F.s, B = a.view.B;
     const c = [0, 1, 2, 3, 4, 5].map((d) => B.next(s.hero.at, d)).find((x) => x >= 0 && s.terr[x] === 0);
     let f = s.foes.find((x) => x.at === c);
-    if (!f) { f = s.foes.find((x) => x.type === 'lou') ?? s.foes[0]; f.at = c; }
-    f.hp = 40;
-    a.view.settle(s);
+    if (!f || f.type === 'tan') { s.foes = s.foes.filter((x) => x.at !== c); f = s.foes.find((x) => x.type === 'lou') ?? s.foes[0]; f.at = c; }
+    Object.assign(f, { type: 'lou', hp: 400, max: 400 });
+    a.view.load(s, F.opts.scene, F.opts.seed);
     F.drop();
-    return [s.hero.at, c];
+    return { cells: [s.hero.at, c], id: f.id, edge: s.hero.edge, gold: s.foes.filter((x) => x.hp <= s.hero.edge).map((x) => a.view.actors.get(x.id).badge?.key.split('|')[1]) };
   });
-  await drag(p, cells);
-  assert.equal(await mode(p), 'plan');
+  assert.ok(r.gold.length && r.gold.every((m) => !m || m.startsWith('ready')), JSON.stringify(r.gold));
+  await drag(p, r.cells, false);
   assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 1);
-  assert.match(await p.textContent('.tag'), /停不住/);
-  await p.keyboard.press('Escape');
-  assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 0);
+  assert.equal(await p.textContent('.tag .n'), String(r.edge));
+  await p.mouse.up();
+  assert.equal(await mode(p), 'play');
+  const mid = await p.evaluate(() => window.__app.fight.past.at(-1).hero.at);
+  await settle(p);
+  const s = await state(p);
+  assert.equal(s.hero.at, mid, '停在他跟前，没换地方');
+  assert.equal(s.foes.find((f) => f.id === r.id).hp, 400 - r.edge);
 });
 await check('点一个空格：替你连好路，再点一下就走', async () => {
   const cell = await p.evaluate(() => { const a = window.__app, s = a.fight.s, B = a.view.B; return B.ring(s.hero.at, 1).concat(B.ring(s.hero.at, 2)).find((c) => s.terr[c] === 0 && !s.foes.some((f) => f.at === c)); });
@@ -207,7 +214,8 @@ await check('对头：跳进来报上名字，亮出两招；花一点气看破�
     s.plan.target = 999;
     s.foes = s.foes.filter((f) => !f.rival);
     s.rival = null;
-    s.plan.rival = { type: 'tu', hp: 26, max: 26, turn: s.turn + 1, part: 9 };
+    s.plan.rival = { type: 'tu', might: 900, total: 2, lives: 2, turn: s.turn + 1 };
+    s.plan.open = false; // 头一章的招式全是亮的，这里要看虚实
     window.__app.view.load(s, F.opts.scene, F.opts.seed);
     F.drop();
   });
@@ -215,6 +223,7 @@ await check('对头：跳进来报上名字，亮出两招；花一点气看破�
   await settle(p);
   assert.match(await p.textContent('.namecard'), /屠三刀/);
   assert.equal(await p.locator('.rival.on').count(), 1);
+  assert.equal(await p.locator('.rival .pips .on').count(), 2);
   for (let i = 0; i < 3 && !(await p.locator('.read.on').count()); i++) { await p.click('.keys .key:nth-child(2)'); await settle(p); }
   const before = await state(p);
   assert.ok(new Set(before.marks.filter((m) => m.o !== undefined).map((m) => m.o)).size === 2);
@@ -229,7 +238,7 @@ await check('对头：跳进来报上名字，亮出两招；花一点气看破�
   await settle(p);
 });
 await check('绝学：攒满亮起来，按下去这一笔气变多', async () => {
-  await p.evaluate(() => { const F = window.__app.fight; F.s.hero.ult = 12; F.s.hero.hp = 5; F.drop(); });
+  await p.evaluate(() => { const F = window.__app.fight; F.s.hero.ult = 20; F.s.hero.hp = 5; F.drop(); });
   const before = await p.locator('.qi .ic').count();
   await p.click('.key.ult');
   assert.equal(await p.evaluate(() => window.__app.fight.ultOn), true);
@@ -263,6 +272,12 @@ await check('关掉再打开：接着打，还是那一局那一手', async () =
   await landed(p);
   assert.equal(JSON.stringify(await state(p)), saved);
 });
+await check('心法印点开：每一重、代价、凑三凑五都写着', async () => {
+  await p.click('.arts button >> nth=0');
+  assert.match(await p.textContent('.sheet'), /每一重.*凑三.*凑五/s);
+  await p.click('.modal', { position: { x: 5, y: 5 } });
+  assert.equal(await p.locator('.sheet').count(), 0);
+});
 await check('倒下：还有悔棋就能悔这一步，接着打', async () => {
   await p.evaluate(() => { const a = window.__app; a.run.undo = 1; a.fight.undoLeft = 1; const s = a.fight.s; s.hero.hp = 1; s.hero.guard = 0; s.foes.forEach((f) => { f.stun = 0; }); s.marks = [{ cell: s.hero.at, dmg: 9, by: 0, kind: 'arrow' }]; a.fight.drop(); a.view.fight = null; });
   // 站着不动会有一层格挡，得让两处都打到：再标一下
@@ -295,15 +310,47 @@ await check('菜单：暂停、设置、图鉴都打得开关得上，认输回�
   await p.click('.pause .danger');
   await calm(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'end');
+  assert.equal(await p.locator('.earn').count(), 1);
   await p.click('.end .sub >> text=回首页');
   await calm(p);
   assert.equal(await p.evaluate(() => window.__app.page), 'title');
+});
+await check('江湖谱：没请来的人出不了发；名望够了请出来，信物换来就带上，再点一下放下', async () => {
+  await p.evaluate(() => { const a = window.__app; a.store.meta = { fame: 7, got: [] }; a.store.guide = true; a.home(); });
+  await calm(p);
+  await p.evaluate(() => window.__app.pickHero('wolf'));
+  assert.equal(await p.locator('.title .who.shut').count(), 1);
+  assert.equal(await p.locator('.title .heat').count(), 0);
+  await p.click('.title .go');
+  assert.deepEqual(await p.evaluate(() => window.__app.store.meta), { fame: 4, got: ['wolf'] });
+  assert.match(await p.textContent('.title .go'), /出发/);
+  await p.click('.title nav .nav >> nth=0');
+  assert.equal(await p.locator('.deed').count(), 11);
+  await p.click('.deed >> text=断剑');
+  assert.equal(await p.evaluate(() => window.__app.store.kit.relic), 'jian');
+  assert.equal(await p.locator('.deed.on').count(), 1);
+  assert.equal(await p.evaluate(() => window.__app.store.meta.fame), 1);
+  assert.ok(await p.locator('.deed >> text=酒葫芦 >> visible=true').count());
+  await p.click('.ledger header .nav');
+  assert.match(await p.textContent('.title .kit'), /断剑/);
+  await p.click('.title .go');
+  await calm(p);
+  const r = await p.evaluate(() => { const { run } = window.__app; return [run.hero, run.kit.relic, run.kit.schools.length]; });
+  assert.deepEqual(r, ['wolf', 'jian', 3]);
+});
+await check('奇遇：每个选项都写着得什么、失什么', async () => {
+  await p.evaluate(() => { const a = window.__app, r = a.run; a.setOut(r.offer.picks[0]); r.phase = 'event'; r.silver = 50; r.offer = { id: 'biao', result: null }; a.place('event'); });
+  await calm(p);
+  assert.deepEqual([await p.locator('.ware p.gain').count(), await p.locator('.ware p.cost').count()], [2, 2]);
+  await p.click('.ware >> nth=0');
+  assert.equal(await p.evaluate(() => window.__app.run.omen.mad), 2);
+  assert.equal(await p.locator('.panel .line').count(), 1);
 });
 await ctx.close();
 
 ({ ctx, p } = await open([390, 844], true));
 await check('手机竖屏、狐狸：先点一格挪过去，再从身上拖出一箭', async () => {
-  await p.evaluate(() => { const a = window.__app; a.store.guide = true; a.pickHero('fox'); });
+  await p.evaluate(() => { const a = window.__app; a.store.guide = true; a.store.meta.got = ['wolf', 'fox']; a.pickHero('fox'); });
   await p.click('.title .go');
   await calm(p);
   await p.click('.card >> nth=0');
@@ -350,14 +397,14 @@ await check('三个主角：规则里有的每一种事，画面都演得完，�
         const seed = first * 100 + n, ch = n % 3, kind = ['battle', 'elite', 'boss'][Math.floor(n / 3) % 3];
         // 每场换一小把心法：全带上反而互相盖住
         const arts = Object.fromEntries(Object.keys(R.ARTS).filter((_, i) => (i * 7 + n * 5) % 6 === 0).map((k) => [k, 1 + (n % 3)]));
-        const scenes = Object.keys(R.SCENES), foe = { hp: 20 + ch * 30, max: 20 + ch * 30 }; // 场面轮着来，对头每场都来
-        const p = R.planFor(kind, ch, 3, 0, { rng: seed }, { scene: scenes[n % scenes.length], rival: kind === 'elite' ? null : foe });
+        const scenes = Object.keys(R.SCENES); // 场面轮着来，对头每场都来
+        const p = R.planFor(kind, ch, 3, 0, { rng: seed }, { scene: scenes[n % scenes.length], rival: kind === 'elite' ? 0 : 2 });
         p.plan.target = 60;
-        let s = R.newBattle({ ...p, act: ch, seed: seed * 7 + 3, mods: R.compile(arts).mods, hero: { kind: hero, at: p.start, hp: 60, max: 60, edge: 1 + ch, qiMax: R.HEROES[hero].qi, ult: 99 } });
+        let s = R.newBattle({ ...p, act: ch, seed: seed * 7 + 3, mods: R.compile(arts).mods, hero: { kind: hero, at: p.start, hp: 60, max: 60, edge: Math.round(p.plan.base * (n % 4 ? 1 : 3)), qiMax: R.HEROES[hero].qi, ult: 99, skill: n % 2 } });
         for (let t = 0; t < 9 && !s.over; t++) {
           const mine = t % 3 ? R.finish(R.draw(s, best(s, 160))) : R.finish(R.begin(s, false)); // 隔两手守一下，让人打着
           const from = s, a = fresh(mine.ev);
-          if (a.length) { V.load(from, 'yard', 7); const why = await watch(() => V.stroke(mine.ev, from)); if (why) bad.push(`${hero} ${a.join('、')}：${why}`); }
+          if (a.length) { V.load(from, 'yard', 7); const why = await watch(() => V.stroke(mine.ev, from, mine.s)); if (why) bad.push(`${hero} ${a.join('、')}：${why}`); }
           s = mine.s;
           if (s.over) break;
           const theirs = R.enemyPhase(s, R.guesses(s) ? R.plot : null), b = fresh(theirs.ev);
@@ -392,7 +439,7 @@ await check('掌门战：谁站在哪一格，体力牌都看得见，不被顶�
         a.update(0, 0);
         a.root.updateWorldMatrix(true, true);
         const w = a.badge.s.getWorldPosition(a.pos.clone()), at = S.toScreen(w), px = S.toScreen(w.clone().setX(w.x + 1)).x - at.x; // 画面上一米有多宽
-        const k = a.badge.s.scale, x = (k.x / 2 - k.y * 0.115) * px, y = k.y * 0.385 * px, r = { left: at.x - x, right: at.x + x, top: at.y - y, bottom: at.y + y }; // 牌子四边有一圈透明的
+        const k = a.badge.s.scale, pad = (8 / a.badge.p.h) * k.y, x = (k.x / 2 - pad) * px, y = (k.y / 2 - pad) * px, r = { left: at.x - x, right: at.x + x, top: at.y - y, bottom: at.y + y }; // 牌子四边有一圈透明的
         if (r.left < 0 || r.right > innerWidth || r.top < 0) out.push(`${a.type} 在 ${i}：出了画面`);
         if (bars.some((b) => r.left < b.right && r.right > b.left && r.top < b.bottom - 1)) out.push(`${a.type} 在 ${i}：被顶栏盖住`);
       }

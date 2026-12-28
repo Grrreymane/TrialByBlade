@@ -204,7 +204,7 @@ export class Fight {
   }
   extend(cell, quiet = false) {
     if (!this.c) return;
-    const prev = this.cmd.length > 1 ? this.cmd[this.cmd.length - 2] : this.c.start;
+    const prev = this.cmd.length > 1 ? this.cmd[this.cmd.length - 2] : this.c.from;
     if (this.cmd.length && cell === prev) {
       // 往回拖：收一步
       this.cmd.pop();
