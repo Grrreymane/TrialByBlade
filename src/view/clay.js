@@ -110,6 +110,27 @@ export class Clay {
     }
     return this;
   }
+  /** 一片平的，贴在朝前 x 的地方。pts: [右, 上]…，从凸出的那一点（第一个）往外扇着铺。 */
+  flat(pts, x, y, hex) {
+    const c = V(x - 1, y, 0);
+    const o = V(x, y - 0.03, 0);
+    for (let i = 0; i < pts.length; i++) {
+      const [z0, y0] = pts[i], [z1, y1] = pts[(i + 1) % pts.length];
+      this.tri(o, V(x, y + y0, z0), V(x, y + y1, z1), hex, c);
+    }
+    return this;
+  }
+  /** 里面捏的东西绕着竖轴转 a。 */
+  on(a, make) {
+    const from = this.p.length, cos = Math.cos(a), sin = Math.sin(a);
+    make();
+    for (let i = from; i < this.p.length; i += 3) {
+      const x = this.p[i], z = this.p[i + 2];
+      this.p[i] = x * cos - z * sin;
+      this.p[i + 2] = x * sin + z * cos;
+    }
+    return this;
+  }
   geo(scale = 1, at = [0, 0, 0]) {
     const g = new THREE.BufferGeometry();
     const p = Float32Array.from(this.p, (v, i) => v * scale + at[i % 3]);

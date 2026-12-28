@@ -510,12 +510,12 @@ export class Fx {
     const g = this.glyph(text, style);
     const s = this.take('num', () => this.numSprite(g));
     s.material.map = g.t;
-    const h = 0.66 * k, w = (h * g.w) / g.h, x0 = at.x, z0 = at.z, side = (Math.random() - 0.5) * 0.9;
+    const h = 0.66 * k, w = (h * g.w) / g.h, x0 = at.x, z0 = at.z, side = (Math.random() - 0.5) * 0.9, era = this.era;
     await this.clock.run(sec, (t) => {
       const q = to(), u = t * t * (3 - 2 * t) * (0.35 + 0.65 * t), p = t < 0.25 ? 0.5 + t * 3 : 1.25 - (t - 0.25) * 0.75;
       s.scale.set(w * p, h * p, 1);
       s.position.set(x0 + (q.x - x0) * u + Math.sin(t * Math.PI) * side, y + (q.y - y) * u + Math.sin(t * Math.PI) * lift, z0 + (q.z - z0) * u);
-      s.material.opacity = t > 0.9 ? (1 - t) / 0.1 : 1;
+      s.material.opacity = this.era !== era ? 0 : t > 0.9 ? (1 - t) / 0.1 : 1;
     });
     this.give('num', s);
   }
@@ -524,8 +524,12 @@ export class Fx {
     o.renderOrder = 20;
     return o;
   }
+  /** 半空中的数字一下子都收掉：要定格了，画面得干净。 */
+  sweep() { this.era = (this.era ?? 0) + 1; }
   /** 蹦出来的数字：先砸大再弹回，往上飘着淡掉。k 大小。 */
   async pop(at, text, { k = 1, y = 1.9, rise = 0.55, sec = 0.75, ...style } = {}) {
+    const era = this.era;
+    let swept = 0;
     const g = this.glyph(text, style);
     const s = this.take('num', () => this.numSprite(g));
     s.material.map = g.t;
@@ -535,7 +539,8 @@ export class Fx {
       const p = t < 0.16 ? 0.4 + (t / 0.16) * 1.0 : t < 0.32 ? 1.4 - ((t - 0.16) / 0.16) * 0.4 : 1;
       s.scale.set(w * p, h * p, 1);
       s.position.set(at.x + dx * t, y + rise * (1 - (1 - t) ** 3), at.z);
-      s.material.opacity = clamp01((1 - t) / 0.35);
+      if (this.era !== era && !swept) swept = t;
+      s.material.opacity = clamp01((1 - t) / 0.35) * (swept ? clamp01(1 - ((t - swept) * sec) / 0.09) : 1);
     });
     this.give('num', s);
   }

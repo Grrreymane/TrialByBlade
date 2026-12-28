@@ -27,7 +27,7 @@ export const THIEF = 4; // 飞贼几回合以后溜走
 export const DRUM = 2; // 鼓手在，每回合多几个人发怒
 export const OUTWIT = 2; // 识破一次虚招，下一笔起手翻几倍
 export const STAY = 4; // 对头头一回来，最多待几回合
-export const BLAST = 3; // 酒坛炸开、敌人砸到自己人，按几倍修为算；火药郎按他自己功力的几倍
+export const BLAST = 3; // 火药坛炸开、敌人砸到自己人，按几倍修为算；火药郎按他自己功力的几倍
 export const RISE = [1, 1.5, 2.2]; // 头目要破几次才倒：破一次，他退开，再上来功力是头一回的几倍
 
 export function clone(s) {

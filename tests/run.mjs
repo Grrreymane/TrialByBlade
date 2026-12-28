@@ -230,7 +230,7 @@ test('绝学：攒满才有，用掉清零；第二式也管用', () => {
   assert.equal(finish(go(f, [R4(1)], true)).s.foes.length, 0, '万箭');
   assert.equal(step(go(field({ hero: 'fox', ult: ULT_COST, skill: 1 }), [R4(1)], true), E(R4(1), 1, 2)), '', '追魂箭急弯也拐');
 });
-test('火药和酒坛：倒下就炸四周，炸得到你，也会连着炸', () => {
+test('火药和火药坛：倒下就炸四周，炸得到你，也会连着炸', () => {
   const s = field({ edge: 3, foes: [['tan', R4(1), 1], ['tan', R4(2), 1], ['lou', R4(3), 9], ['lou', E(R4(2), 1, 1), 40]] });
   const r = finish(go(s, [R4(1), R4(2)]));
   assert.equal(r.ev.filter((e) => e.t === 'boom').length, 2);
@@ -693,7 +693,7 @@ test('出师三式：三张，三个门派，都是一学会就换打法的', ()
     assert.ok(Run.setOut(run, p[1]) && run.arts[p[1]] === 1 && run.phase === 'map');
   }
 });
-test('场面：每一场遭遇都有，挨着的几场不重样；头一场是酒坛', () => {
+test('场面：每一场遭遇都有，挨着的几场不重样；头一场是火药坛', () => {
   for (let seed = 1; seed < 60; seed++) for (let ch = 0; ch < 3; ch++) {
     const list = Run.makeMap(seed, ch).filter((n) => n.kind === 'battle').map((n) => n.scene);
     assert.ok(list.every((x) => SCENES[x]));

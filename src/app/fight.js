@@ -67,7 +67,7 @@ export class Fight {
       this.introT = setTimeout(() => this.hud.foe(null), 3600);
     }, 500 + late + this.stage.flying * 1000);
   }
-  hint() { return { c: this.c, undo: this.undoLeft && this.past.length ? this.undoLeft : 0, ult: this.ultOn, play: this.mode !== 'plan' }; }
+  hint() { return { c: this.c, after: this.c && this.cmd.length ? this.after : null, undo: this.undoLeft && this.past.length ? this.undoLeft : 0, ult: this.ultOn, play: this.mode !== 'plan' }; }
   sync() { if (this.s) { this.hud.sync(this.s, this.hint()); this.reading(); } }
   /** 谁的招还没看破：键挂在他身边。 */
   target() { return this.mode === 'plan' && !this.cmd.length ? this.s.foes.find((f) => canRead(this.s, f)) ?? null : null; }
@@ -92,6 +92,7 @@ export class Fight {
     this.c = null;
     this.cmd = [];
     this.hud.point(null);
+    this.opts?.guide?.draw(null);
     if (this.mode === 'plan') this.view.idle(this.s, this.s.hero.hopped ? [] : hopCells(this.s));
     this.sync();
   }
@@ -257,6 +258,8 @@ export class Fight {
       return;
     }
     const r = finish(cloneStroke(c));
+    this.after = r.s;
+    this.opts.guide?.draw(c);
     const after = this.view.plan(c, r.s, this.s);
     const loss = after.dmg + (this.s.hero.hp - r.s.hero.hp);
     const B = this.view.B;

@@ -478,6 +478,10 @@ export class BattleView {
           // 狐狸人在远处：镜头往中箭的那群人那边让
           const mid = { x: H.pos.x, z: H.pos.z };
           if (fox) { const hit = [...this.actors.values()].filter((a) => a.badge && !a.badge.s.visible); if (hit.length) { mid.x = lerp(mid.x, hit.reduce((q, a) => q + a.pos.x, 0) / hit.length, 0.7); mid.z = lerp(mid.z, hit.reduce((q, a) => q + a.pos.z, 0) / hit.length, 0.7); } }
+          // 定格要干净：飘着的数都收掉，头上直接是最后那个数
+          fx.sweep();
+          this.shown = this.pow;
+          H.level(this.pow, this.from);
           this.still(mid, n, fox);
           this.drain(n >= 8 ? 1 : 0.75, 0.1);
           this.sound.hush();
@@ -499,7 +503,7 @@ export class BattleView {
       if (this.pow > base * 1.5) { fx.ring(H.pos, { color: 0x8fe6de, r: 1.5, sec: 0.4 }); fx.puff(H.pos, { n: 5, s: 0.12, y: 1.4, a: 0.35, up: 1.6 }); }
       H.level(base, power({ ...next, hero: { ...next.hero, gift: 1, carry: 0 } }));
     }
-    this.hooks.count?.(0);
+    this.hooks.count?.(0, next.over ? 0 : power(next));
     this.busy = false;
   }
   /** 收势那半拍的机位：连得多就压低下来，绕着人慢慢转，身后是山门和天。 */
@@ -673,7 +677,7 @@ export class BattleView {
   /** 斩不倒的：当场掉一截。砍得越重，数越大。 */
   async dent(a, e, yaw) {
     const fx = this.fx, S = this.stage, chief = a.def?.chief, heavy = e.weak || e.back;
-    const k = e.main ? 1.15 + Math.min(1.3, Math.log2(1 + e.dmg / (this.from || 1)) * 0.17) : 0.8;
+    const k = chief ? 1.15 + Math.min(1.1, Math.log2(1 + e.dmg / (this.from || 1)) * 0.16) : 0.72; // 剩多少写在他头上，砍掉的数小一点就够
     a.hit(yaw);
     if (a.badge) a.badge.s.visible = true;
     a.hp = e.left;

@@ -96,11 +96,14 @@ await check('首页：点出发，第一次玩先进教学', async () => {
 });
 await check('教学：照着手指拖过三个草人，一笔全倒', async () => {
   const m = await plan(p);
-  await drag(p, m.path);
+  await drag(p, m.path, false);
+  assert.equal(await p.textContent('.words'), '松手！');
+  assert.equal(await p.textContent('.kills .num'), '3/18', '还没松手，上面就写着这一笔打完是几个');
+  await p.mouse.up();
   await settle(p);
   assert.equal((await state(p)).kills, 3);
   assert.equal((await state(p)).foes.filter((f) => f.type === 'cao').length, 0);
-  assert.match(await p.textContent('.words'), /功力归你/);
+  assert.match(await p.textContent('.words'), /功力吸过来/);
 });
 await check('教学打完，三招里带走一招，再到路线图', async () => {
   for (let i = 0; i < 12 && (await mode(p)) === 'plan'; i++) { const m = await plan(p); if (m.path.length > 1) await drag(p, m.path); else await p.click('.keys .key:nth-child(2)'); await settle(p); }
@@ -138,11 +141,12 @@ await check('敌人的说明牌：不压住自己，不跑出画面', async () =
   assert.equal(r.bad, 0, JSON.stringify(r));
 });
 await check('往回拖会收短；拖回自己身上、松手，什么也不发生', async () => {
-  const before = JSON.stringify(await state(p));
+  const before = JSON.stringify(await state(p)), goal = await p.textContent('.kills .num');
   const m = await plan(p);
   await drag(p, [...m.path.slice(0, 3), ...m.path.slice(0, 2).reverse()]);
   assert.equal(await mode(p), 'plan');
   assert.equal(JSON.stringify(await state(p)), before);
+  assert.equal(await p.textContent('.kills .num'), goal, '不画了，上面的数也退回去');
 });
 await check('画的时候：牌子上写着功力，斩得倒的发亮；斩不倒的，松手劈他一刀，人停在他跟前', async () => {
   const r = await p.evaluate(() => {
@@ -160,6 +164,7 @@ await check('画的时候：牌子上写着功力，斩得倒的发亮；斩不�
   await drag(p, r.cells, false);
   assert.equal(await p.evaluate(() => window.__app.fight.cmd.length), 1);
   assert.equal(await p.textContent('.tag .n'), String(r.edge));
+  assert.match(await p.evaluate((id) => window.__app.view.actors.get(id).badge.key, r.id), /^\d+\|hurt/, '砍得掉一截的，牌子写着剩多少');
   await p.mouse.up();
   assert.equal(await mode(p), 'play');
   const mid = await p.evaluate(() => window.__app.fight.past.at(-1).hero.at);

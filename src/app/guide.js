@@ -36,6 +36,11 @@ export class Guide {
     this.words.textContent = text;
     this.words.classList.toggle('on', !!text);
   }
+  /** 正在画（c）：提示让开，别挡着台子；头一步是拖过三个草人，都连上了就说一声松手。没在画（null）：提示再摆出来。 */
+  draw(c) {
+    this.words.classList.toggle('dim', !!c && !this.first);
+    if (this.first) this.words.textContent = c?.cuts >= DUMMY.length ? '松手！' : this.first;
+  }
   /** 轮到你画。 */
   turn(fight) {
     const s = fight.s;
@@ -43,13 +48,14 @@ export class Guide {
     cancelAnimationFrame(this.raf);
     this.finger.classList.remove('on');
     const straw = s.foes.filter((f) => f.type === 'cao');
+    this.first = '';
     if (straw.length) {
       this.n = 1;
-      this.say('按住自己，拖过这三个数，松手');
+      this.say((this.first = '按住自己，拖过这三个数'));
       this.show(fight, [s.hero.at, ...straw.sort((a, b) => a.hp - b.hp).map((f) => f.at)]);
       return;
     }
-    this.say(['', '', '金色的斩得倒，他的功力归你', '斩满五个，震开一圈', '别停在红格子里，会挨打', '灰色的斩不倒：砍一截，花一点气'][this.n] ?? '');
+    this.say(['', '', '斩倒金色的，把他的功力吸过来', '斩满五个，震开一圈', '别停在红格子里，会挨打', '灰色的斩不倒：砍一截，花一点气'][this.n] ?? '');
     if (this.n === 2 || this.n === 3) { const m = climb(s) ?? best(s, 1200); if (m && m.path.length > 1 && !m.hop) this.show(fight, m.path); }
   }
   /** 草人都倒了：真人上场。 */

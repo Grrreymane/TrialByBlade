@@ -28,9 +28,10 @@
 
 | 文件 | |
 |---|---|
-| `game/battle.js` | 战斗规则和常数（势上限、绝学要几个、势到几能劈盾、识破给几点势、几回合力竭） |
-| `game/foes.js` `heroes.js` `arts.js` `plans.js` | 敌人、主角、心法、每一场怎么摆（体力、人数、发怒、场面、赏格、对头、掌门、入门和重天） |
-| `game/run.js` | 一局：出师、路线图、对头几时来、奖励、商铺、客栈、奇遇 |
+| `game/battle.js` | 战斗规则和常数（几个震一圈、绝学要几个、头目破一次高几倍、识破翻几倍、几回合力竭）。`power` 是起手的功力，`edgeOn` 是这一下按多少功力算 |
+| `game/foes.js` `heroes.js` `arts.js` `plans.js` | 敌人、主角和两式绝学、心法（得什么、失什么、凑三凑五）、每一场怎么摆（按多少修为配、分四档、人数、发怒、场面、赏格、对头、掌门、入门和重天） |
+| `game/run.js` | 一局：出师、路线图、修为怎么涨、对头几时来、奖励、商铺、客栈、奇遇 |
+| `game/meta.js` | 局外：名望、江湖谱、信物。只换机制，不卖数值 |
 | `game/search.js` | 把能画的笔都试一遍：掌门猜你、教学示范、自动玩家都用它 |
 | `view/stage.js` `post.js` | 渲染器、镜头（平时、开场飞入、特写、收场）、三档画质、后期（泛光、调色、水墨定格、震波、拉线、环境光遮蔽） |
 | `view/mat.js` `bake.js` | 材质：石木布铁各有各的反光和纹理。纹理开场时在显卡上现画，不用下载 |
@@ -41,13 +42,15 @@
 | `view/cast.js` | 谁长什么样：用哪个身子、多大、换什么色、拿什么兵器 |
 | `view/cast/` `body.js` | 捏好的人和兵器（`cast.bin` 是形状，`cast.json` 是关节和颜色）；读出来，配上材质和明暗 |
 | `view/figure.js` `poses.js` `animator.js` | 骨架、姿势、动作 |
-| `view/clay.js` | 不是人的小东西：酒坛、草人、旗子、地上捡的 |
+| `view/clay.js` | 不是人的小东西：火药坛、草人、旗子、地上捡的 |
 | `ui/snap.js` | 图鉴和路线图上的头像，现场拍 |
 | `view/vignette.js` | 首页、客栈、商铺、奇遇的小场面 |
 
 ## 加东西
 
-- **加一个心法**：`arts.js` 加一行（字不能重），效果用现成的 `mods`；要新效果就在 `battle.js` 的 `cut` / `fell` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
+- **加一个心法**：`arts.js` 加一行（字不能重），只写得什么；失什么跟着门派走。效果用现成的 `mods`；要新效果就在 `battle.js` 的 `power` / `edgeOn` / `cut` / `finish` 里认它，再到 `tests/run.mjs` 加一条。
+- **加一件信物**：`meta.js` 的 `RELICS` 写得失，`LEDGER` 写几点名望。
+- **加一个奇遇**：`run.js` 的 `EVENTS` 加一项，两个选项都要写 `gain` 和 `cost`；`vignette.js` 的 `scene` 给它摆个小场面。
 - **加一个敌人**：`foes.js` 加一行，`plans.js` 的 `FOLK` 里排进去，`hud.js` 的 `FOE_LINE` 写一句话，`cast.js` 给个长相：现成的身子换个色，或者到 [tools/sculpt](../tools/sculpt/README.md) 捏一个新的。
 - **加一种场面**：`plans.js` 的 `SCENES` 和 `POOL` 各加一项，规则写在 `battle.js`，`hud.js` 的 `SCENE_ICON` 给个图标。
 - **加一个场地**：`scenes.js` 照着写一份光和天（`mood`）、石板（`pal`）、四边和天边的摆设。点着的灯最多两盏：灯的数目固定，换场才不用重新编译着色器。
@@ -58,8 +61,8 @@
 ## 检查
 
 ```
-npm test                                              # 规则：六十来条，几秒钟，推上去也会跑
-node tests/balance.mjs 60                             # 自动玩家量难度：几局 主角 玩家 重天，都可以省
+npm test                                              # 规则：七十来条，几秒钟，推上去也会跑
+node tests/balance.mjs 60                             # 自动玩家量难度：几局 主角 玩家 重天 门派，都可以省
 node tools/build.mjs --dev && node tools/smoke.mjs    # 开一个真浏览器，把主要操作点一遍、每一种事都演一遍（要 Playwright 和 Chrome）
 node tools/soak.mjs 6                                 # 在真页面里自己打几整局，专找卡死和报错，一局半分钟
 ```

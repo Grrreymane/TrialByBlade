@@ -59,8 +59,8 @@ export const RIVAL = [
 
 /** 场面：每一场都有一样不同的东西。 */
 export const SCENES = {
-  jiu: { name: '酒坛', line: '一碰就炸，炸得到人，也炸得到你' },
-  qi: { name: '旗阵', line: '一笔连过三面旗，绝学立刻攒满' },
+  jiu: { name: '火药坛', line: '一碰就炸，炸得到人，也炸得到你' },
+  qi: { name: '旗阵', line: '一笔连过三面旗，功力 ×3' },
   zei: { name: '飞贼', line: '背着银子，四回合后溜走' },
   gu: { name: '擂鼓', line: '鼓不停，怒气不停。斩了鼓手，全场泄气' },
   wei: { name: '围攻', line: '他们把你围在当中' },

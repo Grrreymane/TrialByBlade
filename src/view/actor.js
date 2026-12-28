@@ -21,7 +21,7 @@ const LOOK = { // 底色、字色、边色、边宽
   ready: ['#3a2a18', '#ffd257', '#ffc02e', 3.5],
   readymad: ['#a8321f', '#ffe07a', '#ffc02e', 3.5],
   dead: ['#f0c04a', '#3a2412', '#fff0c0', 2.5],
-  hurt: ['rgba(38,32,30,.92)', '#8fe0d8', 'rgba(143,224,216,.8)', 2.5],
+  hurt: ['rgba(38,32,30,.92)', '#ffffff', 'rgba(255,255,255,.62)', 2.5],
 };
 /**
  * 画一块牌：num 功力，mode：calm 斩不倒 / mad 斩不倒、发怒 / ready 斩得倒 / readymad / dead 这一笔里会倒 / hurt 会被砍掉一截 / me 你自己（hot 0～6，越涨越红）；
@@ -32,7 +32,8 @@ function plate(num, mode, { ward = false, left = 0, lives = 0, hot = 0 } = {}) {
   if (cache.has(key)) return cache.get(key);
   const S = 2, me = mode === 'me';
   const text = short(num);
-  const w = 34 + [...text].reduce((n, ch) => n + (ch === '.' ? 7 : ch > '9' ? 24 : 15), -15), h = 40, foot = lives ? 13 : 0;
+  const drop = mode === 'hurt' ? 15 : 0; // 右边留个地方画往下的箭头
+  const w = 34 + drop + [...text].reduce((n, ch) => n + (ch === '.' ? 7 : ch > '9' ? 24 : 15), -15), h = 40, foot = lives ? 13 : 0;
   const c = document.createElement('canvas');
   c.width = (w + 16) * S;
   c.height = (h + 16 + foot) * S;
@@ -59,7 +60,14 @@ function plate(num, mode, { ward = false, left = 0, lives = 0, hot = 0 } = {}) {
   x.font = `700 27px LjNum, "LjBody", system-ui, sans-serif`;
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(text, w / 2, h / 2 + 1.5);
+  x.fillText(text, (w - drop) / 2, h / 2 + 1.5);
+  if (drop) {
+    x.fillStyle = '#ff6a4a';
+    x.beginPath();
+    x.moveTo(w - 21, h / 2 - 4); x.lineTo(w - 7, h / 2 - 4); x.lineTo(w - 14, h / 2 + 6);
+    x.closePath();
+    x.fill();
+  }
   if (mode === 'dead') {
     x.strokeStyle = 'rgba(150,40,24,.95)';
     x.lineWidth = 4;
@@ -133,15 +141,21 @@ class Badge {
 
 // ---------- 摆着的东西 ----------
 
+/** 一团火的轮廓：[右, 上]。 */
+const FLAME = [[0, -0.12], [0.075, -0.085], [0.095, -0.01], [0.055, 0.03], [0.06, 0.09], [0.012, 0.055], [-0.015, 0.135], [-0.045, 0.05], [-0.085, 0.02], [-0.09, -0.045], [-0.06, -0.1]];
 const things = {
   tan() {
     const c = new Clay(2);
     c.loft([[0, 0, 0.24, 0.24], [0.12, 0, 0.36, 0.36], [0.42, 0, 0.42, 0.42], [0.68, 0, 0.32, 0.32], [0.78, 0, 0.18, 0.18], [0.86, 0, 0.2, 0.2]], (i, v) => (i === 4 ? 0x5a3626 : v > 0.2 ? 0x9a5b3a : 0x7d4630), { axis: 'y', n: 9 });
     c.loft([[0.84, 0, 0.24, 0.24], [0.95, 0, 0.17, 0.17]], 0xb5382c, { axis: 'y', n: 8 });
-    c.box([0.41, 0.44, 0], [0.03, 0.32, 0.32], 0xc2442f, [0, 0, 0]);
-    c.box([0.43, 0.44, 0], [0.02, 0.18, 0.05], 0xe0c07a);
-    c.box([0.43, 0.44, 0], [0.02, 0.05, 0.18], 0xe0c07a);
-    c.tube([[0, 0.94, 0], [0.04, 1.04, 0.02], [0.0, 1.13, 0.03]], [0.014, 0.012, 0.01], 0xe0cf9c, 4);
+    // 四面各贴一张斜着的红纸，上面一团火；坛口一根点着的引信
+    for (let k = 0; k < 4; k++) c.on((k * Math.PI) / 2, () => {
+      c.box([0.405, 0.46, 0], [0.03, 0.33, 0.33], 0xd23a26, [Math.PI / 4, 0, 0]);
+      c.flat(FLAME, 0.425, 0.46, 0xffc83c);
+      c.flat(FLAME.map(([z, y]) => [z * 0.46, y * 0.46 - 0.05]), 0.431, 0.46, 0xfff0b0);
+    });
+    c.tube([[0, 0.94, 0], [0.07, 1.06, 0.03], [0.02, 1.17, 0.06]], [0.022, 0.018, 0.014], 0xe0cf9c, 4);
+    c.ball([0.02, 1.19, 0.06], 0.05, 0xffd24a, [1, 1.3, 1], 0);
     return c.geo(1.15);
   },
   cao() {

@@ -1,4 +1,4 @@
-// 战斗里的界面：上面一行（体力、目标），下面一条（剑锋、气、三个键）。能用图就不用字。
+// 战斗里的界面：上面一行（体力、目标），下面一条（气、三个键）。能用图就不用字。
 import { h, clear, svg } from './dom.js';
 import { icon } from './icons.js';
 import { ARTS, SCHOOLS } from '../game/arts.js';
@@ -71,6 +71,7 @@ export class Hud {
     clear(this.arts);
     for (const id in arts) this.arts.append(h('button', { onclick: (e) => this.act.art(id, e.currentTarget) }, seal(id, arts[id])));
     this.boss = boss;
+    this.goalOf = s.plan.goal === 'chief' ? 0 : s.plan.target;
     this.last = {};
     clear(this.bounty);
     this.chips = (s.plan.bounty ?? []).map(([k, n]) => {
@@ -88,8 +89,8 @@ export class Hud {
     this.sync(s, {});
   }
 
-  /** o: {c 正在画的这一笔, undo 还能悔几次, ult 这一笔用不用绝学, play 正在演} */
-  sync(s, { c = null, undo = 0, ult = false, play = false } = {}) {
+  /** o: {c 正在画的这一笔, after 这一笔打完是什么局面, undo 还能悔几次, ult 这一笔用不用绝学, play 正在演} */
+  sync(s, { c = null, after = null, undo = 0, ult = false, play = false } = {}) {
     const H = s.hero;
     // 体力：满的、空的、外面套的格挡
     const hp = `${H.hp}/${H.max}/${H.full}/${H.guard}`;
@@ -109,9 +110,11 @@ export class Hud {
       this.hearts.classList.toggle('dying', H.hp <= 1);
       if (drop) this.kick(this.hearts);
     }
-    this.progress(s);
+    this.progress(s, after);
     for (const { k, n, el } of this.chips ?? []) {
-      const ok = k === 'lian' && BOUNTY[k].ok(s, n), bad = !ok && BOUNTY[k].bad(s, n);
+      const ok = k === 'lian' && BOUNTY[k].ok(s, n), bad = !ok && BOUNTY[k].bad(s, n), will = !ok && !!after && BOUNTY[k].ok(after, n);
+      if (will && !el.classList.contains('will')) this.kick(el);
+      el.classList.toggle('will', will);
       if (ok && !el.classList.contains('ok')) this.kick(el);
       el.classList.toggle('ok', ok);
       el.classList.toggle('bad', bad);
@@ -162,12 +165,15 @@ export class Hud {
     this.kick(bar);
     if (left) this.tell(`${FOES[type].name}还要破 ${left} 次`, 1.8);
   }
-  progress(s) {
+  /** 上面当中那一条：还差几个，或者头目还剩多少。after：正在画的这一笔打完会到哪。 */
+  progress(s, after = null) {
     const p = s.plan;
     this.other(s);
+    this.kills = s.kills;
     if (p.goal === 'chief') {
-      const f = s.foes.find((x) => x.main);
-      const key = f ? `${f.hp}/${f.lives}` : '0';
+      const f = s.foes.find((x) => x.main), g = after ? after.foes.find((x) => x.main) : f;
+      const down = !!f && (!g || g.lives < f.lives); // 这一笔会破他一次
+      const key = f ? `${f.hp}/${f.lives}/${down ? 0 : g.hp}` : '0';
       if (this.last.goal === key) return;
       const broke = this.last.lives > (f?.lives ?? 0);
       this.last.goal = key;
@@ -175,39 +181,58 @@ export class Hud {
       if (!this.bossBar) this.bossBar = h('div.boss', h('span.nm'), h('span.pips'), h('div.tube', h('i.ghost'), h('i.fill')), h('b.num'));
       this.bossBar.querySelector('.nm').textContent = this.boss?.name ?? '头目';
       this.bossBar.querySelector('.pips').replaceWith(lives(f ?? { lives: 0, total: 3 }));
-      this.bossBar.querySelector('.fill').style.width = this.bossBar.querySelector('.ghost').style.width = `${f ? (f.hp / f.max) * 100 : 0}%`;
-      this.bossBar.querySelector('.num').textContent = short(f?.hp ?? 0);
+      const wide = (hp) => `${f ? (hp / f.max) * 100 : 0}%`;
+      this.bossBar.querySelector('.ghost').style.width = wide(f?.hp ?? 0);
+      this.bossBar.querySelector('.fill').style.width = wide(down ? 0 : g?.hp ?? 0);
+      const num = this.bossBar.querySelector('.num');
+      num.textContent = down ? '破' : short(g?.hp ?? 0);
+      num.classList.toggle('next', !!after && (down || g?.hp < f?.hp));
       if (this.goal.firstChild !== this.bossBar) { clear(this.goal).append(this.bossBar); }
       if (broke) this.kick(this.bossBar);
       return;
     }
-    const n = Math.min(p.target, s.kills);
-    const key = `${n}/${p.target}`;
+    this.tally(Math.min(p.target, s.kills), Math.min(p.target, after?.kills ?? s.kills), p.target);
+  }
+  /** 斩了 n 个，这一笔打完是 m 个，要斩 all 个。斩得够就写“胜”。 */
+  tally(n, m, all) {
+    const key = `${n}/${m}/${all}`;
     if (this.last.goal === key) return;
-    const up = this.last.goal !== undefined;
+    const up = this.last.goal !== undefined && this.last.n !== n, win = m >= all && !this.killBar?.classList.contains('win');
     this.last.goal = key;
-    if (!this.killBar) this.killBar = h('div.kills', icon('skull'), h('div.tube', h('i.fill')), h('b.num'));
-    this.killBar.querySelector('.fill').style.width = `${(n / p.target) * 100}%`;
-    clear(this.killBar.querySelector('.num')).append(String(n), h('small', '/' + p.target));
+    this.last.n = n;
+    if (!this.killBar) this.killBar = h('div.kills', icon('skull'), h('div.tube', h('i.next'), h('i.fill')), h('b.num'));
+    this.killBar.querySelector('.fill').style.width = `${(n / all) * 100}%`;
+    this.killBar.querySelector('.next').style.width = `${(m / all) * 100}%`;
+    const num = clear(this.killBar.querySelector('.num'));
+    if (m >= all) num.append('胜');
+    else num.append(String(m), h('small', '/' + all));
+    num.classList.toggle('next', m > n);
+    this.killBar.classList.toggle('win', m >= all);
     if (this.goal.firstChild !== this.killBar) clear(this.goal).append(this.killBar);
-    if (up) this.kick(this.killBar);
+    if (up || win) this.kick(this.killBar);
   }
   kick(el) { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); }
 
-  /** 正在冲：右上角的大数是功力，一下一下往上翻；底下是连了几个。 */
+  /** 正在冲：右上角的大数是功力，一下一下往上翻；底下是连了几个。n 是 0 就收起来，pow 是下一笔的起手。 */
   count(n, pow = 0, from = 1) {
-    if (n < 1) { this.combo.className = 'combo'; return; }
+    if (n < 1) {
+      this.combo.className = 'combo';
+      if (pow) { this.last.edge = pow; this.edgeNum.textContent = short(pow); this.edge.dataset.hot = 0; } // 收笔：功力散了，又是起手的数
+      return;
+    }
     clear(this.combo).append(h('b', short(pow)), h('i', `${NUM[n] ?? n}连`));
     this.combo.className = 'combo on h' + heatOf(pow, from);
     this.kick(this.combo);
     this.last.edge = pow;
     this.edgeNum.textContent = short(pow);
     this.edge.dataset.hot = heatOf(pow, from);
+    if (this.killBar?.isConnected && this.goalOf) this.tally(Math.min(this.goalOf, this.kills + n), Math.min(this.goalOf, this.kills + n), this.goalOf); // 斩一个，上面跟着涨一格
   }
   shout(n, pow) {
     const text = shoutOf(n);
     clear(this.big).append(...[...text].map((ch, i) => h('span', { style: { animationDelay: `${i * 45}ms` } }, ch)));
-    this.big.append(h('sub', n >= 7 ? `${NUM[n] ?? n}连斩　功力 ${short(pow)}` : `功力 ${short(pow)}`));
+    this.big.append(h('sub', h('b', short(pow)), n >= 7 ? `${NUM[n] ?? n}连斩` : ''));
+    this.combo.className = 'combo'; // 右上角的数搬到当中来
     this.big.className = 'shout';
     void this.big.offsetWidth;
     this.big.className = `shout on t${n >= 10 ? 3 : n >= 7 ? 2 : 1}`;

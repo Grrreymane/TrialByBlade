@@ -7,7 +7,7 @@
 // chief 头目：有破绽，不会被顶开，两招虚实（boss 是哪一套，见 battle.js 的 bossAct）。
 export const FOES = {
   cao: { name: '草人', atk: 0, threat: '', calm: true, still: true },
-  tan: { name: '酒坛', atk: 0, threat: '', calm: true, still: true, boom: true, thing: true },
+  tan: { name: '火药坛', atk: 0, threat: '', calm: true, still: true, boom: true, thing: true },
   lou: { name: '刀客', atk: 1, threat: 'ring' },
   qiang: { name: '枪手', atk: 1, threat: 'star2' },
   gong: { name: '弓手', atk: 1, threat: 'shot', keep: true, tier: [0, 2] },
